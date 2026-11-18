@@ -920,12 +920,17 @@ class _SettingsContent extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Model Isyarat Terpasang',
-                      style: AppTypography.labelLg.copyWith(
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        'Model Isyarat Terpasang',
+                        style: AppTypography.labelLg.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       s.modelStorageInfo,
                       style: AppTypography.labelSm.copyWith(
@@ -949,26 +954,38 @@ class _SettingsContent extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Pembaruan: 2 hari lalu',
-                      style: AppTypography.labelSm.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                        fontWeight: FontWeight.normal,
+                    Expanded(
+                      child: Text(
+                        'Pembaruan: 2 hari lalu',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                          fontWeight: FontWeight.normal,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.download, size: 14),
-                      label: const Text('Perbarui Model (v2.4)'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.download, size: 14),
+                        label: const Text(
+                          'Perbarui Model',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () {
+                          _showFeedback(
+                            context,
+                            'Model MediaPipe v2.4 sudah mutakhir',
+                            icon: Icons.cloud_done,
+                          );
+                        },
                       ),
-                      onPressed: () {
-                        _showFeedback(
-                          context,
-                          'Model MediaPipe v2.4 sudah mutakhir',
-                          icon: Icons.cloud_done,
-                        );
-                      },
                     ),
                   ],
                 ),
@@ -987,29 +1004,41 @@ class _SettingsContent extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Cache Rekaman Latihan',
-                      style: AppTypography.labelLg.copyWith(
-                        fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cache Rekaman Latihan',
+                        style: AppTypography.labelLg.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    Text(
-                      '${s.cacheSizeInfo} file cache sementara',
-                      style: AppTypography.labelSm.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                        fontWeight: FontWeight.normal,
+                      Text(
+                        '${s.cacheSizeInfo} file cache sementara',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                          fontWeight: FontWeight.normal,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.delete_sweep, size: 16),
-                  label: Text(vm.isCacheCleared ? 'Dibersihkan' : 'Bersihkan'),
+                  label: Text(
+                    vm.isCacheCleared ? 'Dibersihkan' : 'Bersihkan',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
                   onPressed: vm.isCacheCleared
                       ? null

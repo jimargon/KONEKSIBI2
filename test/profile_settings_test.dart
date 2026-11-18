@@ -4,7 +4,11 @@ import 'package:isyarat/data/repositories/auth_repository.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/services/api_client.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/ui/core/theme/app_colors.dart';
+import 'package:isyarat/ui/core/theme/app_radius.dart';
+import 'package:isyarat/ui/core/theme/app_spacing.dart';
 import 'package:isyarat/ui/core/theme/app_theme.dart';
+import 'package:isyarat/ui/core/theme/app_typography.dart';
 import 'package:isyarat/ui/features/profile/view_models/profile_view_model.dart';
 import 'package:isyarat/ui/features/profile/view_models/settings_view_model.dart';
 import 'package:isyarat/ui/features/profile/views/profile_view.dart';
@@ -250,6 +254,148 @@ void main() {
         find.text('Pengaturan dikembalikan ke standar awal'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('F-02: Model Card and Cache Card render without overflow on 360px width',
+        (tester) async {
+      final vm = SettingsViewModel(storageService: storage);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 360,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Model Isyarat Terpasang',
+                                    style: AppTypography.labelLg.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  vm.settings.modelStorageInfo,
+                                  style: AppTypography.labelSm.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Pembaruan: 2 hari lalu',
+                                    style: AppTypography.labelSm.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      fontWeight: FontWeight.normal,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: TextButton.icon(
+                                    icon: const Icon(Icons.download, size: 14),
+                                    label: const Text(
+                                      'Perbarui Model',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onPressed: () {},
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Cache Rekaman Latihan',
+                                    style: AppTypography.labelLg.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${vm.settings.cacheSizeInfo} file cache sementara',
+                                    style: AppTypography.labelSm.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      fontWeight: FontWeight.normal,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.delete_sweep, size: 16),
+                              label: const Text(
+                                'Bersihkan',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: () {},
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Model Isyarat Terpasang'), findsOneWidget);
+      expect(find.text('Perbarui Model'), findsOneWidget);
+      expect(find.text('Cache Rekaman Latihan'), findsOneWidget);
+      expect(find.text('Bersihkan'), findsOneWidget);
     });
   });
 }

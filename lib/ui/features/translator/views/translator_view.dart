@@ -1,0 +1,1076 @@
+import 'package:flutter/material.dart';
+import 'package:camera/camera.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+import 'package:isyarat/domain/models/translation_history_item.dart';
+import 'package:isyarat/ui/core/theme/app_colors.dart';
+import 'package:isyarat/ui/core/theme/app_radius.dart';
+import 'package:isyarat/ui/core/theme/app_spacing.dart';
+import 'package:isyarat/ui/core/theme/app_typography.dart';
+import 'package:isyarat/ui/core/widgets/primary_button.dart';
+import 'package:isyarat/ui/core/widgets/status_chip.dart';
+import 'package:isyarat/ui/core/widgets/camera_feed/camera_feed_view.dart';
+import 'package:isyarat/ui/features/practice/widgets/hand_skeleton_painter.dart';
+import 'package:isyarat/ui/features/translator/view_models/translator_view_model.dart';
+
+class TranslatorView extends StatelessWidget {
+  const TranslatorView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<TranslatorViewModel>(
+      create: (_) => TranslatorViewModel(),
+      child: const _TranslatorContent(),
+    );
+  }
+}
+
+class _TranslatorContent extends StatefulWidget {
+  const _TranslatorContent();
+
+  @override
+  State<_TranslatorContent> createState() => _TranslatorContentState();
+}
+
+class _TranslatorContentState extends State<_TranslatorContent>
+    with WidgetsBindingObserver {
+  CameraController? _cameraController;
+  List<CameraDescription> _availableCameras = [];
+  bool _isCameraInitializing = false;
+  String? _cameraPermissionMessage;
+  bool _isFrontCamera = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<TranslatorViewModel>().startSession();
+        _requestPermissionAndInitCamera();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final cameraController = _cameraController;
+    if (cameraController == null || !cameraController.value.isInitialized) {
+      if (state == AppLifecycleState.resumed && _cameraPermissionMessage != null) {
+        _requestPermissionAndInitCamera();
+      }
+      return;
+    }
+
+    if (state == AppLifecycleState.inactive) {
+      cameraController.dispose();
+      _cameraController = null;
+    } else if (state == AppLifecycleState.resumed) {
+      _requestPermissionAndInitCamera();
+    }
+  }
+
+  Future<void> _requestPermissionAndInitCamera() async {
+    if (_isCameraInitializing) return;
+    _isCameraInitializing = true;
+
+    try {
+      var status = await Permission.camera.request();
+      if (status.isGranted) {
+        final cameras = await availableCameras();
+        _availableCameras = cameras;
+        if (cameras.isNotEmpty && mounted) {
+          final camera = cameras.firstWhere(
+            (c) => _isFrontCamera
+                ? c.lensDirection == CameraLensDirection.front
+                : c.lensDirection == CameraLensDirection.back,
+            orElse: () => cameras.first,
+          );
+
+          await _cameraController?.dispose();
+          final controller = CameraController(
+            camera,
+            ResolutionPreset.medium,
+            enableAudio: false,
+          );
+
+          await controller.initialize();
+          if (mounted) {
+            setState(() {
+              _cameraController = controller;
+              _cameraPermissionMessage = null;
+            });
+            context.read<TranslatorViewModel>().onCameraReady();
+          }
+        }
+      } else if (status.isPermanentlyDenied) {
+        if (mounted) {
+          setState(() {
+            _cameraPermissionMessage =
+                'Izin kamera ditolak secara permanen. Silakan aktifkan izin manual dari Pengaturan.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                'Izin kamera ditolak secara permanen. Buka Pengaturan untuk mengaktifkan.',
+              ),
+              action: SnackBarAction(
+                label: 'Pengaturan',
+                onPressed: () => openAppSettings(),
+              ),
+            ),
+          );
+        }
+        await openAppSettings();
+      } else {
+        if (mounted) {
+          setState(() {
+            _cameraPermissionMessage =
+                'Izin kamera dibutuhkan untuk memakai Penerjemah.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Izin kamera dibutuhkan untuk memakai Penerjemah.'),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        context.read<TranslatorViewModel>().onCameraError(e.toString());
+      }
+    } finally {
+      _isCameraInitializing = false;
+    }
+  }
+
+  Future<void> _toggleCamera() async {
+    _isFrontCamera = !_isFrontCamera;
+    context.read<TranslatorViewModel>().toggleCamera();
+    if (_availableCameras.isNotEmpty) {
+      final camera = _availableCameras.firstWhere(
+        (c) => _isFrontCamera
+            ? c.lensDirection == CameraLensDirection.front
+            : c.lensDirection == CameraLensDirection.back,
+        orElse: () => _availableCameras.first,
+      );
+
+      await _cameraController?.dispose();
+      final controller = CameraController(
+        camera,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+      try {
+        await controller.initialize();
+        if (mounted) {
+          setState(() {
+            _cameraController = controller;
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          context.read<TranslatorViewModel>().onCameraError(e.toString());
+        }
+      }
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    context.read<TranslatorViewModel>().toggleFlash();
+    if (_cameraController != null && _cameraController!.value.isInitialized) {
+      try {
+        final isTorch = _cameraController!.value.flashMode == FlashMode.torch;
+        await _cameraController!.setFlashMode(
+          isTorch ? FlashMode.off : FlashMode.torch,
+        );
+      } catch (_) {}
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cameraController?.dispose();
+    super.dispose();
+  }
+
+  void _showCameraGuide(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.bottomSheetRadius,
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 48,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.outlineSoft,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                const Icon(Icons.help_outline, color: AppColors.primary),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  'Panduan Posisi Kamera',
+                  style: AppTypography.headlineMd,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _guideItem(
+              icon: Icons.wb_sunny_outlined,
+              title: 'Cahaya Cukup',
+              desc:
+                  'Pastikan ruangan terang dan telapak tangan tidak menghasilkan bayangan tebal.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _guideItem(
+              icon: Icons.aspect_ratio_outlined,
+              title: 'Jarak 0.5 - 1 Meter',
+              desc:
+                  'Tangan dan pergelangan tangan harus terlihat utuh di dalam kotak panduan reticle.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _guideItem(
+              icon: Icons.wallpaper_outlined,
+              title: 'Latar Belakang Netral',
+              desc:
+                  'Hindari latar belakang yang bergerak atau berpola sewarna dengan kulit tangan.',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _guideItem(
+              icon: Icons.pan_tool_outlined,
+              title: 'Gerakan Alami BISINDO',
+              desc:
+                  'Bentuk isyarat dengan rileks dan stabil selama 1-2 detik agar AI memproses dengan presisi.',
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(
+              label: 'Mengerti, Kembali ke Kamera',
+              icon: Icons.check,
+              onPressed: () => Navigator.pop(ctx),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _guideItem({
+    required IconData icon,
+    required String title,
+    required String desc,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.primaryContainer,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Icon(icon, color: AppColors.primary, size: 20),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppTypography.labelLg),
+              const SizedBox(height: 2),
+              Text(
+                desc,
+                style: AppTypography.bodyMd
+                    .copyWith(color: AppColors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<TranslatorViewModel>();
+    final camera = vm.cameraState;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        titleSpacing: AppSpacing.margin,
+        automaticallyImplyLeading: false,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Text(
+                'ISYARAT',
+                style: AppTypography.labelSm.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'Penerjemah',
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.headlineMd,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.notifications_none),
+            tooltip: 'Notifikasi',
+            onPressed: () {},
+          ),
+          const Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: AppColors.primaryContainer,
+              child: Icon(Icons.person, size: 20, color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.margin,
+          vertical: AppSpacing.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Top Controls Bar
+            Row(
+              children: [
+                Flexible(
+                  child: InkWell(
+                    onTap: vm.toggleOfflineMode,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: Tooltip(
+                      message: vm.isOfflineMode
+                          ? 'Mode Offline aktif (On-Device). Ketuk untuk beralih ke Mode Online.'
+                          : 'Mode Online aktif (Cloud Server). Ketuk untuk beralih ke Mode Offline.',
+                      child: OverlayBadgeChip(
+                        label: vm.isOfflineMode
+                            ? 'Mode Offline Aktif'
+                            : 'Mode Online Aktif',
+                        dotColor: vm.isOfflineMode
+                            ? AppColors.successGreen
+                            : AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: Icon(
+                    camera.isFlashOn ? Icons.flash_on : Icons.flash_off,
+                    color: camera.isFlashOn ? Colors.amber : AppColors.outline,
+                  ),
+                  tooltip: 'Flash',
+                  onPressed: _toggleFlash,
+                ),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: const Icon(Icons.flip_camera_ios_outlined),
+                  tooltip: 'Ganti Kamera',
+                  onPressed: _toggleCamera,
+                ),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
+                  icon: const Icon(Icons.help_outline),
+                  tooltip: 'Panduan Posisi',
+                  onPressed: () => _showCameraGuide(context),
+                ),
+              ],
+            ),
+            if (vm.modelErrorMessage != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.secondaryFixed.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: AppColors.secondary.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: AppColors.secondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        vm.modelErrorMessage!,
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+
+            // Camera Viewfinder Box
+            Container(
+              height: 380,
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black26,
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Live camera hardware feed (web & mobile)
+                    LiveCameraFeed(
+                      key: const ValueKey('translator_live_camera_feed'),
+                      controller: _cameraController,
+                      isFrontCamera: camera.isFrontCamera,
+                      onCameraReady: vm.onCameraReady,
+                      onError: vm.onCameraError,
+                    ),
+
+                    if (_cameraPermissionMessage != null && _cameraController == null)
+                      Center(
+                        child: Container(
+                          margin: const EdgeInsets.all(AppSpacing.md),
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 52,
+                                height: 52,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.videocam_off_outlined,
+                                  color: AppColors.primary,
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'Izin Kamera Dibutuhkan',
+                                style: AppTypography.titleMd.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                _cameraPermissionMessage!,
+                                style: AppTypography.bodyMd.copyWith(
+                                  color: Colors.white70,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: AppColors.onPrimary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.md),
+                                  ),
+                                ),
+                                onPressed: _requestPermissionAndInitCamera,
+                                child: const Text('Aktifkan Izin Kamera'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // Skeleton landmarks painter
+                    CustomPaint(
+                      painter: HandSkeletonPainter(
+                        skeletonData: camera.currentSkeleton,
+                        isMatched: camera.isGestureMatched,
+                      ),
+                    ),
+
+                    // Top Viewfinder Badges
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'BISINDO • Tangan Kanan',
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.bodyMd.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'FPS ${camera.fps}',
+                              style: AppTypography.labelSm.copyWith(
+                                color: AppColors.secondary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Frozen Overlay Notice
+                    if (vm.isFrozen)
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.pause, color: Colors.amber, size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Frame Dijeda (Freeze)',
+                                style: AppTypography.labelMd.copyWith(
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // Bottom Floating Controls within Viewfinder
+                    Positioned(
+                      bottom: 12,
+                      left: 12,
+                      right: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            // Segmented Mode Switcher
+                            Flexible(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: _modeOption(
+                                      label: 'Kata Tunggal',
+                                      isSelected: !vm.isSentenceMode,
+                                      onTap: () => vm.setSentenceMode(false),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: _modeOption(
+                                      label: 'Kalimat',
+                                      isSelected: vm.isSentenceMode,
+                                      onTap: () => vm.setSentenceMode(true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 36, minHeight: 36),
+                                  icon: Icon(
+                                    vm.isFrozen ? Icons.play_arrow : Icons.pause,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                  tooltip: vm.isFrozen ? 'Lanjutkan' : 'Jeda Frame',
+                                  onPressed: vm.togglePause,
+                                ),
+                                IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                      minWidth: 36, minHeight: 36),
+                                  icon: const Icon(Icons.refresh,
+                                      color: Colors.white, size: 20),
+                                  tooltip: 'Reset Buffer',
+                                  onPressed: vm.clearBuffer,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Live Translation HUD Card
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.cardPadding),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.outlineVariant),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x0A000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Hasil Terjemahan Langsung',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelLg.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'Akurasi ${(vm.currentConfidence * 100).toInt()}%',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    vm.currentWord,
+                    style: AppTypography.headlineLg.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    vm.currentContextSentence,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: AppColors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: vm.currentConfidence.clamp(0.0, 1.0),
+                      backgroundColor: AppColors.surfaceContainer,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        vm.currentConfidence >= 0.8
+                            ? AppColors.successGreen
+                            : AppColors.secondary,
+                      ),
+                      minHeight: 6,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              backgroundColor: AppColors.surface,
+                              side: const BorderSide(
+                                color: AppColors.primary,
+                                width: 1.5,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadius.pillRadius,
+                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            icon: const Icon(Icons.volume_up, size: 18),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                vm.isSpeaking ? 'Memutar...' : 'Bicara (TTS)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.labelMd.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            onPressed: vm.isSpeaking
+                                ? null
+                                : () => vm.speakText(vm.currentWord),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              backgroundColor: AppColors.surface,
+                              side: const BorderSide(
+                                color: AppColors.primary,
+                                width: 1.5,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadius.pillRadius,
+                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            icon: const Icon(Icons.copy, size: 18),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Salin Teks',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.labelMd.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            onPressed: () =>
+                                vm.copyText(context, vm.currentWord),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.bookmark_add_outlined),
+                        tooltip: 'Simpan ke Riwayat',
+                        onPressed: vm.addCurrentToHistory,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // Session History Section
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Riwayat Terjemahan Sesi Ini (${vm.history.length})',
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: AppTypography.titleLg,
+                  ),
+                ),
+                if (vm.history.isNotEmpty) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: vm.clearHistory,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Bersihkan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelMd.copyWith(
+                          color: AppColors.error,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+
+            if (vm.history.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: Text(
+                    'Belum ada riwayat terjemahan pada sesi ini',
+                    style: AppTypography.bodyMd.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: vm.history.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.sm),
+                itemBuilder: (ctx, index) {
+                  final item = vm.history[index];
+                  return _historyTile(context, vm, item);
+                },
+              ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _modeOption({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelSm.copyWith(
+            color: isSelected ? Colors.white : Colors.white70,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _historyTile(
+    BuildContext context,
+    TranslatorViewModel vm,
+    TranslationHistoryItem item,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: const Icon(
+              Icons.translate,
+              color: AppColors.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.word,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelLg.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${(item.confidence * 100).toInt()}%',
+                        maxLines: 1,
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.primaryDark,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.contextSentence,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: const Icon(Icons.volume_up_outlined, size: 20),
+            color: AppColors.primary,
+            tooltip: 'Putar Suara',
+            onPressed: () => vm.speakText(item.word),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            color: AppColors.onSurfaceVariant,
+            tooltip: 'Salin Teks',
+            onPressed: () => vm.copyText(context, item.word),
+          ),
+        ],
+      ),
+    );
+  }
+}

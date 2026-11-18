@@ -1,0 +1,46 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'app.dart';
+import 'data/services/api_client.dart';
+import 'data/services/app_config.dart';
+import 'data/services/local_storage_service.dart';
+import 'data/services/supabase_service.dart';
+import 'di/injection.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 1. Inisialisasi Storage Lokal & Klien API Dasar
+  final prefs = await SharedPreferences.getInstance();
+  final localStorageService = LocalStorageService(prefs);
+  final apiClient = ApiClient();
+
+  // 2. Inisialisasi Supabase (Opsi A) jika URL telah dikonfigurasi
+  SupabaseService? supabaseService;
+  final isSupabaseConfigured = !AppConfig.supabaseUrl.contains('YOUR_PROJECT_REF') &&
+      !AppConfig.supabaseAnonKey.contains('YOUR_SUPABASE_ANON_KEY');
+
+  if (isSupabaseConfigured) {
+    try {
+      // ignore: deprecated_member_use
+      await Supabase.initialize(
+        url: AppConfig.supabaseUrl,
+        // ignore: deprecated_member_use
+        anonKey: AppConfig.supabaseAnonKey,
+      );
+      supabaseService = SupabaseService(Supabase.instance.client, localStorageService);
+    } catch (_) {
+      // Graceful fallback jika belum terhubung
+    }
+  }
+
+  runApp(
+    AppInjection(
+      localStorageService: localStorageService,
+      apiClient: apiClient,
+      supabaseService: supabaseService,
+      child: const IsyaratApp(),
+    ),
+  );
+}

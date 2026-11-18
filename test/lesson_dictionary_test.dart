@@ -1,0 +1,252 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:isyarat/data/repositories/dictionary_repository.dart';
+import 'package:isyarat/data/repositories/lesson_repository.dart';
+import 'package:isyarat/data/services/api_client.dart';
+import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/domain/models/lesson.dart';
+import 'package:isyarat/domain/models/sign.dart';
+import 'package:isyarat/ui/features/dictionary/view_models/dictionary_view_model.dart';
+import 'package:isyarat/ui/features/dictionary/view_models/sign_detail_view_model.dart';
+import 'package:isyarat/ui/features/dictionary/views/dictionary_view.dart';
+import 'package:isyarat/ui/features/dictionary/views/sign_detail_view.dart';
+import 'package:isyarat/ui/features/lessons/view_models/lesson_detail_view_model.dart';
+import 'package:isyarat/ui/features/lessons/view_models/lesson_list_view_model.dart';
+import 'package:isyarat/ui/features/lessons/views/lesson_detail_view.dart';
+import 'package:isyarat/ui/features/lessons/views/lesson_list_view.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late LocalStorageService storage;
+  late LessonRepository lessonRepo;
+  late DictionaryRepository dictRepo;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    storage = LocalStorageService(prefs);
+    lessonRepo = LessonRepository(
+      storage: storage,
+      apiClient: ApiClient(),
+    );
+    dictRepo = DictionaryRepository(
+      storage: storage,
+      apiClient: ApiClient(),
+    );
+  });
+
+  group('LessonRepository & LessonListViewModel Tests', () {
+    test('LessonRepository returns default BISINDO lessons when empty', () async {
+      final lessons = await lessonRepo.getLessons();
+      expect(lessons.isNotEmpty, true);
+      expect(lessons.any((l) => l.kategori == 'Abjad'), true);
+      expect(lessons.any((l) => l.kategori == 'Angka'), true);
+      expect(lessons.any((l) => l.kategori == 'Ungkapan'), true);
+    });
+
+    test('Marking lesson completed updates repository status', () async {
+      final lessons = await lessonRepo.getLessons();
+      final target = lessons.first;
+
+      await lessonRepo.markLessonCompleted(target.id);
+      final updated = await lessonRepo.getLessonById(target.id);
+      expect(updated?.isCompleted, true);
+    });
+
+    test('LessonListViewModel filters by category', () async {
+      final vm = LessonListViewModel(lessonRepository: lessonRepo);
+      await vm.fetchLessons();
+
+      expect(vm.lessons.isNotEmpty, true);
+      expect(vm.selectedCategory, 'Semua');
+      expect(vm.filteredLessons.length, vm.lessons.length);
+
+      vm.setCategory('Abjad');
+      expect(vm.filteredLessons.every((l) => l.kategori == 'Abjad'), true);
+    });
+  });
+
+  group('LessonDetailViewModel Tests', () {
+    test('LessonDetailViewModel navigates steps and toggles mirror & speed', () {
+      final vm = LessonDetailViewModel(lessonRepository: lessonRepo);
+      const sampleLesson = Lesson(
+        id: 'sample_1',
+        kategori: 'Abjad',
+        judul: 'Uji Coba',
+        urutan: 1,
+        signs: [
+          Sign(id: 's1', label: 'A', gambarUrl: '', deskripsiGerakan: 'Gerakan A'),
+          Sign(id: 's2', label: 'B', gambarUrl: '', deskripsiGerakan: 'Gerakan B'),
+        ],
+      );
+
+      vm.init(sampleLesson);
+      expect(vm.currentSign?.label, 'A');
+      expect(vm.hasPrevious, false);
+      expect(vm.hasNext, true);
+
+      vm.nextSign();
+      expect(vm.currentSign?.label, 'B');
+      expect(vm.hasPrevious, true);
+      expect(vm.hasNext, false);
+
+      vm.toggleSpeed();
+      expect(vm.playbackSpeed, 0.5);
+
+      vm.toggleMirrorMode();
+      expect(vm.isMirrorMode, true);
+    });
+  });
+
+  group('DictionaryRepository & DictionaryViewModel Tests', () {
+    test('DictionaryRepository provides signs and handles bookmarks', () async {
+      final signs = await dictRepo.getSigns();
+      expect(signs.isNotEmpty, true);
+
+      final firstId = signs.first.id;
+      expect(dictRepo.isBookmarked(firstId), false);
+
+      await dictRepo.toggleBookmark(firstId);
+      expect(dictRepo.isBookmarked(firstId), true);
+
+      await dictRepo.toggleBookmark(firstId);
+      expect(dictRepo.isBookmarked(firstId), false);
+    });
+
+    test('DictionaryViewModel search and alphabet filter', () async {
+      final vm = DictionaryViewModel(dictionaryRepository: dictRepo);
+      await vm.fetchSigns();
+
+      vm.setSearchQuery('Terima Kasih');
+      expect(vm.filteredSigns.any((s) => s.label.contains('Terima Kasih')), true);
+
+      vm.setSearchQuery('');
+      vm.setLetter('T');
+      expect(vm.filteredSigns.every((s) => s.label.startsWith('T')), true);
+    });
+  });
+
+  group('Fase 4 Widgets Conformance Tests', () {
+    testWidgets('LessonListView renders categories and continue card', (tester) async {
+      final vm = LessonListViewModel(lessonRepository: lessonRepo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<LessonListViewModel>.value(
+            value: vm,
+            child: const LessonListView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belajar'), findsOneWidget);
+      expect(find.text('Kategori Materi Belajar'), findsOneWidget);
+      expect(find.text('Semua'), findsOneWidget);
+      expect(find.text('Dasar'), findsOneWidget);
+      expect(find.text('Praktik Kamera AI'), findsOneWidget);
+      expect(find.text('Kuis Pemahaman BISINDO'), findsOneWidget);
+      expect(find.text('Mulai Kuis Sekarang'), findsOneWidget);
+    });
+
+    testWidgets('LessonListView notification button opens NotificationBottomSheet', (tester) async {
+      final vm = LessonListViewModel(lessonRepository: lessonRepo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<LessonListViewModel>.value(
+            value: vm,
+            child: const LessonListView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final notifBtn = find.byTooltip('Pemberitahuan');
+      expect(notifBtn, findsOneWidget);
+
+      await tester.tap(notifBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pemberitahuan'), findsOneWidget);
+    });
+
+    testWidgets('LessonDetailView renders sign details and controls', (tester) async {
+      final vm = LessonDetailViewModel(lessonRepository: lessonRepo);
+      const sampleLesson = Lesson(
+        id: 'test_l1',
+        kategori: 'Abjad',
+        judul: 'Detail Pelajaran Isyarat',
+        urutan: 1,
+        signs: [
+          Sign(id: 's1', label: 'TERIMA KASIH', gambarUrl: '', deskripsiGerakan: 'Sentuh dagu ke depan.'),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<LessonDetailViewModel>.value(
+            value: vm,
+            child: const LessonDetailView(lesson: sampleLesson),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detail Pelajaran Isyarat'), findsOneWidget);
+      expect(find.text('TERIMA KASIH'), findsOneWidget);
+      expect(find.text('Ilustrasi'), findsOneWidget);
+      expect(find.text('Cermin Video'), findsOneWidget);
+      expect(find.text('Panduan Gerak Langkah demi Langkah'), findsOneWidget);
+      expect(find.text('Kuis Pemahaman Modul'), findsOneWidget);
+      expect(find.text('Mulai Kuis Bab Ini'), findsOneWidget);
+    });
+
+    testWidgets('DictionaryView renders search and cards', (tester) async {
+      final vm = DictionaryViewModel(dictionaryRepository: dictRepo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<DictionaryViewModel>.value(
+            value: vm,
+            child: const DictionaryView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kamus Isyarat'), findsOneWidget);
+      expect(find.text('Semua BISINDO'), findsOneWidget);
+      expect(find.text('Cari Lewat Kamera (Gestur ke Kata)'), findsOneWidget);
+    });
+
+    testWidgets('SignDetailView renders perspective pills and video controls', (tester) async {
+      final vm = SignDetailViewModel(dictionaryRepository: dictRepo);
+      const sign = Sign(
+        id: 'test_s1',
+        label: 'TERIMA KASIH',
+        gambarUrl: '',
+        deskripsiGerakan: 'Ungkapan terima kasih santun.',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChangeNotifierProvider<SignDetailViewModel>.value(
+            value: vm,
+            child: const SignDetailView(sign: sign),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detail Kamus Isyarat'), findsOneWidget);
+      expect(find.text('TERIMA KASIH'), findsOneWidget);
+      expect(find.text('Latih di Kamera AI'), findsOneWidget);
+      expect(find.text('Catatan Budaya Komunitas Tuli'), findsOneWidget);
+    });
+  });
+}
+

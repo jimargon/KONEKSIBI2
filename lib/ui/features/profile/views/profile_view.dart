@@ -1,0 +1,1302 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:isyarat/data/repositories/auth_repository.dart';
+import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/domain/models/user_profile_stats.dart';
+import 'package:isyarat/ui/core/theme/app_colors.dart';
+import 'package:isyarat/ui/core/theme/app_radius.dart';
+import 'package:isyarat/ui/core/theme/app_spacing.dart';
+import 'package:isyarat/ui/core/theme/app_typography.dart';
+import 'package:isyarat/ui/features/profile/view_models/profile_view_model.dart';
+import 'package:isyarat/ui/features/profile/views/settings_view.dart';
+
+class ProfileView extends StatelessWidget {
+  final VoidCallback? onSignOut;
+
+  const ProfileView({super.key, this.onSignOut});
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<ProfileViewModel>(
+      create: (ctx) => ProfileViewModel(
+        authRepository: ctx.read<AuthRepository>(),
+        storageService: ctx.read<LocalStorageService>(),
+      ),
+      child: _ProfileContent(onSignOut: onSignOut),
+    );
+  }
+}
+
+class _ProfileContent extends StatelessWidget {
+  final VoidCallback? onSignOut;
+
+  const _ProfileContent({this.onSignOut});
+
+  void _showLogoutDialog(BuildContext context, ProfileViewModel vm) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari Akun?'),
+        content: const Text(
+          'Anda dapat masuk kembali kapan saja untuk melanjutkan kemajuan belajar BISINDO Anda.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await vm.signOut();
+              onSignOut?.call();
+            },
+            child: const Text(
+              'Keluar',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openSettings(BuildContext context) {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const SettingsView()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<ProfileViewModel>();
+    final stats = vm.stats;
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        titleSpacing: AppSpacing.margin,
+        automaticallyImplyLeading: false,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Text(
+                'ISYARAT',
+                style: AppTypography.labelSm.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                'Profil & Statistik',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.headlineMd,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Pengaturan',
+            onPressed: () => _openSettings(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none),
+            tooltip: 'Notifikasi',
+            onPressed: () {},
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.margin,
+          vertical: AppSpacing.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Top Profile Card
+            _buildProfileCard(context, vm, stats),
+            const SizedBox(height: AppSpacing.md),
+
+            // 2. Quick Stats Grid (4 Bento Cards)
+            _buildQuickStatsGrid(context, stats),
+            const SizedBox(height: AppSpacing.md),
+
+            // 3. Weekly Activity & Bar Chart
+            _buildWeeklyActivitySection(context, stats),
+            const SizedBox(height: AppSpacing.md),
+
+            // 4. Mastery Progress by Dialect & Category
+            _buildMasterySection(context, stats),
+            const SizedBox(height: AppSpacing.md),
+
+            // 5. Badges & Achievements
+            _buildBadgesSection(context, stats),
+            const SizedBox(height: AppSpacing.md),
+
+            // 6. Quick Settings & Accessibility
+            _buildQuickSettingsSection(context, vm),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileCard(
+    BuildContext context,
+    ProfileViewModel vm,
+    UserProfileStats stats,
+  ) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          // Subtle glow in corner
+          Positioned(
+            top: -20,
+            right: -20,
+            child: Container(
+              width: 100,
+              height: 100,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primaryFixed.withValues(alpha: 0.3),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.cardPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Avatar with Level Badge
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        CircleAvatar(
+                          radius: 36,
+                          backgroundColor: AppColors.surfaceContainer,
+                          child: const Icon(
+                            Icons.person,
+                            size: 44,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        Positioned(
+                          bottom: -2,
+                          right: -4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.verified,
+                                  size: 11,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'Lv. ${stats.level}',
+                                  style: AppTypography.labelSm.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  vm.displayName,
+                                  style: AppTypography.headlineMd,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryFixed,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.pill,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star,
+                                      size: 12,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      'Pro',
+                                      style: AppTypography.labelSm.copyWith(
+                                        color: AppColors.primaryDark,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            vm.handleText,
+                            style: AppTypography.labelMd.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.calendar_today,
+                                size: 12,
+                                color: AppColors.outline,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                stats.joinDateText,
+                                style: AppTypography.labelSm.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                  fontWeight: FontWeight.normal,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: 'Pengaturan',
+                      onPressed: () => _openSettings(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // Honor Title Ribbon
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.tertiaryFixed,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: const Icon(
+                          Icons.military_tech,
+                          color: AppColors.tertiary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'GELAR KEHORMATAN',
+                              style: AppTypography.labelSm.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              stats.honorTitle,
+                              style: AppTypography.titleMd,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black12, blurRadius: 2),
+                          ],
+                        ),
+                        child: Text(
+                          stats.tier,
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickStatsGrid(BuildContext context, UserProfileStats stats) {
+    return GridView.count(
+      crossAxisCount: 2,
+      crossAxisSpacing: AppSpacing.sm,
+      mainAxisSpacing: AppSpacing.sm,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      childAspectRatio: 1.45,
+      children: [
+        // 1. Total XP
+        _metricCard(
+          icon: Icons.bolt,
+          iconColor: AppColors.secondary,
+          iconBg: AppColors.secondaryFixed,
+          badgeLabel: stats.weekRank,
+          badgeColor: AppColors.secondaryFixed,
+          badgeTextColor: AppColors.secondaryDeep,
+          valueText: '${stats.totalXp}',
+          valueUnit: 'XP',
+          titleText: 'Total Pengalaman',
+        ),
+
+        // 2. Streak
+        _metricCard(
+          icon: Icons.local_fire_department,
+          iconColor: AppColors.secondary,
+          iconBg: AppColors.secondaryFixed,
+          badgeLabel: stats.streakRecord,
+          badgeColor: AppColors.surfaceContainer,
+          badgeTextColor: AppColors.onSurfaceVariant,
+          valueText: '${stats.streakDays} Hari',
+          valueColor: AppColors.secondary,
+          titleText: 'Streak Belajar',
+        ),
+
+        // 3. Mastered Signs
+        _metricCard(
+          icon: Icons.sign_language,
+          iconColor: AppColors.primary,
+          iconBg: AppColors.primaryFixed,
+          badgeLabel: 'Kamus',
+          badgeColor: AppColors.primaryContainer,
+          badgeTextColor: AppColors.primaryDark,
+          valueText: '${stats.masteredSignsCount}',
+          valueUnit: 'Kata',
+          titleText: '${stats.masteredSignsCount} Kata BISINDO',
+        ),
+
+        // 4. AI Camera Accuracy
+        _metricCard(
+          icon: Icons.center_focus_strong,
+          iconColor: AppColors.tertiary,
+          iconBg: AppColors.tertiaryFixed,
+          badgeLabel: 'AI Sensor',
+          badgeColor: AppColors.tertiaryFixed,
+          badgeTextColor: AppColors.tertiary,
+          valueText: '${stats.cameraAccuracy}%',
+          valueColor: AppColors.primary,
+          titleText: 'Presisi Gestur Kamera',
+        ),
+      ],
+    );
+  }
+
+  Widget _metricCard({
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+    required String badgeLabel,
+    required Color badgeColor,
+    required Color badgeTextColor,
+    required String valueText,
+    String? valueUnit,
+    Color? valueColor,
+    required String titleText,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: iconColor, size: 18),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  badgeLabel,
+                  style: AppTypography.labelSm.copyWith(
+                    color: badgeTextColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    valueText,
+                    style: AppTypography.headlineMd.copyWith(
+                      color: valueColor ?? AppColors.onSurface,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (valueUnit != null) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      valueUnit,
+                      style: AppTypography.labelMd.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Text(
+                titleText,
+                style: AppTypography.labelSm.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  fontWeight: FontWeight.normal,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklyActivitySection(
+    BuildContext context,
+    UserProfileStats stats,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'AKTIVITAS MINGGUAN',
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text('Waktu Belajar', style: AppTypography.titleLg),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    stats.weeklyStudyDuration,
+                    style: AppTypography.headlineMd.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    stats.dailyTarget,
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // Bar Chart Container
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Target Harian',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Terpenuhi',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  height: 120,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: stats.weeklyActivity.map((day) {
+                      final isToday = day.isToday;
+                      final barColor = isToday
+                          ? AppColors.secondaryContainer
+                          : AppColors.primary;
+
+                      return Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (isToday)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              margin: const EdgeInsets.only(bottom: 2),
+                              decoration: const BoxDecoration(
+                                color: AppColors.secondary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          Container(
+                            width: 24,
+                            height: (120 - 30) * day.percentage.clamp(0.1, 1.0),
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            day.dayLabel,
+                            style: AppTypography.labelSm.copyWith(
+                              color: isToday
+                                  ? AppColors.secondary
+                                  : AppColors.onSurfaceVariant,
+                              fontWeight: isToday
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // Motivational Banner
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.verified, color: AppColors.primary, size: 20),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    stats.streakBannerMotivation,
+                    style: AppTypography.labelMd.copyWith(
+                      color: AppColors.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMasterySection(BuildContext context, UserProfileStats stats) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Penguasaan Isyarat', style: AppTypography.titleLg),
+              Text(
+                'Taraf Mahir Muda',
+                style: AppTypography.labelSm.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // BISINDO Main Progress Bar
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'BISINDO (Bahasa Isyarat Indonesia)',
+                style: AppTypography.labelLg.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                '${stats.bisindoMasteryPercentage}%',
+                style: AppTypography.headlineMd.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              value: stats.bisindoMasteryPercentage / 100,
+              backgroundColor: AppColors.surfaceContainer,
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.primary,
+              ),
+              minHeight: 10,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Fokus utama komunitas Teman Tuli di Indonesia untuk interaksi natural & ekspresif.',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontWeight: FontWeight.normal,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 3 Category Mini Bento Cards
+          Row(
+            children: [
+              Expanded(
+                child: _categoryProgressCard(
+                  title: 'Alfabet Jari',
+                  percentage: stats.fingerAlphabetPercentage,
+                  statusText: 'Kuasai',
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _categoryProgressCard(
+                  title: 'Sehari-hari',
+                  percentage: stats.dailySignPercentage,
+                  statusText: 'Lancar',
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _categoryProgressCard(
+                  title: 'Percakapan Tuli',
+                  percentage: stats.deafConversationPercentage,
+                  statusText: 'Latihan',
+                  color: AppColors.secondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // Accuracy Tile
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.psychology,
+                    color: AppColors.primary,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Akurasi Gerak & Ekspresi',
+                        style: AppTypography.labelMd.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Tingkat kelancaran gestur: Sangat Baik',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                          fontWeight: FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    '${stats.movementAccuracyPercentage}%',
+                    style: AppTypography.labelSm.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _categoryProgressCard({
+    required String title,
+    required int percentage,
+    required String statusText,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        children: [
+          Text(
+            title,
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontWeight: FontWeight.normal,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '$percentage%',
+            style: AppTypography.titleMd.copyWith(
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            statusText,
+            style: AppTypography.labelSm.copyWith(
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBadgesSection(BuildContext context, UserProfileStats stats) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Lencana & Prestasi',
+                        style: AppTypography.titleLg,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        '${stats.badges.length} / 16',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {},
+                child: Text(
+                  'Lihat Semua',
+                  maxLines: 1,
+                  style: AppTypography.labelMd.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GridView.builder(
+            itemCount: stats.badges.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: AppSpacing.sm,
+              mainAxisSpacing: AppSpacing.sm,
+              childAspectRatio: 1.45,
+            ),
+            itemBuilder: (ctx, index) {
+              final badge = stats.badges[index];
+              return _badgeItem(badge);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _badgeItem(AchievementBadge badge) {
+    IconData iconData = Icons.emoji_events;
+    Color iconColor = AppColors.secondary;
+    Color iconBg = AppColors.secondaryFixed;
+
+    if (badge.iconName == 'speed') {
+      iconData = Icons.speed;
+      iconColor = AppColors.secondary;
+      iconBg = AppColors.secondaryFixed;
+    } else if (badge.iconName == 'photo_camera') {
+      iconData = Icons.photo_camera;
+      iconColor = AppColors.primary;
+      iconBg = AppColors.surfaceContainerHigh;
+    } else if (badge.iconName == 'diversity_1') {
+      iconData = Icons.diversity_1;
+      iconColor = AppColors.primary;
+      iconBg = AppColors.primaryFixed;
+    } else if (badge.iconName == 'event_available') {
+      iconData = Icons.event_available;
+      iconColor = AppColors.secondary;
+      iconBg = AppColors.secondaryFixedDim;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(iconData, color: iconColor, size: 20),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  badge.tier,
+                  style: AppTypography.labelSm.copyWith(
+                    color: iconColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                badge.title,
+                style: AppTypography.labelLg.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                badge.description,
+                style: AppTypography.labelSm.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  fontWeight: FontWeight.normal,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickSettingsSection(BuildContext context, ProfileViewModel vm) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Pengaturan & Aksesibilitas', style: AppTypography.titleLg),
+          const SizedBox(height: AppSpacing.sm),
+
+          // 1. Kamus Offline
+          _quickSettingTile(
+            icon: Icons.download_for_offline_outlined,
+            title: 'Kamus Offline',
+            subtitle: 'Tersimpan 120 MB di memori',
+            trailing: TextButton(
+              onPressed: () => _openSettings(context),
+              child: const Text('Kelola'),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // 2. Pengingat Harian (Switch)
+          _quickSettingTile(
+            icon: Icons.alarm,
+            title: 'Pengingat Harian',
+            subtitle: 'Aktif • Pukul 19:30 WIB',
+            trailing: Switch(
+              value: vm.settings.dailyReminderEnabled,
+              activeThumbColor: AppColors.primary,
+              onChanged: (val) => vm.toggleDailyReminder(val),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // 3. Tangan Dominan
+          _quickSettingTile(
+            icon: Icons.front_hand_outlined,
+            title: 'Tangan Dominan',
+            subtitle: vm.settings.dominantHand == 'kiri'
+                ? 'Kamera disesuaikan tangan kiri'
+                : 'Kamera disesuaikan tangan kanan',
+            trailing: SizedBox(
+              height: 36,
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: AppTypography.labelMd,
+                  selectedBackgroundColor: AppColors.primaryContainer,
+                  selectedForegroundColor: AppColors.primary,
+                  foregroundColor: AppColors.onSurfaceVariant,
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: 'kanan',
+                    label: Text('Kanan', maxLines: 1),
+                  ),
+                  ButtonSegment(
+                    value: 'kiri',
+                    label: Text('Kiri', maxLines: 1),
+                  ),
+                ],
+                selected: {
+                  vm.settings.dominantHand == 'kiri' ? 'kiri' : 'kanan',
+                },
+                onSelectionChanged: (val) {
+                  if (val.isNotEmpty) vm.setDominantHand(val.first);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          // 4. Pusat Bantuan & Komunitas
+          _quickSettingTile(
+            icon: Icons.forum_outlined,
+            title: 'Pusat Bantuan & Teman Tuli',
+            subtitle: 'Tanya tutor & ruang diskusi komunitas',
+            trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
+            onTap: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Membuka Pusat Bantuan Teman Tuli...'),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 5. Logout Button
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.logout, color: AppColors.error),
+              label: const Text(
+                'Keluar dari Akun',
+                style: TextStyle(color: AppColors.error),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: AppColors.errorContainer),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+              onPressed: () => _showLogoutDialog(context, vm),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickSettingTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+    VoidCallback? onTap,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: const BoxDecoration(
+                color: AppColors.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppColors.primary, size: 20),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelLg.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                      fontWeight: FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}

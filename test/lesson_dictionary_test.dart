@@ -67,6 +67,23 @@ void main() {
       vm.setCategory('Abjad');
       expect(vm.filteredLessons.every((l) => l.kategori == 'Abjad'), true);
     });
+
+    test('F-04: Default BISINDO lessons have distinct sign guide data and steps', () async {
+      final lessons = await lessonRepo.getLessons();
+      final abjadLesson = lessons.firstWhere((l) => l.kategori == 'Abjad');
+      final signA = abjadLesson.signs.firstWhere((s) => s.label == 'A');
+      final signB = abjadLesson.signs.firstWhere((s) => s.label == 'B');
+
+      expect(signA.arahGerak, isNotNull);
+      expect(signB.arahGerak, isNotNull);
+      expect(signA.arahGerak, isNot(equals(signB.arahGerak)));
+
+      expect(signA.langkahPanduan, isNotNull);
+      expect(signA.langkahPanduan!.length, greaterThanOrEqualTo(2));
+      expect(signB.langkahPanduan, isNotNull);
+      expect(signB.langkahPanduan!.length, greaterThanOrEqualTo(2));
+      expect(signA.langkahPanduan!.first.description, isNot(equals(signB.langkahPanduan!.first.description)));
+    });
   });
 
   group('LessonDetailViewModel Tests', () {

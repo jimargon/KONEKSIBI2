@@ -36,6 +36,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<LessonDetailViewModel>();
     final currentSign = viewModel.currentSign;
+    final langkahPanduan = currentSign?.langkahPanduan;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -404,7 +405,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              'Arah: Depan Dagu ke Bawah',
+                                              'Arah: ${currentSign?.arahGerak ?? "Depan Dagu ke Bawah"}',
                                               style: AppTypography.labelSm.copyWith(
                                                 fontWeight: FontWeight.bold,
                                                 color: AppColors.onSurface,
@@ -414,7 +415,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                             ),
                                           ),
                                           const SizedBox(width: 4),
-                                          const Icon(Icons.south_east, size: 16, color: AppColors.secondary),
+                                          const Icon(Icons.navigation_outlined, size: 16, color: AppColors.secondary),
                                         ],
                                       ),
                                     ),
@@ -485,7 +486,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'Tingkat: Dasar',
+                                'Tingkat: ${currentSign?.levelKesulitan ?? "Dasar"}',
                                 style: AppTypography.labelSm.copyWith(
                                   color: AppColors.outline,
                                   fontWeight: FontWeight.bold,
@@ -503,9 +504,9 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           Wrap(
                             spacing: 8,
                             children: [
-                              _buildPillTag('Tangan Dominan', Icons.pan_tool_outlined, AppColors.tertiary),
-                              _buildPillTag('Gerakan Satu Arah', Icons.trending_flat, AppColors.secondary),
-                              _buildPillTag('Level: Pemula', Icons.verified_outlined, AppColors.primary),
+                              _buildPillTag(currentSign?.tipeTangan ?? 'Tangan Dominan', Icons.pan_tool_outlined, AppColors.tertiary),
+                              _buildPillTag(currentSign?.tipeGerakan ?? 'Gerakan Satu Arah', Icons.trending_flat, AppColors.secondary),
+                              _buildPillTag('Level: ${currentSign?.levelKesulitan ?? "Pemula"}', Icons.verified_outlined, AppColors.primary),
                             ],
                           ),
                         ],
@@ -523,29 +524,43 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    _buildStepCard(
-                      stepNumber: 1,
-                      title: 'Posisi Awal',
-                      icon: Icons.front_hand,
-                      desc:
-                          'Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras.',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildStepCard(
-                      stepNumber: 2,
-                      title: 'Gerakan Mengayun',
-                      icon: Icons.air,
-                      desc:
-                          'Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara.',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildStepCard(
-                      stepNumber: 3,
-                      title: 'Ekspresi Wajah & Sentuhan',
-                      icon: Icons.sentiment_satisfied,
-                      desc:
-                          'Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO.',
-                    ),
+                    if (langkahPanduan != null && langkahPanduan.isNotEmpty)
+                      ...langkahPanduan.map(
+                        (step) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _buildStepCard(
+                            stepNumber: step.stepNumber,
+                            title: step.title,
+                            icon: _getStepIcon(step.stepNumber),
+                            desc: step.description,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      _buildStepCard(
+                        stepNumber: 1,
+                        title: 'Posisi Awal',
+                        icon: Icons.front_hand,
+                        desc: currentSign?.deskripsiGerakan ??
+                            'Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras.',
+                      ),
+                      const SizedBox(height: 8),
+                      _buildStepCard(
+                        stepNumber: 2,
+                        title: 'Gerakan Mengayun',
+                        icon: Icons.air,
+                        desc:
+                            'Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara.',
+                      ),
+                      const SizedBox(height: 8),
+                      _buildStepCard(
+                        stepNumber: 3,
+                        title: 'Ekspresi Wajah & Sentuhan',
+                        icon: Icons.sentiment_satisfied,
+                        desc:
+                            'Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO.',
+                      ),
+                    ],
 
                     const SizedBox(height: AppSpacing.md),
 
@@ -582,7 +597,8 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.',
+                                  currentSign?.perhatianKhusus ??
+                                      'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.',
                                   style: AppTypography.bodyMd.copyWith(
                                     color: AppColors.onSurfaceVariant,
                                     height: 1.4,
@@ -764,6 +780,19 @@ class _LessonDetailViewState extends State<LessonDetailView> {
         ],
       ),
     );
+  }
+
+  IconData _getStepIcon(int stepNumber) {
+    switch (stepNumber) {
+      case 1:
+        return Icons.front_hand;
+      case 2:
+        return Icons.air;
+      case 3:
+        return Icons.sentiment_satisfied;
+      default:
+        return Icons.check_circle_outline;
+    }
   }
 
   Widget _buildStepCard({

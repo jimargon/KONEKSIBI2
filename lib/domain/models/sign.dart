@@ -1,3 +1,16 @@
+/// Langkah panduan gerak spesifik per isyarat
+class SignStep {
+  final int stepNumber;
+  final String title;
+  final String description;
+
+  const SignStep({
+    required this.stepNumber,
+    required this.title,
+    required this.description,
+  });
+}
+
 /// Model Domain Sign / Isyarat (PRD Isyarat Bagian 10)
 /// Entri gestur bahasa isyarat BISINDO
 class Sign {
@@ -6,6 +19,12 @@ class Sign {
   final String gambarUrl;
   final String deskripsiGerakan;
   final String? kategori;
+  final String? arahGerak;
+  final List<SignStep>? langkahPanduan;
+  final String? perhatianKhusus;
+  final String? tipeTangan;
+  final String? tipeGerakan;
+  final String? levelKesulitan;
 
   const Sign({
     required this.id,
@@ -13,6 +32,12 @@ class Sign {
     required this.gambarUrl,
     required this.deskripsiGerakan,
     this.kategori,
+    this.arahGerak,
+    this.langkahPanduan,
+    this.perhatianKhusus,
+    this.tipeTangan,
+    this.tipeGerakan,
+    this.levelKesulitan,
   });
 
   @override

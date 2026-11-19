@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:isyarat/data/services/local_storage_service.dart';
-import 'package:isyarat/ui/core/theme/app_colors.dart';
-import 'package:isyarat/ui/core/theme/app_radius.dart';
-import 'package:isyarat/ui/core/theme/app_spacing.dart';
-import 'package:isyarat/ui/core/theme/app_typography.dart';
-import 'package:isyarat/ui/core/widgets/primary_button.dart';
-import 'package:isyarat/ui/core/widgets/secondary_button.dart';
-import 'package:isyarat/ui/features/profile/view_models/settings_view_model.dart';
+import '../../../../data/services/local_storage_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/secondary_button.dart';
+import '../view_models/settings_view_model.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});

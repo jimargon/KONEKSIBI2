@@ -15,9 +15,8 @@ class SettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<SettingsViewModel>(
-      create: (ctx) => SettingsViewModel(
-        storageService: ctx.read<LocalStorageService>(),
-      ),
+      create: (ctx) =>
+          SettingsViewModel(storageService: ctx.read<LocalStorageService>()),
       child: const _SettingsContent(),
     );
   }
@@ -26,7 +25,11 @@ class SettingsView extends StatelessWidget {
 class _SettingsContent extends StatelessWidget {
   const _SettingsContent();
 
-  void _showFeedback(BuildContext context, String message, {IconData icon = Icons.check_circle}) {
+  void _showFeedback(
+    BuildContext context,
+    String message, {
+    IconData icon = Icons.check_circle,
+  }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -56,10 +59,7 @@ class _SettingsContent extends StatelessWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Pengaturan & Aksesibilitas',
-              style: AppTypography.headlineMd,
-            ),
+            Text('Pengaturan & Aksesibilitas', style: AppTypography.headlineMd),
             Text(
               'Modul Belajar & Sensor Kamera',
               style: AppTypography.bodyMd.copyWith(
@@ -203,40 +203,49 @@ class _SettingsContent extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: const BoxDecoration(
-                      color: AppColors.surfaceContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.sensors,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Deteksi AI & Kamera',
-                        style: AppTypography.titleLg,
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: const BoxDecoration(
+                        color: AppColors.surfaceContainer,
+                        shape: BoxShape.circle,
                       ),
-                      Text(
-                        'Model On-Device v2.4 (MediaPipe)',
-                        style: AppTypography.labelSm.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                          fontWeight: FontWeight.normal,
-                        ),
+                      child: const Icon(
+                        Icons.sensors,
+                        color: AppColors.primary,
+                        size: 20,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Deteksi AI & Kamera',
+                            style: AppTypography.titleLg,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'Model On-Device v2.4 (MediaPipe)',
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                              fontWeight: FontWeight.normal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
@@ -258,9 +267,7 @@ class _SettingsContent extends StatelessWidget {
           // Tangan Dominan
           Text(
             'Tangan Dominan',
-            style: AppTypography.labelLg.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           SizedBox(
@@ -283,12 +290,17 @@ class _SettingsContent extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Sensitivitas Deteksi',
-                style: AppTypography.labelLg.copyWith(
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  'Sensitivitas Deteksi',
+                  style: AppTypography.labelLg.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
@@ -317,25 +329,39 @@ class _SettingsContent extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Rendah (Cepat)',
-                style: AppTypography.labelSm.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                  fontWeight: FontWeight.normal,
+              Flexible(
+                child: Text(
+                  'Rendah (Cepat)',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                'Seimbang',
-                style: AppTypography.labelSm.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                  fontWeight: FontWeight.normal,
+              Flexible(
+                child: Text(
+                  'Seimbang',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                'Tinggi (Presisi)',
-                style: AppTypography.labelSm.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                  fontWeight: FontWeight.normal,
+              Flexible(
+                child: Text(
+                  'Tinggi (Presisi)',
+                  textAlign: TextAlign.right,
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -343,92 +369,125 @@ class _SettingsContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
 
           // Frame Rate & Skeleton Toggle
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'FPS Kamera',
-                            style: AppTypography.labelMd.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isSmall = constraints.maxWidth < 300;
+              final fpsCard = Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'FPS Kamera',
+                          style: AppTypography.labelMd.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
-                          Text(
-                            '${s.cameraFps} FPS',
-                            style: AppTypography.labelSm.copyWith(
-                              color: AppColors.secondary,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        ),
+                        Text(
+                          '${s.cameraFps} FPS',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.secondary,
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SegmentedButton<int>(
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
                         segments: const [
-                          ButtonSegment(value: 30, label: Text('30 FPS')),
-                          ButtonSegment(value: 60, label: Text('60 FPS')),
+                          ButtonSegment(
+                            value: 30,
+                            label: Text('30 FPS', style: TextStyle(fontSize: 11)),
+                          ),
+                          ButtonSegment(
+                            value: 60,
+                            label: Text('60 FPS', style: TextStyle(fontSize: 11)),
+                          ),
                         ],
                         selected: {s.cameraFps},
                         onSelectionChanged: (val) {
                           if (val.isNotEmpty) vm.setCameraFps(val.first);
                         },
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Overlay Tulang',
-                              style: AppTypography.labelMd.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              'Titik neon MediaPipe',
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                                fontWeight: FontWeight.normal,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        value: s.showSkeletonOverlay,
-                        activeThumbColor: AppColors.primary,
-                        onChanged: (val) => vm.setShowSkeleton(val),
-                      ),
-                    ],
-                  ),
+              );
+
+              final overlayCard = Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-              ),
-            ],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Overlay Tulang',
+                            style: AppTypography.labelMd.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'Titik neon MediaPipe',
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                              fontWeight: FontWeight.normal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: s.showSkeletonOverlay,
+                      activeThumbColor: AppColors.primary,
+                      onChanged: (val) => vm.setShowSkeleton(val),
+                    ),
+                  ],
+                ),
+              );
+
+              if (isSmall) {
+                return Column(
+                  children: [
+                    fpsCard,
+                    const SizedBox(height: AppSpacing.sm),
+                    overlayCard,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: fpsCard),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: overlayCard),
+                ],
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.md),
 
@@ -487,21 +546,27 @@ class _SettingsContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Dialek & Model Isyarat',
-                    style: AppTypography.titleLg,
-                  ),
-                  Text(
-                    'Standar pembelajaran visual resmi Indonesia',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                      fontWeight: FontWeight.normal,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Dialek & Model Isyarat',
+                      style: AppTypography.titleLg,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    Text(
+                      'Standar pembelajaran visual resmi Indonesia',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        fontWeight: FontWeight.normal,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -511,8 +576,7 @@ class _SettingsContent extends StatelessWidget {
           _dialectRadioCard(
             title: 'BISINDO Standar Nasional',
             badge: 'Resmi & Umum',
-            desc:
-                'Standar Bahasa Isyarat Indonesia untuk pembelajaran umum, modul visual, dan tata bahasa baku.',
+            desc: 'Standar Bahasa Isyarat Indonesia untuk pembelajaran umum, modul visual, dan tata bahasa baku.',
             value: 'bisindo_standar',
             groupValue: s.dialect,
             onChanged: (v) => vm.setDialect(v!),
@@ -521,8 +585,7 @@ class _SettingsContent extends StatelessWidget {
           _dialectRadioCard(
             title: 'BISINDO Percakapan Sehari-hari',
             badge: 'Komunitas Tuli',
-            desc:
-                'Ekspresi natural, idiom lokal, dan interaksi luwes yang digunakan komunitas Tuli sehari-hari.',
+            desc: 'Ekspresi natural, idiom lokal, dan interaksi luwes yang digunakan komunitas Tuli sehari-hari.',
             value: 'bisindo_percakapan',
             groupValue: s.dialect,
             onChanged: (v) => vm.setDialect(v!),
@@ -531,8 +594,7 @@ class _SettingsContent extends StatelessWidget {
           _dialectRadioCard(
             title: 'BISINDO Alfabet & Isyarat Khusus',
             badge: 'Fingerspelling',
-            desc:
-                'Fokus ketelitian ejaan jari (daktilologi), angka, nama diri, serta kosakata teknis khusus.',
+            desc: 'Fokus ketelitian ejaan jari (daktilologi), angka, nama diri, serta kosakata teknis khusus.',
             value: 'bisindo_alfabet',
             groupValue: s.dialect,
             onChanged: (v) => vm.setDialect(v!),
@@ -542,18 +604,30 @@ class _SettingsContent extends StatelessWidget {
           // Sudut Pandang Video Pelatih
           Text(
             'Sudut Pandang Video Pelatih',
-            style: AppTypography.labelLg.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
               segments: const [
-                ButtonSegment(value: 'front', label: Text('Tampak Depan')),
-                ButtonSegment(value: 'mirror', label: Text('Cermin (Mirror)')),
-                ButtonSegment(value: '3d', label: Text('3D Rotasi')),
+                ButtonSegment(
+                  value: 'front',
+                  label: Text('Depan', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 'mirror',
+                  label: Text('Cermin', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: '3d',
+                  label: Text('3D Rotasi', style: TextStyle(fontSize: 11)),
+                ),
               ],
               selected: {s.videoAngle},
               onSelectionChanged: (val) {
@@ -566,19 +640,34 @@ class _SettingsContent extends StatelessWidget {
           // Kecepatan Putar Default
           Text(
             'Kecepatan Putar Default',
-            style: AppTypography.labelLg.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<double>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+              ),
               segments: const [
-                ButtonSegment(value: 0.5, label: Text('0.5x')),
-                ButtonSegment(value: 0.75, label: Text('0.75x')),
-                ButtonSegment(value: 1.0, label: Text('1.0x (Normal)')),
-                ButtonSegment(value: 1.25, label: Text('1.25x')),
+                ButtonSegment(
+                  value: 0.5,
+                  label: Text('0.5x', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 0.75,
+                  label: Text('0.75x', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 1.0,
+                  label: Text('1.0x', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 1.25,
+                  label: Text('1.25x', style: TextStyle(fontSize: 11)),
+                ),
               ],
               selected: {s.playbackSpeed},
               onSelectionChanged: (val) {
@@ -647,12 +736,17 @@ class _SettingsContent extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        title,
-                        style: AppTypography.labelLg.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: AppTypography.labelLg.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
@@ -721,21 +815,27 @@ class _SettingsContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Umpan Balik Inklusif',
-                    style: AppTypography.titleLg,
-                  ),
-                  Text(
-                    'Sensori getar, audio TTS, & kontras tampilan',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                      fontWeight: FontWeight.normal,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Umpan Balik Inklusif',
+                      style: AppTypography.titleLg,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    Text(
+                      'Sensori getar, audio TTS, & kontras tampilan',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        fontWeight: FontWeight.normal,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -784,18 +884,30 @@ class _SettingsContent extends StatelessWidget {
           // Text Size Segmented Switch
           Text(
             'Ukuran Teks & Label Isyarat',
-            style: AppTypography.labelLg.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
               segments: const [
-                ButtonSegment(value: 'normal', label: Text('Normal (14px)')),
-                ButtonSegment(value: 'besar', label: Text('Besar (18px)')),
-                ButtonSegment(value: 'ekstra', label: Text('Ekstra (22px)')),
+                ButtonSegment(
+                  value: 'normal',
+                  label: Text('Normal', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 'besar',
+                  label: Text('Besar', style: TextStyle(fontSize: 11)),
+                ),
+                ButtonSegment(
+                  value: 'ekstra',
+                  label: Text('Ekstra', style: TextStyle(fontSize: 11)),
+                ),
               ],
               selected: {s.textSize},
               onSelectionChanged: (val) {
@@ -887,21 +999,27 @@ class _SettingsContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Data Offline & Privasi',
-                    style: AppTypography.titleLg,
-                  ),
-                  Text(
-                    'Kamus terunduh dan jaminan keamanan lokal',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                      fontWeight: FontWeight.normal,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Data Offline & Privasi',
+                      style: AppTypography.titleLg,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                    Text(
+                      'Kamus terunduh dan jaminan keamanan lokal',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        fontWeight: FontWeight.normal,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -946,7 +1064,9 @@ class _SettingsContent extends StatelessWidget {
                   child: const LinearProgressIndicator(
                     value: 0.28,
                     backgroundColor: AppColors.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      AppColors.primary,
+                    ),
                     minHeight: 6,
                   ),
                 ),

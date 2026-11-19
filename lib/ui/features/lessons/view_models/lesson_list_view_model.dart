@@ -22,12 +22,18 @@ class LessonListViewModel extends ChangeNotifier {
   final List<String> categories = const ['Semua', 'Dasar', 'Harian', 'Ungkapan'];
 
   List<Lesson> get filteredLessons {
-    if (_selectedCategory == 'Semua') {
-      return _lessons;
-    }
-    return _lessons
-        .where((l) => l.kategori.toLowerCase() == _selectedCategory.toLowerCase())
-        .toList();
+    final list = _selectedCategory == 'Semua'
+        ? _lessons
+        : _lessons.where((l) {
+            final cat = l.kategori.toLowerCase();
+            final selected = _selectedCategory.toLowerCase();
+            if (cat == selected) return true;
+            if (selected == 'dasar' && (cat == 'abjad' || cat == 'angka')) return true;
+            if (selected == 'harian' && cat == 'ungkapan') return true;
+            return false;
+          }).toList();
+    final seen = <String>{};
+    return list.where((l) => seen.add(l.id)).toList();
   }
 
   int get totalCompleted => _lessons.where((l) => l.isCompleted).length;
@@ -39,7 +45,9 @@ class LessonListViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _lessons = await lessonRepository.getLessons();
+      final fetched = await lessonRepository.getLessons();
+      final seenIds = <String>{};
+      _lessons = fetched.where((l) => seenIds.add(l.id)).toList();
       _isLoading = false;
       notifyListeners();
     } catch (e) {

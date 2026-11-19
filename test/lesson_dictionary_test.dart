@@ -68,6 +68,26 @@ void main() {
       expect(vm.filteredLessons.every((l) => l.kategori == 'Abjad'), true);
     });
 
+    test('F-05: Repeated fetchLessons does not duplicate lessons and filteredLessons has unique ids', () async {
+      final vm = LessonListViewModel(lessonRepository: lessonRepo);
+      await vm.fetchLessons();
+      final initialCount = vm.lessons.length;
+
+      // Re-fetch multiple times
+      await vm.fetchLessons();
+      await vm.fetchLessons();
+      expect(vm.lessons.length, initialCount);
+
+      // Verify all lesson ids are unique
+      final ids = vm.lessons.map((l) => l.id).toSet();
+      expect(ids.length, vm.lessons.length);
+
+      // Test category filtering deduplication
+      vm.setCategory('Dasar');
+      final dasarIds = vm.filteredLessons.map((l) => l.id).toSet();
+      expect(dasarIds.length, vm.filteredLessons.length);
+    });
+
     test('F-04: Default BISINDO lessons have distinct sign guide data and steps', () async {
       final lessons = await lessonRepo.getLessons();
       final abjadLesson = lessons.firstWhere((l) => l.kategori == 'Abjad');

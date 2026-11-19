@@ -326,17 +326,27 @@ class LessonRepository {
 
     // 4. Jika masih kosong, gunakan data dasar BISINDO
     if (dtos.isEmpty) {
-      return defaultBisindoLessons.map((l) {
-        final isDone = completedIds.contains(l.id) || l.isCompleted;
-        return l.copyWith(isCompleted: isDone);
-      }).toList();
+      final seenIds = <String>{};
+      final uniqueLessons = <Lesson>[];
+      for (final l in defaultBisindoLessons) {
+        if (seenIds.add(l.id)) {
+          final isDone = completedIds.contains(l.id) || l.isCompleted;
+          uniqueLessons.add(l.copyWith(isCompleted: isDone));
+        }
+      }
+      return uniqueLessons;
     }
 
-    return dtos.map((dto) {
+    final seenIds = <String>{};
+    final uniqueLessons = <Lesson>[];
+    for (final dto in dtos) {
       final domain = dto.toDomain();
-      final isDone = completedIds.contains(domain.id) || domain.isCompleted;
-      return domain.copyWith(isCompleted: isDone);
-    }).toList();
+      if (seenIds.add(domain.id)) {
+        final isDone = completedIds.contains(domain.id) || domain.isCompleted;
+        uniqueLessons.add(domain.copyWith(isCompleted: isDone));
+      }
+    }
+    return uniqueLessons;
   }
 
   Future<Lesson?> getLessonById(String id) async {

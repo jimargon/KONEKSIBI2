@@ -194,13 +194,14 @@ class _SignDetailViewState extends State<SignDetailView> {
                                         1.0,
                                         1.0,
                                       ),
-                                      child: Image.network(
-                                        widget.sign.gambarUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stackTrace) => const Center(
-                                          child: Icon(Icons.front_hand, size: 72, color: AppColors.primary),
-                                        ),
-                                      ),
+                                      child: widget.sign.gambarUrl.isNotEmpty
+                                          ? Image.network(
+                                              widget.sign.gambarUrl,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (context, error, stackTrace) =>
+                                                  _buildMediaPlaceholder(widget.sign),
+                                            )
+                                          : _buildMediaPlaceholder(widget.sign),
                                     ),
                                   ),
                                 ),
@@ -616,6 +617,45 @@ class _SignDetailViewState extends State<SignDetailView> {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Placeholder netral untuk media player jika gambar belum ada atau luring
+  Widget _buildMediaPlaceholder(Sign sign) {
+    final initial = sign.label.trim().isNotEmpty
+        ? sign.label.trim().substring(0, 1).toUpperCase()
+        : '?';
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initial,
+              style: const TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryFixed,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Ilustrasi Gerak BISINDO: ${sign.label}',
+            style: AppTypography.bodyMd.copyWith(
+              color: Colors.white70,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],

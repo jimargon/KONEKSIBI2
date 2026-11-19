@@ -258,6 +258,10 @@ void main() {
       expect(find.text('Kamus Isyarat'), findsOneWidget);
       expect(find.text('Semua BISINDO'), findsOneWidget);
       expect(find.text('Cari Lewat Kamera (Gestur ke Kata)'), findsOneWidget);
+
+      // F-11: Feature capability badges and neutral thumbnails
+      expect(find.text('Video 3D'), findsWidgets);
+      expect(find.text('Deteksi AI'), findsWidgets);
     });
 
     testWidgets('SignDetailView renders perspective pills and video controls', (tester) async {

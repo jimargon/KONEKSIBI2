@@ -447,17 +447,17 @@ class _DictionaryViewState extends State<DictionaryView> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          Image.network(
-                            sign.gambarUrl,
-                            fit: BoxFit.cover,
-                            width: 72,
-                            height: 72,
-                            errorBuilder: (context, error, stackTrace) => const Icon(
-                              Icons.front_hand,
-                              color: AppColors.primary,
-                              size: 32,
-                            ),
-                          ),
+                          if (sign.gambarUrl.isNotEmpty)
+                            Image.network(
+                              sign.gambarUrl,
+                              fit: BoxFit.cover,
+                              width: 72,
+                              height: 72,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _buildThumbnailPlaceholder(sign),
+                            )
+                          else
+                            _buildThumbnailPlaceholder(sign),
                           Positioned(
                             bottom: 4,
                             right: 4,
@@ -531,26 +531,21 @@ class _DictionaryViewState extends State<DictionaryView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  // ASSUMPTION: T-16 'Video 3D' dan 'Deteksi AI' adalah badge kemampuan fitur (read-only), bukan tombol interaktif
                   Row(
                     children: [
-                      const Icon(Icons.videocam_outlined, size: 16, color: AppColors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Video 3D',
-                        style: AppTypography.labelSm.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      _buildCapabilityBadge(
+                        icon: Icons.videocam_outlined,
+                        label: 'Video 3D',
+                        color: AppColors.primary,
+                        tooltip: 'Pratinjau visual gerak 3D di halaman Detail',
                       ),
-                      const SizedBox(width: 12),
-                      const Icon(Icons.auto_awesome, size: 16, color: AppColors.secondary),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Deteksi AI',
-                        style: AppTypography.labelSm.copyWith(
-                          color: AppColors.secondary,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      const SizedBox(width: 6),
+                      _buildCapabilityBadge(
+                        icon: Icons.auto_awesome,
+                        label: 'Deteksi AI',
+                        color: AppColors.secondary,
+                        tooltip: 'Mendukung validasi kamera MediaPipe AI',
                       ),
                     ],
                   ),
@@ -558,6 +553,7 @@ class _DictionaryViewState extends State<DictionaryView> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.volume_up, size: 18, color: AppColors.onSurfaceVariant),
+                        tooltip: 'Putar Suara',
                         onPressed: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('Audio: ${sign.label}'), duration: const Duration(seconds: 1)),
@@ -584,6 +580,86 @@ class _DictionaryViewState extends State<DictionaryView> {
                     ],
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Placeholder netral untuk kartu isyarat jika gambar belum ada atau jaringan luring
+  Widget _buildThumbnailPlaceholder(Sign sign) {
+    final initial = sign.label.trim().isNotEmpty
+        ? sign.label.trim().substring(0, 1).toUpperCase()
+        : '?';
+    return Container(
+      width: 72,
+      height: 72,
+      color: AppColors.surfaceContainerHigh,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initial,
+              style: AppTypography.titleMd.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'BISINDO',
+            style: AppTypography.labelSm.copyWith(
+              fontSize: 9,
+              color: AppColors.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Lencana kemampuan fitur informatif (non-button badge)
+  Widget _buildCapabilityBadge({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required String tooltip,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(
+            color: color.withValues(alpha: 0.25),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: AppTypography.labelSm.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: color,
               ),
             ),
           ],

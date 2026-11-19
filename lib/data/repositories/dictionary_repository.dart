@@ -55,11 +55,11 @@ class DictionaryRepository {
           'Tangan merapat di sisi pipi dengan kepala miring santun melambangkan istirahat tidur.',
       kategori: 'Harian',
     ),
+    // TODO(SQA-F04): butuh konten terverifikasi (gambar gestur halo terverifikasi)
     Sign(
       id: 'dict_halo',
       label: 'Halo',
-      gambarUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDK7ZLho8DYFOtTWH6VAyMk_VkrmfkbWuBBJ60x6kCTVWQ8KGzpSj0freYkMV6gwtMR9eF-FaImwOfgRsoQwjnoVO7lArBJcFmx-UVbYn1C_qosFcbmFXuZ5M-qMicz6rOQjtnZKFJ-7zYpqPBKpnEyIiS4u_0TYL8NuSDhFuCp5X9lK4QMv1SojO1xyPAbkNOYtgz-xROxusXshV1y5dk-Kexqqjpg7aGgRFCUF_Gu',
+      gambarUrl: '',
       deskripsiGerakan:
           'Buka telapak tangan ke depan dekat pelipis, lambaikan perlahan untuk menyapa.',
       kategori: 'Sapaan',
@@ -72,6 +72,44 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Kepalkan tangan kanan lalu usapkan memutar perlahan di atas dada dengan wajah penyesalan.',
       kategori: 'Sapaan',
+    ),
+    // TODO(SQA-F04): butuh konten terverifikasi (aset gestur abjad & angka di kamus)
+    Sign(
+      id: 'dict_a',
+      label: 'A (Abjad)',
+      gambarUrl:
+          'https://lh3.googleusercontent.com/aida-public/AB6AXuC7fc-xnLExlyuBbQ7knXiaNA0HCW890L-NEltJHOV8Tzf6DcHz_3dfmXIg9dsl0gDRU4Wmq0wg_JY5pQrsyjAj7YrQa0ACnYhzf5VqEBCoEytcJOYXhVakQFiKKBygAaePGOL4Hrgxcz1puMDXCJbblW43UaF2EdXULNpQk0tkIZiwiLf3LDtZKBm2ObecbOVVFUBdHsAFE0UJUYx7MCQNpcV2QMw5Wgp0Ru_yGZfP',
+      deskripsiGerakan:
+          'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.',
+      kategori: 'Populer',
+    ),
+    // TODO(SQA-F04): butuh konten terverifikasi
+    Sign(
+      id: 'dict_b',
+      label: 'B (Abjad)',
+      gambarUrl:
+          'https://lh3.googleusercontent.com/aida-public/AB6AXuC3eK6vy9CEK_zuifNbla-sDPWC9EVsIkqSNtwIERez2G0H0uFV5LU5KPdOTlFcdmGC7vHbY0HJhJ-Jc6K4JNgvWWYDbVBw7HF0IsNZaLmKOaq68O9AwXwon9LY9zbom-8bKx4Tza9Ae-8_xTbrOsbP4y5AM2DG9iMJeJ7ltBeFxC6qyMCwL-Uen_srEcE0-WZrdU24FxGPNTM0-BdZsOsenW7t17EBXSZ5rRqh6blS',
+      deskripsiGerakan:
+          'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.',
+      kategori: 'Populer',
+    ),
+    // TODO(SQA-F04): butuh konten terverifikasi
+    Sign(
+      id: 'dict_c',
+      label: 'C (Abjad)',
+      gambarUrl: '',
+      deskripsiGerakan:
+          'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.',
+      kategori: 'Populer',
+    ),
+    // TODO(SQA-F04): butuh konten terverifikasi
+    Sign(
+      id: 'dict_1',
+      label: '1 (Satu)',
+      gambarUrl: '',
+      deskripsiGerakan:
+          'Tegakkan jari telunjuk ke atas dengan empat jari lainnya mengepal rapat.',
+      kategori: 'Populer',
     ),
   ];
 

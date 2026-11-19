@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 
 class QuizViewModel extends ChangeNotifier {
+  static const int xpPerCorrect = 20;
+  static const int initialLives = 3;
+
   final List<QuizQuestion> _questions;
   int _currentIndex = 0;
   int? _selectedOptionIndex;
   bool _isAnswerChecked = false;
-  int _lives = 3;
+  int _lives = initialLives;
   int _earnedXp = 0;
   int _correctCount = 0;
   int _wrongCount = 0;
@@ -139,8 +142,8 @@ class QuizViewModel extends ChangeNotifier {
     _userAnswers[_currentIndex] = _selectedOptionIndex!;
 
     if (isCurrentCorrect) {
-      _earnedXp += 20;
       _correctCount++;
+      _earnedXp = _correctCount * xpPerCorrect;
     } else {
       _wrongCount++;
       if (_lives > 0) _lives--;
@@ -170,7 +173,7 @@ class QuizViewModel extends ChangeNotifier {
     _currentIndex = 0;
     _selectedOptionIndex = null;
     _isAnswerChecked = false;
-    _lives = 3;
+    _lives = initialLives;
     _earnedXp = 0;
     _correctCount = 0;
     _wrongCount = 0;

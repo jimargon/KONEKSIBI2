@@ -129,6 +129,33 @@ void main() {
       expect(vm.lives, 2);
     });
 
+    test('F-08: Standardized XP and lives constants and deterministic calculation', () {
+      final vm = QuizViewModel();
+      expect(QuizViewModel.initialLives, 3);
+      expect(QuizViewModel.xpPerCorrect, 20);
+      expect(vm.lives, QuizViewModel.initialLives);
+      expect(vm.earnedXp, 0);
+
+      // Question 1: correct answer
+      vm.selectOption(vm.currentQuestion.correctOptionIndex);
+      vm.checkAnswer();
+      expect(vm.earnedXp, 20);
+
+      // Question 2: correct answer
+      vm.nextQuestion();
+      vm.selectOption(vm.currentQuestion.correctOptionIndex);
+      vm.checkAnswer();
+      expect(vm.earnedXp, 40);
+
+      // Question 3: wrong answer
+      vm.nextQuestion();
+      final wrongOption = (vm.currentQuestion.correctOptionIndex + 1) % vm.currentQuestion.options.length;
+      vm.selectOption(wrongOption);
+      vm.checkAnswer();
+      expect(vm.earnedXp, 40);
+      expect(vm.lives, 2);
+    });
+
     test('nextQuestion maju ke pertanyaan berikutnya', () {
       final vm = QuizViewModel();
       vm.selectOption(2);

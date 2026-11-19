@@ -149,51 +149,93 @@ class _QuizContent extends StatelessWidget {
             Text(
               'Kuis Pemahaman',
               style: AppTypography.headlineMd,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             Text(
               chapterTitle,
               style: AppTypography.bodyMd.copyWith(
                 color: AppColors.onSurfaceVariant,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
         actions: [
           // Lives / Hearts
-          Row(
-            children: List.generate(
-              3,
-              (index) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Icon(
-                  index < vm.lives ? Icons.favorite : Icons.favorite_border,
-                  color: AppColors.error,
-                  size: 20,
+          Tooltip(
+            message: 'Sisa ${vm.lives} kesempatan • Salah -1 kesempatan',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Row(
+                      children: [
+                        Icon(Icons.favorite, color: AppColors.error),
+                        SizedBox(width: 8),
+                        Text('Aturan Kuis'),
+                      ],
+                    ),
+                    content: const Text(
+                      '• Anda memiliki 3 kesempatan (nyawa).\n'
+                      '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
+                      '• Setiap jawaban benar memberikan +20 XP.\n'
+                      '• Kuis berakhir jika kesempatan habis.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Mengerti'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  children: List.generate(
+                    QuizViewModel.initialLives,
+                    (index) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Icon(
+                        index < vm.lives ? Icons.favorite : Icons.favorite_border,
+                        color: AppColors.error,
+                        size: 20,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: AppSpacing.xs),
           // XP Badge
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.secondaryFixed,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.bolt, color: AppColors.secondaryDeep, size: 16),
-                const SizedBox(width: 2),
-                Text(
-                  '+${vm.earnedXp} XP',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.secondaryDeep,
-                    fontWeight: FontWeight.bold,
+          Tooltip(
+            message: '+20 XP per jawaban benar',
+            child: Container(
+              margin: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.secondaryFixed,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.bolt, color: AppColors.secondaryDeep, size: 16),
+                  const SizedBox(width: 2),
+                  Text(
+                    '+${vm.earnedXp} XP',
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.secondaryDeep,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

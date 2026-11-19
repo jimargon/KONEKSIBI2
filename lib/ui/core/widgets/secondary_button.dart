@@ -21,15 +21,21 @@ class SecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isEnabled = onPressed != null;
+    final contentColor = isEnabled ? AppColors.primary : AppColors.outline;
+    final borderColor = isEnabled ? AppColors.primary : AppColors.outlineVariant;
+
     return SizedBox(
       width: width ?? double.infinity,
       height: 52,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          backgroundColor: AppColors.surface,
-          side: const BorderSide(color: AppColors.primary, width: 1.5),
+          foregroundColor: contentColor,
+          disabledForegroundColor: AppColors.outline,
+          backgroundColor: isEnabled ? AppColors.surface : AppColors.surfaceContainerLow,
+          disabledBackgroundColor: AppColors.surfaceContainerLow,
+          side: BorderSide(color: borderColor, width: isEnabled ? 1.5 : 1.0),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
           padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
@@ -38,7 +44,7 @@ class SecondaryButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 18, color: AppColors.primary),
+              Icon(icon, size: 18, color: contentColor),
               const SizedBox(width: 4),
             ],
             Flexible(
@@ -47,7 +53,7 @@ class SecondaryButton extends StatelessWidget {
                 child: Text(
                   label,
                   style: AppTypography.labelLg.copyWith(
-                    color: AppColors.primary,
+                    color: contentColor,
                     fontWeight: FontWeight.bold,
                   ),
                   maxLines: 1,

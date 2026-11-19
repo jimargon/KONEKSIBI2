@@ -240,6 +240,13 @@ void main() {
       expect(find.text('Panduan Gerak Langkah demi Langkah'), findsOneWidget);
       expect(find.text('Kuis Pemahaman Modul'), findsOneWidget);
       expect(find.text('Mulai Kuis Bab Ini'), findsOneWidget);
+
+      // F-13: Sebelumnya disabled on first sign, and Tandai Selesai on last sign
+      final prevBtn = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Sebelumnya'),
+      );
+      expect(prevBtn.onPressed, isNull);
+      expect(find.text('Tandai Selesai ✓'), findsOneWidget);
     });
 
     testWidgets('DictionaryView renders search and cards', (tester) async {

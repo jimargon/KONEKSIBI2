@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../data/services/local_storage_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
@@ -25,35 +27,53 @@ class NotificationBottomSheet extends StatefulWidget {
 }
 
 class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
-  final List<_NotificationItem> _notifications = [
-    _NotificationItem(
-      id: '1',
-      title: 'Streak 5 Hari Berlanjut! 🔥',
-      message: 'Hebat! Anda konsisten berlatih isyarat 5 hari berturut-turut.',
-      time: 'Baru saja',
-      icon: Icons.local_fire_department,
-      iconColor: Colors.orange,
-      isUnread: true,
-    ),
-    _NotificationItem(
-      id: '2',
-      title: 'Modul Bab 4 Tersedia 📚',
-      message: 'Kosakata baru tema aktivitas sehari-hari kini siap dipelajari.',
-      time: '2 jam lalu',
-      icon: Icons.menu_book,
-      iconColor: AppColors.primary,
-      isUnread: true,
-    ),
-    _NotificationItem(
-      id: '3',
-      title: 'Tantangan Kuis Hari Ini 🎯',
-      message: 'Selesaikan 5 soal kuis dan raih bonus +20 XP ekstra.',
-      time: '5 jam lalu',
-      icon: Icons.quiz_outlined,
-      iconColor: AppColors.secondary,
-      isUnread: false,
-    ),
-  ];
+  List<_NotificationItem> _notifications = [];
+
+  int _resolveStreak() {
+    try {
+      final storage = Provider.of<LocalStorageService>(context, listen: false);
+      return storage.getDailyStreak();
+    } catch (_) {
+      return 5;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_notifications.isEmpty) {
+      final streak = _resolveStreak();
+      _notifications = [
+        _NotificationItem(
+          id: '1',
+          title: 'Streak $streak Hari Berlanjut! 🔥',
+          message: 'Hebat! Anda konsisten berlatih isyarat $streak hari berturut-turut.',
+          time: 'Baru saja',
+          icon: Icons.local_fire_department,
+          iconColor: Colors.orange,
+          isUnread: true,
+        ),
+        _NotificationItem(
+          id: '2',
+          title: 'Modul Bab 4 Tersedia 📚',
+          message: 'Kosakata baru tema aktivitas sehari-hari kini siap dipelajari.',
+          time: '2 jam lalu',
+          icon: Icons.menu_book,
+          iconColor: AppColors.primary,
+          isUnread: true,
+        ),
+        _NotificationItem(
+          id: '3',
+          title: 'Tantangan Kuis Hari Ini 🎯',
+          message: 'Selesaikan 5 soal kuis dan raih bonus +20 XP ekstra.',
+          time: '5 jam lalu',
+          icon: Icons.quiz_outlined,
+          iconColor: AppColors.secondary,
+          isUnread: false,
+        ),
+      ];
+    }
+  }
 
   void _clearAll() {
     setState(() {

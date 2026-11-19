@@ -293,5 +293,19 @@ void main() {
       expect(find.text('0.5x'), findsOneWidget);
       expect(find.text('1.0x'), findsOneWidget);
     });
+
+    test('F-10: Streak is synchronized and storage labels are explicit', () async {
+      await storage.setDailyStreak(7);
+      final profileVm = ProfileViewModel(
+        authRepository: authRepository,
+        storageService: storage,
+      );
+      expect(profileVm.stats.streakDays, 7);
+      expect(profileVm.stats.streakBannerMotivation.contains('7 hari'), true);
+
+      final settingsVm = SettingsViewModel(storageService: storage);
+      expect(settingsVm.settings.modelStorageInfo, contains('142 MB'));
+      expect(settingsVm.settings.cacheSizeInfo, contains('128 MB'));
+    });
   });
 }

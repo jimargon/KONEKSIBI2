@@ -31,8 +31,8 @@ class AppSettings {
     this.textSize = 'besar',
     this.dailyReminderEnabled = true,
     this.dailyReminderTime = '19:30 WIB',
-    this.modelStorageInfo = '145 MB / 512 MB',
-    this.cacheSizeInfo = '28.4 MB',
+    this.modelStorageInfo = '142 MB',
+    this.cacheSizeInfo = '128 MB',
   });
 
   AppSettings copyWith({

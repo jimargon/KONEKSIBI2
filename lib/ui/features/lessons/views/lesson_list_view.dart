@@ -38,6 +38,15 @@ class _LessonListViewState extends State<LessonListView> {
     });
   }
 
+  int _resolveStreak(BuildContext context) {
+    try {
+      final storage = Provider.of<LocalStorageService>(context, listen: true);
+      return storage.getDailyStreak();
+    } catch (_) {
+      return 5;
+    }
+  }
+
   User? _resolveUser(BuildContext context) {
     try {
       final authVm = Provider.of<AuthViewModel>(context, listen: true);
@@ -325,7 +334,7 @@ class _LessonListViewState extends State<LessonListView> {
                     const Icon(Icons.local_fire_department, size: 18, color: AppColors.secondary),
                     const SizedBox(width: 4),
                     Text(
-                      '5 Hari',
+                      '${_resolveStreak(context)} Hari',
                       style: AppTypography.labelMd.copyWith(
                         color: AppColors.onSecondaryContainer,
                         fontWeight: FontWeight.bold,

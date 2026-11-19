@@ -77,7 +77,7 @@ class UserProfileStats {
       DailyActivityItem(dayLabel: 'Min', percentage: 0.15),
     ],
     this.streakBannerMotivation =
-        'Luar biasa! Kamu konsisten 5 hari berturut-turut minggu ini. Pertahankan semangatmu!',
+        'Luar biasa! Kamu konsisten 18 hari berturut-turut. Pertahankan semangatmu!',
     this.bisindoMasteryPercentage = 78,
     this.fingerAlphabetPercentage = 96,
     this.dailySignPercentage = 82,

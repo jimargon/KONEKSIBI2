@@ -20,6 +20,17 @@ class LocalStorageService {
   static const String _keyThemeMode = 'key_theme_mode';
   static const String _keyHasSeenOnboarding = 'key_has_seen_onboarding';
   static const String _keyBookmarkedSigns = 'key_bookmarked_signs';
+  static const String _keyDailyStreak = 'key_daily_streak';
+
+  // --- Streak Harian ---
+
+  int getDailyStreak() {
+    return _prefs.getInt(_keyDailyStreak) ?? 18;
+  }
+
+  Future<bool> setDailyStreak(int days) async {
+    return await _prefs.setInt(_keyDailyStreak, days);
+  }
 
   // --- Bookmark Kamus ---
 

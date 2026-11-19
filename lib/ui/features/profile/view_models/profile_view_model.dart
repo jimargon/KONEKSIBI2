@@ -52,6 +52,7 @@ class ProfileViewModel extends ChangeNotifier {
     // Dynamic stats based on completed lessons
     final xp = 4850 + (completedCount * 120);
     final masteredSigns = 142 + (completedCount * 4);
+    final streak = storageService.getDailyStreak();
 
     _stats = UserProfileStats(
       level: 14 + (completedCount ~/ 2),
@@ -61,7 +62,7 @@ class ProfileViewModel extends ChangeNotifier {
       joinDateText: _stats.joinDateText,
       totalXp: xp,
       weekRank: _stats.weekRank,
-      streakDays: _stats.streakDays,
+      streakDays: streak,
       streakRecord: _stats.streakRecord,
       masteredSignsCount: masteredSigns,
       cameraAccuracy: _stats.cameraAccuracy,
@@ -69,7 +70,8 @@ class ProfileViewModel extends ChangeNotifier {
       dailyTarget: _stats.dailyTarget,
       dailyTargetMet: _stats.dailyTargetMet,
       weeklyActivity: _stats.weeklyActivity,
-      streakBannerMotivation: _stats.streakBannerMotivation,
+      streakBannerMotivation:
+          'Luar biasa! Kamu konsisten $streak hari berturut-turut minggu ini. Pertahankan semangatmu!',
       bisindoMasteryPercentage: _stats.bisindoMasteryPercentage,
       fingerAlphabetPercentage: _stats.fingerAlphabetPercentage,
       dailySignPercentage: _stats.dailySignPercentage,

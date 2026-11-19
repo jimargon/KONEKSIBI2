@@ -296,19 +296,22 @@ void main() {
       },
     );
 
-    test('F-10: Streak is synchronized and storage labels are explicit', () async {
-      await storage.setDailyStreak(7);
-      final profileVm = ProfileViewModel(
-        authRepository: authRepository,
-        storageService: storage,
-      );
-      expect(profileVm.stats.streakDays, 7);
-      expect(profileVm.stats.streakBannerMotivation.contains('7 hari'), true);
+    test(
+      'F-10: Streak is synchronized and storage labels are explicit',
+      () async {
+        await storage.setDailyStreak(7);
+        final profileVm = ProfileViewModel(
+          authRepository: authRepository,
+          storageService: storage,
+        );
+        expect(profileVm.stats.streakDays, 7);
+        expect(profileVm.stats.streakBannerMotivation.contains('7 hari'), true);
 
-      final settingsVm = SettingsViewModel(storageService: storage);
-      expect(settingsVm.settings.modelStorageInfo, contains('142 MB'));
-      expect(settingsVm.settings.cacheSizeInfo, contains('128 MB'));
-    });
+        final settingsVm = SettingsViewModel(storageService: storage);
+        expect(settingsVm.settings.modelStorageInfo, contains('142 MB'));
+        expect(settingsVm.settings.cacheSizeInfo, contains('128 MB'));
+      },
+    );
 
     testWidgets('F-14: Technical terms have clear explanatory subtitles in SettingsView', (tester) async {
       await tester.pumpWidget(

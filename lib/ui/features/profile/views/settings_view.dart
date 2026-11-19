@@ -453,11 +453,17 @@ class _SettingsContent extends StatelessWidget {
                         segments: const [
                           ButtonSegment(
                             value: 30,
-                            label: Text('30 FPS', style: TextStyle(fontSize: 11)),
+                            label: Text(
+                              '30 FPS',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                           ButtonSegment(
                             value: 60,
-                            label: Text('60 FPS', style: TextStyle(fontSize: 11)),
+                            label: Text(
+                              '60 FPS',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         ],
                         selected: {s.cameraFps},

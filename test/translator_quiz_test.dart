@@ -251,6 +251,45 @@ void main() {
 
       expect(find.text('Pertanyaan 2 dari 5'), findsOneWidget);
     });
+
+    testWidgets('F-03: QuizView hides answer text on sign placeholder before checking answer',
+        (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<LocalStorageService>.value(value: storage),
+            Provider<ApiClient>.value(value: apiClient),
+            Provider<AuthRepository>.value(value: authRepository),
+            Provider<LessonRepository>.value(value: lessonRepository),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const QuizView(
+              chapterTitle: 'Bab 4: Sehari-hari',
+              lessonId: 'lesson_4',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Ensure question sign word is hidden before checking
+      expect(find.text('Tebak Isyarat Ini'), findsOneWidget);
+      expect(find.text('TERIMA KASIH'), findsNothing);
+
+      // Select an option and check answer
+      final optionFinder = find.text('Terima Kasih');
+      await tester.ensureVisible(optionFinder);
+      await tester.tap(optionFinder);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Periksa Jawaban'));
+      await tester.pumpAndSettle();
+
+      // Now answer is shown in placeholder
+      expect(find.text('TERIMA KASIH'), findsOneWidget);
+      expect(find.text('Tebak Isyarat Ini'), findsNothing);
+    });
   });
 
   group('LiveCameraFeed Universal Component Tests', () {

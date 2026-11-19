@@ -339,11 +339,12 @@ class _QuizContent extends StatelessWidget {
                                       fit: BoxFit.contain,
                                       width: double.infinity,
                                       height: double.infinity,
-                                      errorBuilder: (context, error, stackTrace) => _buildSignPlaceholder(q),
+                                      errorBuilder: (context, error, stackTrace) =>
+                                          _buildSignPlaceholder(q, isAnswerChecked: vm.isAnswerChecked),
                                     ),
                                   )
                                 else
-                                  _buildSignPlaceholder(q),
+                                  _buildSignPlaceholder(q, isAnswerChecked: vm.isAnswerChecked),
                                 Positioned(
                                   bottom: 12,
                                   left: 12,
@@ -646,22 +647,23 @@ class _QuizContent extends StatelessWidget {
     );
   }
 
-  Widget _buildSignPlaceholder(QuizQuestion q) {
+  Widget _buildSignPlaceholder(QuizQuestion q, {bool isAnswerChecked = false}) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.sign_language,
+          Icon(
+            isAnswerChecked ? Icons.check_circle_outline : Icons.sign_language,
             size: 72,
             color: AppColors.secondary,
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            q.signWord,
+            isAnswerChecked ? q.signWord : 'Tebak Isyarat Ini',
             style: AppTypography.labelLg.copyWith(
-              color: Colors.white,
-              letterSpacing: 2,
+              color: isAnswerChecked ? Colors.white : Colors.white70,
+              letterSpacing: isAnswerChecked ? 2 : 1.2,
+              fontWeight: isAnswerChecked ? FontWeight.bold : FontWeight.w600,
             ),
           ),
         ],

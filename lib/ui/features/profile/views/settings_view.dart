@@ -302,13 +302,27 @@ class _SettingsContent extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  'Sensitivitas Deteksi',
-                  style: AppTypography.labelLg.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sensitivitas Deteksi',
+                      style: AppTypography.labelLg.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      'Ambang batas kecocokan kecerdasan buatan dalam mengenali gestur',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
@@ -395,14 +409,31 @@ class _SettingsContent extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'FPS Kamera',
-                          style: AppTypography.labelMd.copyWith(
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'FPS Kamera',
+                                style: AppTypography.labelMd.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'Kecepatan bingkai per detik (Frame Per Second)',
+                                style: AppTypography.labelSm.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                  fontSize: 10,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 4),
                         Text(
-                          '${s.cameraFps} FPS',
+                          'Aktif: ${s.cameraFps} FPS',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.secondary,
                             fontWeight: FontWeight.bold,
@@ -453,7 +484,7 @@ class _SettingsContent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Overlay Tulang',
+                            'Overlay Tulang (MediaPipe)',
                             style: AppTypography.labelMd.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -461,7 +492,7 @@ class _SettingsContent extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Titik neon MediaPipe',
+                            'Titik neon sendi tangan MediaPipe AI',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.onSurfaceVariant,
                               fontWeight: FontWeight.normal,
@@ -1062,7 +1093,7 @@ class _SettingsContent extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Model MediaPipe On-Device',
+                            'Model MediaPipe On-Device (AI Lokal)',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.onSurfaceVariant,
                             ),
@@ -1161,7 +1192,7 @@ class _SettingsContent extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        'Cache Rekaman Sementara (${s.cacheSizeInfo})',
+                        'Cache Rekaman Sementara (${s.cacheSizeInfo}) • Data video lokal',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                           fontWeight: FontWeight.normal,

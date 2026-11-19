@@ -258,13 +258,59 @@ void main() {
       },
     );
 
-    testWidgets('F-07: SettingsView renders full content without overflow on 360x640',
-        (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'F-07: SettingsView renders full content without overflow on 360x640',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<LocalStorageService>.value(value: storage),
+              Provider<ApiClient>.value(value: apiClient),
+              Provider<AuthRepository>.value(value: authRepository),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const SettingsView(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.text('Simpan Perubahan');
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('30 FPS'), findsOneWidget);
+        expect(find.text('60 FPS'), findsOneWidget);
+        expect(find.text('Depan'), findsOneWidget);
+        expect(find.text('Cermin'), findsOneWidget);
+        expect(find.text('3D Rotasi'), findsOneWidget);
+        expect(find.text('0.5x'), findsOneWidget);
+        expect(find.text('1.0x'), findsOneWidget);
+      },
+    );
+
+    test('F-10: Streak is synchronized and storage labels are explicit', () async {
+      await storage.setDailyStreak(7);
+      final profileVm = ProfileViewModel(
+        authRepository: authRepository,
+        storageService: storage,
+      );
+      expect(profileVm.stats.streakDays, 7);
+      expect(profileVm.stats.streakBannerMotivation.contains('7 hari'), true);
+
+      final settingsVm = SettingsViewModel(storageService: storage);
+      expect(settingsVm.settings.modelStorageInfo, contains('142 MB'));
+      expect(settingsVm.settings.cacheSizeInfo, contains('128 MB'));
+    });
+
+    testWidgets('F-14: Technical terms have clear explanatory subtitles in SettingsView', (tester) async {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -280,32 +326,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final saveBtn = find.text('Simpan Perubahan');
-      await tester.ensureVisible(saveBtn);
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.text('30 FPS'), findsOneWidget);
-      expect(find.text('60 FPS'), findsNWidgets(2));
-      expect(find.text('Depan'), findsOneWidget);
-      expect(find.text('Cermin'), findsOneWidget);
-      expect(find.text('3D Rotasi'), findsOneWidget);
-      expect(find.text('0.5x'), findsOneWidget);
-      expect(find.text('1.0x'), findsOneWidget);
-    });
-
-    test('F-10: Streak is synchronized and storage labels are explicit', () async {
-      await storage.setDailyStreak(7);
-      final profileVm = ProfileViewModel(
-        authRepository: authRepository,
-        storageService: storage,
-      );
-      expect(profileVm.stats.streakDays, 7);
-      expect(profileVm.stats.streakBannerMotivation.contains('7 hari'), true);
-
-      final settingsVm = SettingsViewModel(storageService: storage);
-      expect(settingsVm.settings.modelStorageInfo, contains('142 MB'));
-      expect(settingsVm.settings.cacheSizeInfo, contains('128 MB'));
+      // F-14: Explanations for technical terms
+      expect(find.textContaining('Ambang batas kecocokan'), findsOneWidget);
+      expect(find.textContaining('Kecepatan bingkai per detik'), findsOneWidget);
+      expect(find.textContaining('sendi tangan MediaPipe'), findsOneWidget);
+      expect(find.textContaining('Getaran Haptik Konfirmasi'), findsOneWidget);
+      expect(find.textContaining('Text-to-Speech'), findsOneWidget);
+      expect(find.textContaining('Closed Captions'), findsOneWidget);
     });
   });
 }

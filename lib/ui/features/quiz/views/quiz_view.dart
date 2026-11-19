@@ -41,10 +41,7 @@ class _QuizContent extends StatelessWidget {
   final String chapterTitle;
   final String lessonId;
 
-  const _QuizContent({
-    required this.chapterTitle,
-    required this.lessonId,
-  });
+  const _QuizContent({required this.chapterTitle, required this.lessonId});
 
   void _finishQuiz(BuildContext context, QuizViewModel vm) {
     final scorePercentage = vm.questions.isEmpty
@@ -71,13 +68,15 @@ class _QuizContent extends StatelessWidget {
         final idx = entry.key;
         final q = entry.value;
         final chosenOptionIdx = vm.getUserAnswer(idx);
-        final hasAnswered = chosenOptionIdx != null &&
+        final hasAnswered =
+            chosenOptionIdx != null &&
             chosenOptionIdx >= 0 &&
             chosenOptionIdx < q.options.length;
         final isCorrect =
             hasAnswered && chosenOptionIdx == q.correctOptionIndex;
-        final userAnswerText =
-            hasAnswered ? q.options[chosenOptionIdx].text : 'Tidak dijawab';
+        final userAnswerText = hasAnswered
+            ? q.options[chosenOptionIdx].text
+            : 'Tidak dijawab';
         final correctAnswerText = q.options[q.correctOptionIndex].text;
 
         return SignEvaluationItem(
@@ -202,7 +201,9 @@ class _QuizContent extends StatelessWidget {
                     (index) => Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: Icon(
-                        index < vm.lives ? Icons.favorite : Icons.favorite_border,
+                        index < vm.lives
+                            ? Icons.favorite
+                            : Icons.favorite_border,
                         color: AppColors.error,
                         size: 20,
                       ),
@@ -225,7 +226,11 @@ class _QuizContent extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.bolt, color: AppColors.secondaryDeep, size: 16),
+                  const Icon(
+                    Icons.bolt,
+                    color: AppColors.secondaryDeep,
+                    size: 16,
+                  ),
                   const SizedBox(width: 2),
                   Text(
                     '+${vm.earnedXp} XP',
@@ -350,17 +355,16 @@ class _QuizContent extends StatelessWidget {
                                   onPressed: () {},
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            q.prompt,
-                            style: AppTypography.headlineMd,
-                          ),
+                          Text(q.prompt, style: AppTypography.headlineMd),
                           const SizedBox(height: AppSpacing.md),
 
                           // Visual Sign Demonstration Container
@@ -373,16 +377,22 @@ class _QuizContent extends StatelessWidget {
                             ),
                             child: Stack(
                               children: [
-                                if (q.visualAssetUrl != null && q.visualAssetUrl!.isNotEmpty)
+                                if (q.visualAssetUrl != null &&
+                                    q.visualAssetUrl!.isNotEmpty)
                                   ClipRRect(
-                                    borderRadius: BorderRadius.circular(AppRadius.md),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.md,
+                                    ),
                                     child: Image.network(
                                       q.visualAssetUrl!,
                                       fit: BoxFit.contain,
                                       width: double.infinity,
                                       height: double.infinity,
-                                      errorBuilder: (context, error, stackTrace) =>
-                                          _buildSignPlaceholder(q, isAnswerChecked: vm.isAnswerChecked),
+                                      errorBuilder: (
+                                        context,
+                                        error,
+                                        stackTrace,
+                                      ) => _buildSignPlaceholder(q, isAnswerChecked: vm.isAnswerChecked),
                                     ),
                                   )
                                 else
@@ -399,12 +409,15 @@ class _QuizContent extends StatelessWidget {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.65),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.65,
+                                        ),
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
                                         children: [
                                           const Icon(
                                             Icons.arrow_forward,
@@ -414,12 +427,14 @@ class _QuizContent extends StatelessWidget {
                                           const SizedBox(width: 6),
                                           Flexible(
                                             child: Text(
-                                              q.gestureDirectionHint ?? 'BISINDO',
+                                              q.gestureDirectionHint ??
+                                                  'BISINDO',
                                               textAlign: TextAlign.center,
-                                              style: AppTypography.bodyMd.copyWith(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                              style: AppTypography.bodyMd
+                                                  .copyWith(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                               softWrap: true,
                                             ),
                                           ),
@@ -485,7 +500,9 @@ class _QuizContent extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadius.md),
                             side: BorderSide(
                               color: borderColor,
-                              width: isSelected || (vm.isAnswerChecked && isCorrectOption)
+                              width:
+                                  isSelected ||
+                                      (vm.isAnswerChecked && isCorrectOption)
                                   ? 2
                                   : 1,
                             ),
@@ -541,8 +558,7 @@ class _QuizContent extends StatelessWidget {
                         ),
                       );
                     }),
-                    // Ruang bawah ekstra agar opsi terakhir tidak tertutup banner jawaban di layar kecil
-                    const SizedBox(height: 120),
+                    const SizedBox(height: 80),
                   ],
                 ),
               ),
@@ -634,8 +650,9 @@ class _QuizContent extends StatelessWidget {
                               children: List.generate(
                                 12,
                                 (i) => Container(
-                                  margin:
-                                      const EdgeInsets.symmetric(horizontal: 2),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
                                   width: 3,
                                   height: 8 + (i % 4) * 4.0,
                                   decoration: BoxDecoration(

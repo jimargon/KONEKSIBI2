@@ -372,12 +372,25 @@ class _TranslatorContentState extends State<_TranslatorContent>
               children: [
                 Flexible(
                   child: InkWell(
-                    onTap: vm.toggleOfflineMode,
+                    onTap: () {
+                      vm.toggleOfflineMode();
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            vm.isOfflineMode
+                                ? 'Model On-Device Aktif: Kamera mendeteksi isyarat tanpa internet'
+                                : 'Mode Online Aktif: Pemrosesan deteksi didukung server cloud',
+                          ),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     child: Tooltip(
                       message: vm.isOfflineMode
-                          ? 'Mode Offline aktif (On-Device). Ketuk untuk beralih ke Mode Online.'
-                          : 'Mode Online aktif (Cloud Server). Ketuk untuk beralih ke Mode Offline.',
+                          ? 'Model On-Device Aktif: Kamera mendeteksi isyarat tanpa internet. Ketuk untuk beralih ke Mode Online.'
+                          : 'Mode Online Aktif: Pemrosesan server cloud. Ketuk untuk beralih ke Mode Offline.',
                       child: OverlayBadgeChip(
                         label: vm.isOfflineMode
                             ? 'Mode Offline Aktif'
@@ -398,7 +411,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
                     camera.isFlashOn ? Icons.flash_on : Icons.flash_off,
                     color: camera.isFlashOn ? Colors.amber : AppColors.outline,
                   ),
-                  tooltip: 'Flash',
+                  tooltip: camera.isFlashOn
+                      ? 'Lampu Kilat: Aktif'
+                      : 'Lampu Kilat: Nonaktif',
                   onPressed: _toggleFlash,
                 ),
                 IconButton(

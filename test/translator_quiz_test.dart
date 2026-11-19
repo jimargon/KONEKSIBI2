@@ -202,6 +202,28 @@ void main() {
       expect(find.text('Salin Teks'), findsOneWidget);
     });
 
+    testWidgets('F-09: Tapping mode pill displays clear explanation and flash icon has informative tooltip',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const TranslatorView(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byTooltip('Lampu Kilat: Nonaktif'), findsOneWidget);
+
+      final modePill = find.text('Mode Offline Aktif');
+      await tester.tap(modePill);
+      await tester.pump();
+
+      expect(
+        find.text('Mode Online Aktif: Pemrosesan deteksi didukung server cloud'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('Membuka bottom sheet panduan posisi kamera', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

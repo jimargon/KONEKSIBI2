@@ -61,6 +61,8 @@ class _LessonDetailViewState extends State<LessonDetailView> {
               style: AppTypography.titleMd.copyWith(
                 fontWeight: FontWeight.bold,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),

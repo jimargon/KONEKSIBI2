@@ -541,7 +541,8 @@ class _QuizContent extends StatelessWidget {
                         ),
                       );
                     }),
-                    const SizedBox(height: 80),
+                    // Ruang bawah ekstra agar opsi terakhir tidak tertutup banner jawaban di layar kecil
+                    const SizedBox(height: 120),
                   ],
                 ),
               ),

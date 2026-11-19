@@ -136,6 +136,25 @@ void main() {
       expect(eval.items.isNotEmpty, true);
       expect(eval.xpGained, greaterThan(0));
     });
+
+    test('F-06: generateEvaluationResult does not duplicate items and only records session signs', () {
+      final vm = PracticeCameraViewModel(
+        lesson: sampleLesson,
+        lessonRepository: lessonRepo,
+        gestureDetectionService: gestureService,
+        localStorageService: storage,
+      );
+      vm.startSession();
+      vm.nextSign();
+
+      final eval = vm.generateEvaluationResult();
+      expect(eval.items.length, sampleLesson.signs.length);
+
+      // Verify each signId in items is unique
+      final signIds = eval.items.map((i) => i.signId).toSet();
+      expect(signIds.length, eval.items.length);
+      expect(eval.items.any((i) => i.signLabel == 'Sama-sama'), false);
+    });
   });
 
   group('PracticeResultViewModel Tests', () {

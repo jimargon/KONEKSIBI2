@@ -130,10 +130,15 @@ class PracticeCameraViewModel extends ChangeNotifier {
       );
     }
 
-    final allItems = List<SignEvaluationItem>.from(_evaluationHistory);
-    if (allItems.length < 5) {
-      allItems.addAll([
-        const SignEvaluationItem(
+    final List<SignEvaluationItem> allItems;
+    if (_evaluationHistory.isNotEmpty) {
+      final seen = <String>{};
+      allItems = _evaluationHistory
+          .where((e) => seen.add(e.signId))
+          .toList();
+    } else {
+      allItems = const [
+        SignEvaluationItem(
           signId: 's_halo',
           signLabel: 'Halo / Hai',
           category: 'Salam Harian',
@@ -143,7 +148,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
           accuracy: 0.94,
           feedback: 'Posisi telapak tangan stabil',
         ),
-        const SignEvaluationItem(
+        SignEvaluationItem(
           signId: 's_samalama',
           signLabel: 'Sama-sama',
           category: 'Percakapan Sopan',
@@ -153,7 +158,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
           accuracy: 0.62,
           feedback: 'Akurasi telapak: 62% • Perlu ulangan',
         ),
-        const SignEvaluationItem(
+        SignEvaluationItem(
           signId: 's_tolong',
           signLabel: 'Tolong',
           category: 'Permintaan',
@@ -163,7 +168,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
           accuracy: 0.91,
           feedback: 'Artikulasi jari sangat baik',
         ),
-        const SignEvaluationItem(
+        SignEvaluationItem(
           signId: 's_maaf',
           signLabel: 'Permisi / Maaf',
           category: 'Etika Dasar',
@@ -173,7 +178,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
           accuracy: 0.58,
           feedback: 'Arah sapuan salah',
         ),
-      ]);
+      ];
     }
 
     final correctCount = allItems.where((e) => e.isCorrect).length;

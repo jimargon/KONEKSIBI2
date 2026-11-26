@@ -2,6 +2,7 @@ import '../../domain/models/user.dart';
 import '../services/api_client.dart';
 import '../services/local_storage_service.dart';
 import '../services/supabase_service.dart';
+import 'user_repository.dart';
 
 /// Repository untuk autentikasi dan manajemen sesi pengguna.
 /// Berperan sebagai Single Source of Truth bagi ViewModel.
@@ -9,11 +10,13 @@ class AuthRepository {
   final SupabaseService? supabaseService;
   final ApiClient apiClient;
   final LocalStorageService storage;
+  final UserRepository? userRepository;
 
   AuthRepository({
     this.supabaseService,
     required this.apiClient,
     required this.storage,
+    this.userRepository,
   });
 
   /// Status apakah onboarding sudah pernah diselesaikan
@@ -48,12 +51,20 @@ class AuthRepository {
         email: email,
         password: password,
       );
-      return userDto.toDomain();
+      final user = userDto.toDomain();
+      try {
+        await userRepository?.saveUser(user);
+      } catch (_) {}
+      return user;
     } else {
       // Fallback API client
       final userDto = await apiClient.loginUser(email: email, password: password);
       await storage.saveUser(userDto);
-      return userDto.toDomain();
+      final user = userDto.toDomain();
+      try {
+        await userRepository?.saveUser(user);
+      } catch (_) {}
+      return user;
     }
   }
 
@@ -69,7 +80,11 @@ class AuthRepository {
         email: email,
         password: password,
       );
-      return userDto.toDomain();
+      final user = userDto.toDomain();
+      try {
+        await userRepository?.saveUser(user);
+      } catch (_) {}
+      return user;
     } else {
       // Fallback API client
       final userDto = await apiClient.registerUser(
@@ -78,7 +93,11 @@ class AuthRepository {
         password: password,
       );
       await storage.saveUser(userDto);
-      return userDto.toDomain();
+      final user = userDto.toDomain();
+      try {
+        await userRepository?.saveUser(user);
+      } catch (_) {}
+      return user;
     }
   }
 

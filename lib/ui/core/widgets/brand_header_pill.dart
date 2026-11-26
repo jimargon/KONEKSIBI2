@@ -40,7 +40,7 @@ class BrandHeaderPill extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            'Isyarat',
+            'KONEKSIBI',
             style: AppTypography.labelMd.copyWith(
               color: AppColors.primary,
               fontWeight: FontWeight.bold,

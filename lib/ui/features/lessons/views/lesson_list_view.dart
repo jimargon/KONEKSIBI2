@@ -94,7 +94,7 @@ class _LessonListViewState extends State<LessonListView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'ISYARAT',
+                  'KONEKSIBI',
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w800,
@@ -264,7 +264,7 @@ class _LessonListViewState extends State<LessonListView> {
                     ),
                   )
                 else
-                  ...viewModel.filteredLessons.map((lesson) => _buildLessonCard(context, lesson)),
+                  ...viewModel.filteredLessons.map((lesson) => _buildLessonCard(context, lesson, viewModel)),
 
                 const SizedBox(height: AppSpacing.md),
 
@@ -523,20 +523,20 @@ class _LessonListViewState extends State<LessonListView> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: ClipRRect(
-                            borderRadius: BorderRadius.all(Radius.circular(99)),
+                            borderRadius: const BorderRadius.all(Radius.circular(99)),
                             child: LinearProgressIndicator(
-                              value: 0.65,
+                              value: vm.activeLessonProgress,
                               minHeight: 6,
                               backgroundColor: Colors.white24,
-                              valueColor: AlwaysStoppedAnimation<Color>(AppColors.secondaryFixedDim),
+                              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.secondaryFixedDim),
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '65%',
+                          '${(vm.activeLessonProgress * 100).toInt()}%',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.secondaryFixed,
                             fontWeight: FontWeight.bold,
@@ -741,9 +741,11 @@ class _LessonListViewState extends State<LessonListView> {
     );
   }
 
-  Widget _buildLessonCard(BuildContext context, Lesson lesson) {
-    final progress = lesson.isCompleted ? 1.0 : (lesson.urutan == 1 ? 0.8 : 0.45);
-    final isDone = lesson.isCompleted || progress == 1.0;
+  Widget _buildLessonCard(BuildContext context, Lesson lesson, [LessonListViewModel? vm]) {
+    final progress = vm != null
+        ? vm.getProgressForLesson(lesson)
+        : (lesson.isCompleted ? 1.0 : (lesson.urutan == 1 ? 0.8 : 0.45));
+    final isDone = lesson.isCompleted || progress >= 1.0;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),

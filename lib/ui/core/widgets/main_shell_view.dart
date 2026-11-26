@@ -42,7 +42,11 @@ class _MainShellViewState extends State<MainShellView> {
           ),
 
           // Tab 1: Penerjemah Gestur Kamera Real-Time (Layar 9 - TranslatorView)
-          const TranslatorView(),
+          TranslatorView(
+            onOpenProfile: () {
+              setState(() => _currentIndex = 3);
+            },
+          ),
 
           // Tab 2: Kamus (Layar 5 - DictionaryView)
           DictionaryView(

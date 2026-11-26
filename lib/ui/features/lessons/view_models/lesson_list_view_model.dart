@@ -39,6 +39,23 @@ class LessonListViewModel extends ChangeNotifier {
   int get totalCompleted => _lessons.where((l) => l.isCompleted).length;
   double get overallProgress => _lessons.isEmpty ? 0.0 : totalCompleted / _lessons.length;
 
+  final Map<String, double> _progressMap = {};
+
+  double getProgressForLesson(Lesson lesson) {
+    if (lesson.isCompleted) return 1.0;
+    if (_progressMap.containsKey(lesson.id)) {
+      return _progressMap[lesson.id]!;
+    }
+    return lesson.urutan == 1 ? 0.8 : (lesson.urutan == 2 ? 0.45 : 0.0);
+  }
+
+  double get activeLessonProgress {
+    if (filteredLessons.isNotEmpty) {
+      return getProgressForLesson(filteredLessons.first);
+    }
+    return 0.65;
+  }
+
   Future<void> fetchLessons() async {
     _isLoading = true;
     _errorMessage = null;
@@ -48,6 +65,11 @@ class LessonListViewModel extends ChangeNotifier {
       final fetched = await lessonRepository.getLessons();
       final seenIds = <String>{};
       _lessons = fetched.where((l) => seenIds.add(l.id)).toList();
+
+      for (final l in _lessons) {
+        _progressMap[l.id] = await lessonRepository.getProgressForLesson(l);
+      }
+
       _isLoading = false;
       notifyListeners();
     } catch (e) {

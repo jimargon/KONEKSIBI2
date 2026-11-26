@@ -1,6 +1,8 @@
+import '../../domain/models/saved_sign.dart';
 import '../../domain/models/sign.dart';
 import '../models/sign_dto.dart';
 import '../services/api_client.dart';
+import '../services/database_service.dart';
 import '../services/local_storage_service.dart';
 import '../services/supabase_service.dart';
 
@@ -10,11 +12,13 @@ class DictionaryRepository {
   final SupabaseService? supabaseService;
   final ApiClient apiClient;
   final LocalStorageService storage;
+  final DatabaseService? databaseService;
 
   DictionaryRepository({
     this.supabaseService,
     required this.apiClient,
     required this.storage,
+    this.databaseService,
   });
 
   /// Kosakata bawaan BISINDO sesuai katalog desain Stitch
@@ -27,6 +31,7 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Ungkapan rasa syukur dan penghargaan santun dengan telapak tangan terbuka menjauh dari dagu.',
       kategori: 'Sapaan',
+      dialek: 'Dialek Jakarta',
     ),
     Sign(
       id: 'dict_tolong',
@@ -36,6 +41,7 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Meminta bantuan atau uluran tangan dengan telapak tangan saling menopang ke atas.',
       kategori: 'Sapaan',
+      dialek: 'Semua BISINDO',
     ),
     Sign(
       id: 'dict_teman',
@@ -45,6 +51,7 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Mengaitkan kedua jari telunjuk saling bertaut sebagai simbol ikatan persahabatan erat.',
       kategori: 'Keluarga',
+      dialek: 'Semua BISINDO',
     ),
     Sign(
       id: 'dict_tidur',
@@ -54,6 +61,7 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Tangan merapat di sisi pipi dengan kepala miring santun melambangkan istirahat tidur.',
       kategori: 'Harian',
+      dialek: 'Semua BISINDO',
     ),
     // TODO(SQA-F04): butuh konten terverifikasi (gambar gestur halo terverifikasi)
     Sign(
@@ -63,6 +71,25 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Buka telapak tangan ke depan dekat pelipis, lambaikan perlahan untuk menyapa.',
       kategori: 'Sapaan',
+      dialek: 'Dialek Jakarta',
+    ),
+    Sign(
+      id: 'dict_matur_nuwun',
+      label: 'Matur Nuwun (Yogyakarta)',
+      gambarUrl: '',
+      deskripsiGerakan:
+          'Variasi dialek BISINDO Jawa/Yogyakarta: kedua telapak tangan merapat di dada dengan sedikit membungkuk santun.',
+      kategori: 'Sapaan',
+      dialek: 'Varian Daerah',
+    ),
+    Sign(
+      id: 'dict_arek_suroboyo',
+      label: 'Kanca / Rek (Jawa Timur)',
+      gambarUrl: '',
+      deskripsiGerakan:
+          'Variasi dialek BISINDO Surabaya: gestur tepuk bahu santai menandakan persahabatan akrab sesama kanca/arek.',
+      kategori: 'Keluarga',
+      dialek: 'Varian Daerah',
     ),
     Sign(
       id: 'dict_maaf',
@@ -113,24 +140,65 @@ class DictionaryRepository {
     ),
   ];
 
-  Future<List<Sign>> getSigns({String? kategori, String? letterPrefix}) async {
+  Future<void> _ensureSeeded() async {
+    if (databaseService != null) {
+      final signsMap = defaultBisindoSigns.map((s) => {
+        'id': s.id,
+        'label': s.label,
+        'kategori': s.kategori ?? 'Umum',
+        'dialek': s.dialek ?? 'Semua BISINDO',
+        'deskripsi_gerakan': s.deskripsiGerakan,
+        'gambar_url': s.gambarUrl,
+        'kesulitan': 1,
+      }).toList();
+      await databaseService!.seedSignsIfEmpty(signsMap);
+    }
+  }
+
+  Future<List<Sign>> getSigns({
+    String? kategori,
+    String? dialek,
+    String? letterPrefix,
+    String? searchQuery,
+  }) async {
+    // 1. Coba query terindeks dari database SQLite lokal
+    if (databaseService != null) {
+      try {
+        await _ensureSeeded();
+        final rows = await databaseService!.querySigns(
+          kategori: kategori,
+          dialek: dialek,
+          letterPrefix: letterPrefix,
+          searchQuery: searchQuery,
+        );
+        if (rows.isNotEmpty) {
+          return rows.map((r) => Sign(
+            id: r['id'] as String,
+            label: r['label'] as String,
+            gambarUrl: r['gambar_url'] as String? ?? '',
+            deskripsiGerakan: r['deskripsi_gerakan'] as String? ?? '',
+            kategori: r['kategori'] as String?,
+            dialek: r['dialek'] as String?,
+          )).toList();
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fallback: Supabase / Cache / Default Memory
     List<SignDto> dtos = [];
 
-    // 1. Supabase
     if (supabaseService != null) {
       try {
         dtos = await supabaseService!.getSigns();
       } catch (_) {}
     }
 
-    // 2. ApiClient
     if (dtos.isEmpty) {
       try {
         dtos = await apiClient.getSigns();
       } catch (_) {}
     }
 
-    // 3. Cache
     if (dtos.isEmpty) {
       final cached = storage.getCachedSigns();
       if (cached != null && cached.isNotEmpty) {
@@ -145,6 +213,10 @@ class DictionaryRepository {
       list = dtos.map((d) => d.toDomain()).toList();
     }
 
+    if (dialek != null && dialek.isNotEmpty && dialek.toLowerCase() != 'semua' && dialek.toLowerCase() != 'semua bisindo') {
+      list = list.where((s) => s.dialek == dialek || s.dialek == 'Semua BISINDO').toList();
+    }
+
     if (kategori != null && kategori.isNotEmpty && kategori.toLowerCase() != 'semua' && kategori.toLowerCase() != 'populer') {
       list = list.where((s) => s.kategori?.toLowerCase() == kategori.toLowerCase()).toList();
     }
@@ -153,22 +225,21 @@ class DictionaryRepository {
       list = list.where((s) => s.label.toLowerCase().startsWith(letterPrefix.toLowerCase())).toList();
     }
 
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final clean = searchQuery.trim().toLowerCase();
+      list = list.where((s) {
+        final matchLabel = s.label.toLowerCase().contains(clean);
+        final matchDesc = s.deskripsiGerakan.toLowerCase().contains(clean);
+        final matchCat = s.kategori?.toLowerCase().contains(clean) ?? false;
+        return matchLabel || matchDesc || matchCat;
+      }).toList();
+    }
+
     return list;
   }
 
   Future<List<Sign>> searchSigns(String query) async {
-    final clean = query.trim().toLowerCase();
-    if (clean.isEmpty) {
-      return getSigns();
-    }
-
-    final all = await getSigns();
-    return all.where((s) {
-      final matchLabel = s.label.toLowerCase().contains(clean);
-      final matchDesc = s.deskripsiGerakan.toLowerCase().contains(clean);
-      final matchCat = s.kategori?.toLowerCase().contains(clean) ?? false;
-      return matchLabel || matchDesc || matchCat;
-    }).toList();
+    return getSigns(searchQuery: query);
   }
 
   Future<Sign?> getSignById(String id) async {
@@ -180,16 +251,117 @@ class DictionaryRepository {
     }
   }
 
+  // --- Operasi CRUD Kamus Tersimpan (Saved Signs) ---
+
+  final Map<String, String> _inMemoryNotes = {};
+
+  /// Create: Simpan kata ke daftar kamus tersimpan
+  Future<void> saveSign(String signId, {String? catatan}) async {
+    if (catatan != null && catatan.isNotEmpty) {
+      _inMemoryNotes[signId] = catatan;
+    }
+    await storage.toggleBookmarkSign(signId);
+    final userId = storage.getUser()?.id ?? 'guest';
+    if (databaseService != null) {
+      await databaseService!.insertSavedSign(userId, signId, catatan: catatan);
+    }
+  }
+
+  /// Read: Mengambil daftar kosakata tersimpan
+  Future<List<SavedSign>> getSavedSigns() async {
+    final userId = storage.getUser()?.id ?? 'guest';
+    if (databaseService != null) {
+      try {
+        final rows = await databaseService!.getSavedSigns(userId);
+        return rows.map((r) {
+          final sign = Sign(
+            id: r['sign_id'] as String,
+            label: r['label'] as String? ?? '',
+            gambarUrl: r['gambar_url'] as String? ?? '',
+            deskripsiGerakan: r['deskripsi_gerakan'] as String? ?? '',
+            kategori: r['kategori'] as String?,
+            dialek: r['dialek'] as String?,
+          );
+          return SavedSign(
+            id: r['saved_id'] as int?,
+            userId: r['user_id'] as String,
+            signId: r['sign_id'] as String,
+            catatan: r['catatan'] as String? ?? _inMemoryNotes[r['sign_id']],
+            savedAt: DateTime.tryParse(r['saved_at'] as String? ?? '') ?? DateTime.now(),
+            sign: sign,
+          );
+        }).toList();
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  /// Update: Mengubah catatan / penanda kata tersimpan
+  Future<void> updateSavedNote(String signId, String catatan) async {
+    _inMemoryNotes[signId] = catatan;
+    final userId = storage.getUser()?.id ?? 'guest';
+    if (databaseService != null) {
+      await databaseService!.updateSavedSignNote(userId, signId, catatan);
+    }
+  }
+
+  /// Delete: Menghapus kata dari daftar simpanan
+  Future<void> deleteSavedSign(String signId) async {
+    _inMemoryNotes.remove(signId);
+    final set = storage.getBookmarkedSignIds();
+    set.remove(signId);
+    // sync SharedPreferences
+    await storage.toggleBookmarkSign(signId);
+    if (storage.isSignBookmarked(signId)) {
+      await storage.toggleBookmarkSign(signId);
+    }
+    final userId = storage.getUser()?.id ?? 'guest';
+    if (databaseService != null) {
+      await databaseService!.deleteSavedSign(userId, signId);
+    }
+  }
+
+  /// Mengambil map signId -> catatan
+  Future<Map<String, String>> getSavedNotesMap() async {
+    final userId = storage.getUser()?.id ?? 'guest';
+    if (databaseService != null) {
+      try {
+        final dbNotes = await databaseService!.getSavedNotesMap(userId);
+        return {..._inMemoryNotes, ...dbNotes};
+      } catch (_) {}
+    }
+    return Map<String, String>.from(_inMemoryNotes);
+  }
+
   bool isBookmarked(String signId) {
     return storage.isSignBookmarked(signId);
   }
 
   Future<bool> toggleBookmark(String signId) async {
-    return await storage.toggleBookmarkSign(signId);
+    final willSave = !isBookmarked(signId);
+    if (willSave) {
+      await saveSign(signId);
+      return true;
+    } else {
+      await deleteSavedSign(signId);
+      return false;
+    }
   }
 
   Set<String> getBookmarkedIds() {
     return storage.getBookmarkedSignIds();
+  }
+
+  /// Menghitung jumlah total kata di database SQLite
+  Future<int> getTotalSignCount() async {
+    if (databaseService != null) {
+      try {
+        await _ensureSeeded();
+        final count = await databaseService!.getSignsCount();
+        if (count > 0) return count;
+      } catch (_) {}
+    }
+    return defaultBisindoSigns.length;
   }
 }
 

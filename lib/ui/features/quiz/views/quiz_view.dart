@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:isyarat/data/repositories/user_repository.dart';
+import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 import 'package:isyarat/ui/core/theme/app_colors.dart';
@@ -44,6 +46,19 @@ class _QuizContent extends StatelessWidget {
   const _QuizContent({required this.chapterTitle, required this.lessonId});
 
   void _finishQuiz(BuildContext context, QuizViewModel vm) {
+    try {
+      final userRepo = context.read<UserRepository>();
+      final storage = context.read<LocalStorageService>();
+      final user = storage.getUser();
+      if (user != null) {
+        userRepo.recordStudyTime(
+          userId: user.id,
+          durationSeconds: 135,
+          xpEarned: vm.earnedXp,
+        );
+      }
+    } catch (_) {}
+
     final scorePercentage = vm.questions.isEmpty
         ? 0
         : ((vm.correctCount / vm.questions.length) * 100).round();

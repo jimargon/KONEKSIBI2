@@ -2,6 +2,7 @@ import '../../domain/models/lesson.dart';
 import '../../domain/models/sign.dart';
 import '../models/lesson_dto.dart';
 import '../services/api_client.dart';
+import '../services/database_service.dart';
 import '../services/local_storage_service.dart';
 import '../services/supabase_service.dart';
 
@@ -11,11 +12,15 @@ class LessonRepository {
   final SupabaseService? supabaseService;
   final ApiClient apiClient;
   final LocalStorageService storage;
+  final DatabaseService? databaseService;
+
+  final Map<String, double> _inMemoryProgress = {};
 
   LessonRepository({
     this.supabaseService,
     required this.apiClient,
     required this.storage,
+    this.databaseService,
   });
 
   /// Daftar fallback materi bawaan BISINDO (Standar PRD) jika database belum terisi atau offline
@@ -360,6 +365,99 @@ class LessonRepository {
 
   Future<void> markLessonCompleted(String lessonId) async {
     await storage.markLessonCompleted(lessonId);
+    _inMemoryProgress[lessonId] = 1.0;
+    if (databaseService != null) {
+      final user = storage.getUser();
+      try {
+        await databaseService!.saveLessonProgress(
+          userId: user?.id ?? 'default_user',
+          lessonId: lessonId,
+          lastSignIndex: 5,
+          isCompleted: true,
+        );
+      } catch (_) {}
+    }
+  }
+
+  /// Menyimpan progres per isyarat dalam modul ke SQLite dan memori
+  Future<void> saveLessonProgress({
+    required String lessonId,
+    required int lastSignIndex,
+    required int totalSigns,
+    required bool isCompleted,
+  }) async {
+    final progress = isCompleted
+        ? 1.0
+        : (totalSigns > 0 ? ((lastSignIndex + 1) / totalSigns).clamp(0.0, 1.0) : 0.0);
+    _inMemoryProgress[lessonId] = progress;
+    if (isCompleted) {
+      await storage.markLessonCompleted(lessonId);
+    }
+    if (databaseService != null) {
+      final user = storage.getUser();
+      try {
+        await databaseService!.saveLessonProgress(
+          userId: user?.id ?? 'default_user',
+          lessonId: lessonId,
+          lastSignIndex: lastSignIndex,
+          isCompleted: isCompleted,
+        );
+      } catch (_) {}
+    }
+  }
+
+  /// Menghitung persentase progres aktual untuk modul tertentu
+  Future<double> getProgressForLesson(Lesson lesson) async {
+    if (lesson.isCompleted || storage.getCompletedLessonIds().contains(lesson.id)) {
+      return 1.0;
+    }
+    if (_inMemoryProgress.containsKey(lesson.id)) {
+      return _inMemoryProgress[lesson.id]!;
+    }
+    if (databaseService != null) {
+      final user = storage.getUser();
+      if (user != null) {
+        try {
+          final progressMap = await databaseService!.getLessonProgressMap(user.id);
+          final progressData = progressMap[lesson.id];
+          if (progressData != null) {
+            final isDone = progressData['isCompleted'] == true;
+            if (isDone) return 1.0;
+            final lastIdx = (progressData['lastSignIndex'] as int?) ?? 0;
+            final total = lesson.signs.isNotEmpty ? lesson.signs.length : 5;
+            final ratio = ((lastIdx + 1) / total).clamp(0.0, 1.0);
+            _inMemoryProgress[lesson.id] = ratio;
+            return ratio;
+          }
+        } catch (_) {}
+      }
+    }
+    return lesson.urutan == 1 ? 0.8 : (lesson.urutan == 2 ? 0.45 : 0.0);
+  }
+
+  /// Menghitung statistik penguasaan materi per kategori
+  Future<Map<String, int>> getModuleMasteryStats() async {
+    if (databaseService != null) {
+      final user = storage.getUser();
+      if (user != null) {
+        try {
+          return await databaseService!.getModuleMasteryStats(user.id);
+        } catch (_) {}
+      }
+    }
+
+    final completedCount = storage.getCompletedLessonIds().length;
+    final finger = completedCount >= 1 ? 100 : 96;
+    final daily = completedCount >= 3 ? 100 : (completedCount >= 2 ? 82 : 60);
+    final ungkapan = completedCount >= 4 ? 100 : 65;
+    final bisindo = ((finger + daily + ungkapan) / 3).round();
+
+    return {
+      'bisindoMasteryPercentage': bisindo,
+      'fingerAlphabetPercentage': finger,
+      'dailySignPercentage': daily,
+      'deafConversationPercentage': ungkapan,
+    };
   }
 
   Set<String> getCompletedLessonIds() {

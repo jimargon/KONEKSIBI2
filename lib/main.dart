@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
+import 'data/repositories/user_repository.dart';
 import 'data/services/api_client.dart';
 import 'data/services/app_config.dart';
+import 'data/services/database_service.dart';
 import 'data/services/local_storage_service.dart';
 import 'data/services/supabase_service.dart';
 import 'di/injection.dart';
@@ -11,9 +13,12 @@ import 'di/injection.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Inisialisasi Storage Lokal & Klien API Dasar
+  // 1. Inisialisasi Storage Lokal, Database SQLite, & Klien API Dasar
   final prefs = await SharedPreferences.getInstance();
   final localStorageService = LocalStorageService(prefs);
+  final databaseService = DatabaseService();
+  await databaseService.migrateFromLocalStorage(localStorageService);
+  final userRepository = UserRepository(databaseService: databaseService);
   final apiClient = ApiClient();
 
   // 2. Inisialisasi Supabase (Opsi A) jika URL telah dikonfigurasi
@@ -40,6 +45,8 @@ void main() async {
       localStorageService: localStorageService,
       apiClient: apiClient,
       supabaseService: supabaseService,
+      databaseService: databaseService,
+      userRepository: userRepository,
       child: const IsyaratApp(),
     ),
   );

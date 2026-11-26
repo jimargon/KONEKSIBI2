@@ -58,6 +58,38 @@ class _LiveCameraFeedState extends State<LiveCameraFeed> {
     });
   }
 
+  Widget _buildCameraPreview(BuildContext context, CameraController controller) {
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null) {
+      return Center(
+        child: CameraPreview(controller),
+      );
+    }
+
+    final isLandscape =
+        MediaQuery.maybeOf(context)?.orientation == Orientation.landscape;
+    final double sensorLongSide =
+        previewSize.width > previewSize.height ? previewSize.width : previewSize.height;
+    final double sensorShortSide =
+        previewSize.width > previewSize.height ? previewSize.height : previewSize.width;
+
+    final double previewWidth = isLandscape ? sensorLongSide : sensorShortSide;
+    final double previewHeight = isLandscape ? sensorShortSide : sensorLongSide;
+
+    return ClipRect(
+      child: SizedBox.expand(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: previewWidth,
+            height: previewHeight,
+            child: CameraPreview(controller),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -67,7 +99,7 @@ class _LiveCameraFeedState extends State<LiveCameraFeed> {
         Container(
           color: const Color(0xFF0F172A),
           child: widget.controller != null && widget.controller!.value.isInitialized
-              ? CameraPreview(widget.controller!)
+              ? _buildCameraPreview(context, widget.controller!)
               : platform.buildCameraFeedPlatformView(
                   key: ValueKey('cam_feed_${widget.isFrontCamera}_$_retryKey'),
                   isFrontCamera: widget.isFrontCamera,

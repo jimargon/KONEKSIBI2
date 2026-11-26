@@ -24,7 +24,7 @@ class _IsyaratAppState extends State<IsyaratApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Isyarat',
+      title: 'KONEKSIBI',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

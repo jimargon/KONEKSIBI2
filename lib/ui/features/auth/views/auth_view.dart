@@ -80,14 +80,23 @@ class _AuthViewState extends State<AuthView> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.front_hand,
-                          size: 18,
-                          color: AppColors.primary,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.asset(
+                            'assets/images/koneksibi_logo.png',
+                            width: 22,
+                            height: 22,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.front_hand,
+                              size: 18,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Text(
-                          'Isyarat',
+                          'KONEKSIBI',
                           style: AppTypography.titleMd.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.bold,

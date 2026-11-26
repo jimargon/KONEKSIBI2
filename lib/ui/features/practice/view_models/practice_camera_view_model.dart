@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
+import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/gesture_detection_service.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/domain/models/lesson.dart';
@@ -11,6 +12,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
   final GestureDetectionService gestureDetectionService;
   final LessonRepository lessonRepository;
   final LocalStorageService localStorageService;
+  final UserRepository? userRepository;
 
   final Lesson lesson;
   int _currentSignIndex = 0;
@@ -22,6 +24,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
     required this.lessonRepository,
     required this.localStorageService,
     required this.lesson,
+    this.userRepository,
     int initialSignIndex = 0,
   }) : _currentSignIndex = initialSignIndex {
     gestureDetectionService.addListener(_onDetectionStateChanged);
@@ -186,6 +189,28 @@ class PracticeCameraViewModel extends ChangeNotifier {
     final totalSec = _sessionStopwatch.elapsed.inSeconds > 0
         ? _sessionStopwatch.elapsed.inSeconds
         : 165;
+    final totalXp = 25 * correctCount + 10;
+
+    if (userRepository != null) {
+      final user = localStorageService.getUser();
+      if (user != null) {
+        userRepository!.recordStudyTime(
+          userId: user.id,
+          durationSeconds: totalSec,
+          xpEarned: totalXp,
+        );
+        for (final item in allItems) {
+          userRepository!.recordPracticeHistory(
+            userId: user.id,
+            tipe: 'camera_gesture',
+            signId: item.signId,
+            akurasi: item.accuracy,
+            statusSukses: item.isCorrect,
+            xpEarned: item.isCorrect ? 25 : 0,
+          );
+        }
+      }
+    }
 
     return PracticeEvaluation(
       id: 'eval_${DateTime.now().millisecondsSinceEpoch}',
@@ -193,7 +218,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
       lessonTitle: lesson.judul,
       score: correctCount,
       totalQuestions: allItems.length,
-      xpGained: 25 * correctCount + 10,
+      xpGained: totalXp,
       streakDays: 6,
       durationSeconds: totalSec,
       correctCount: correctCount,

@@ -9,24 +9,30 @@ import 'package:isyarat/ui/core/theme/app_spacing.dart';
 import 'package:isyarat/ui/core/theme/app_typography.dart';
 import 'package:isyarat/ui/core/widgets/primary_button.dart';
 import 'package:isyarat/ui/core/widgets/status_chip.dart';
+import 'package:isyarat/ui/core/widgets/notification_bottom_sheet.dart';
 import 'package:isyarat/ui/core/widgets/camera_feed/camera_feed_view.dart';
 import 'package:isyarat/ui/features/practice/widgets/hand_skeleton_painter.dart';
+import 'package:isyarat/ui/features/profile/views/profile_view.dart';
 import 'package:isyarat/ui/features/translator/view_models/translator_view_model.dart';
 
 class TranslatorView extends StatelessWidget {
-  const TranslatorView({super.key});
+  final VoidCallback? onOpenProfile;
+
+  const TranslatorView({super.key, this.onOpenProfile});
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<TranslatorViewModel>(
       create: (_) => TranslatorViewModel(),
-      child: const _TranslatorContent(),
+      child: _TranslatorContent(onOpenProfile: onOpenProfile),
     );
   }
 }
 
 class _TranslatorContent extends StatefulWidget {
-  const _TranslatorContent();
+  final VoidCallback? onOpenProfile;
+
+  const _TranslatorContent({this.onOpenProfile});
 
   @override
   State<_TranslatorContent> createState() => _TranslatorContentState();
@@ -325,7 +331,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Text(
-                'ISYARAT',
+                'KONEKSIBI',
                 style: AppTypography.labelSm.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -347,14 +353,37 @@ class _TranslatorContentState extends State<_TranslatorContent>
           IconButton(
             icon: const Icon(Icons.notifications_none),
             tooltip: 'Notifikasi',
-            onPressed: () {},
+            onPressed: () => showNotificationsModal(context),
           ),
-          const Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: CircleAvatar(
-              radius: 16,
-              backgroundColor: AppColors.primaryContainer,
-              child: Icon(Icons.person, size: 20, color: AppColors.primary),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: Tooltip(
+              message: 'Profil & Statistik',
+              child: InkResponse(
+                onTap: () {
+                  if (widget.onOpenProfile != null) {
+                    widget.onOpenProfile!();
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ProfileView(),
+                      ),
+                    );
+                  }
+                },
+                radius: 24,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  child: const CircleAvatar(
+                    radius: 16,
+                    backgroundColor: AppColors.primaryContainer,
+                    child: Icon(Icons.person, size: 20, color: AppColors.primary),
+                  ),
+                ),
+              ),
             ),
           ),
         ],

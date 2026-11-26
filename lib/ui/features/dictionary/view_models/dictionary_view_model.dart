@@ -22,8 +22,17 @@ class DictionaryViewModel extends ChangeNotifier {
   String _selectedCategory = 'Populer';
   String get selectedCategory => _selectedCategory;
 
+  String _selectedDialect = 'Semua BISINDO';
+  String get selectedDialect => _selectedDialect;
+
   String? _selectedLetter;
   String? get selectedLetter => _selectedLetter;
+
+  final List<String> dialects = const [
+    'Semua BISINDO',
+    'Dialek Jakarta',
+    'Varian Daerah',
+  ];
 
   final List<String> categories = const [
     'Populer',
@@ -39,6 +48,10 @@ class DictionaryViewModel extends ChangeNotifier {
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
     'K', 'L', 'M', 'N', 'P', 'R', 'S', 'T', 'U', 'W', 'Y',
   ];
+
+  Map<String, String> _savedNotes = {};
+  Map<String, String> get savedNotes => _savedNotes;
+  String getNote(String signId) => _savedNotes[signId] ?? '';
 
   Set<String> get bookmarkedIds => dictionaryRepository.getBookmarkedIds();
 
@@ -65,6 +78,16 @@ class DictionaryViewModel extends ChangeNotifier {
           .toList();
     }
 
+    if (_selectedDialect == 'Dialek Jakarta') {
+      list = list
+          .where((s) => s.dialek == null || s.dialek == 'Dialek Jakarta' || s.dialek == 'Semua BISINDO')
+          .toList();
+    } else if (_selectedDialect == 'Varian Daerah') {
+      list = list
+          .where((s) => s.dialek == 'Varian Daerah' || s.dialek == 'Daerah')
+          .toList();
+    }
+
     return list;
   }
 
@@ -75,6 +98,7 @@ class DictionaryViewModel extends ChangeNotifier {
 
     try {
       _signs = await dictionaryRepository.getSigns();
+      _savedNotes = await dictionaryRepository.getSavedNotesMap();
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -95,6 +119,13 @@ class DictionaryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDialect(String dialect) {
+    if (_selectedDialect != dialect) {
+      _selectedDialect = dialect;
+      notifyListeners();
+    }
+  }
+
   void setLetter(String letter) {
     if (_selectedLetter == letter) {
       _selectedLetter = null;
@@ -104,8 +135,27 @@ class DictionaryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveSign(String signId, {String? catatan}) async {
+    await dictionaryRepository.saveSign(signId, catatan: catatan);
+    _savedNotes = await dictionaryRepository.getSavedNotesMap();
+    notifyListeners();
+  }
+
+  Future<void> updateNote(String signId, String catatan) async {
+    await dictionaryRepository.updateSavedNote(signId, catatan);
+    _savedNotes[signId] = catatan;
+    notifyListeners();
+  }
+
+  Future<void> deleteSavedSign(String signId) async {
+    await dictionaryRepository.deleteSavedSign(signId);
+    _savedNotes.remove(signId);
+    notifyListeners();
+  }
+
   Future<void> toggleBookmark(String signId) async {
     await dictionaryRepository.toggleBookmark(signId);
+    _savedNotes = await dictionaryRepository.getSavedNotesMap();
     notifyListeners();
   }
 }

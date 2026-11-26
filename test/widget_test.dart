@@ -25,7 +25,7 @@ void main() {
     );
 
     // Initial Gate shows OnboardingView
-    expect(find.text('Isyarat'), findsOneWidget);
+    expect(find.text('KONEKSIBI'), findsOneWidget);
     expect(find.text('Lewati'), findsOneWidget);
     expect(find.text('Belajar Bahasa Isyarat Lebih Mudah & Mandiri'), findsOneWidget);
     expect(find.text('100% Offline & Menjaga Privasi Kamera Anda'), findsOneWidget);
@@ -52,7 +52,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     // When logged in, renders MainShellView with LessonListView
-    expect(find.text('ISYARAT'), findsOneWidget);
+    expect(find.text('KONEKSIBI'), findsOneWidget);
     expect(find.text('Halo, Surya! 👋'), findsOneWidget);
     expect(find.text('Kategori Materi Belajar'), findsOneWidget);
 

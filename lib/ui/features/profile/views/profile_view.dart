@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:isyarat/data/repositories/auth_repository.dart';
+import 'package:isyarat/data/repositories/dictionary_repository.dart';
+import 'package:isyarat/data/repositories/lesson_repository.dart';
+import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/domain/models/user_profile_stats.dart';
 import 'package:isyarat/ui/core/theme/app_colors.dart';
 import 'package:isyarat/ui/core/theme/app_radius.dart';
 import 'package:isyarat/ui/core/theme/app_spacing.dart';
 import 'package:isyarat/ui/core/theme/app_typography.dart';
+import 'package:isyarat/ui/core/widgets/notification_bottom_sheet.dart';
 import 'package:isyarat/ui/features/profile/view_models/profile_view_model.dart';
+import 'package:isyarat/ui/features/profile/views/badges_view.dart';
 import 'package:isyarat/ui/features/profile/views/settings_view.dart';
 
 class ProfileView extends StatelessWidget {
@@ -18,10 +23,27 @@ class ProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<ProfileViewModel>(
-      create: (ctx) => ProfileViewModel(
-        authRepository: ctx.read<AuthRepository>(),
-        storageService: ctx.read<LocalStorageService>(),
-      ),
+      create: (ctx) {
+        DictionaryRepository? dictRepo;
+        try {
+          dictRepo = ctx.read<DictionaryRepository>();
+        } catch (_) {}
+        UserRepository? userRepo;
+        try {
+          userRepo = ctx.read<UserRepository>();
+        } catch (_) {}
+        LessonRepository? lessonRepo;
+        try {
+          lessonRepo = ctx.read<LessonRepository>();
+        } catch (_) {}
+        return ProfileViewModel(
+          authRepository: ctx.read<AuthRepository>(),
+          storageService: ctx.read<LocalStorageService>(),
+          dictionaryRepository: dictRepo,
+          userRepository: userRepo,
+          lessonRepository: lessonRepo,
+        );
+      },
       child: _ProfileContent(onSignOut: onSignOut),
     );
   }
@@ -85,7 +107,7 @@ class _ProfileContent extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: Text(
-                'ISYARAT',
+                'KONEKSIBI',
                 style: AppTypography.labelSm.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -113,7 +135,7 @@ class _ProfileContent extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.notifications_none),
             tooltip: 'Notifikasi',
-            onPressed: () {},
+            onPressed: () => showNotificationsModal(context),
           ),
         ],
       ),
@@ -142,7 +164,7 @@ class _ProfileContent extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
 
             // 5. Badges & Achievements
-            _buildBadgesSection(context, stats),
+            _buildBadgesSection(context, vm, stats),
             const SizedBox(height: AppSpacing.md),
 
             // 6. Quick Settings & Accessibility
@@ -677,7 +699,7 @@ class _ProfileContent extends StatelessWidget {
                             ),
                           Container(
                             width: 24,
-                            height: (120 - 30) * day.percentage.clamp(0.1, 1.0),
+                            height: ((120 - 30) * day.percentage.clamp(0.1, 1.0)).toDouble(),
                             decoration: BoxDecoration(
                               color: barColor,
                               borderRadius: const BorderRadius.vertical(
@@ -750,7 +772,7 @@ class _ProfileContent extends StatelessWidget {
             children: [
               Text('Penguasaan Isyarat', style: AppTypography.titleLg),
               Text(
-                'Taraf Mahir Muda',
+                stats.masteryTierLabel,
                 style: AppTypography.labelSm.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.bold,
@@ -945,7 +967,7 @@ class _ProfileContent extends StatelessWidget {
     );
   }
 
-  Widget _buildBadgesSection(BuildContext context, UserProfileStats stats) {
+  Widget _buildBadgesSection(BuildContext context, ProfileViewModel vm, UserProfileStats stats) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
       decoration: BoxDecoration(
@@ -985,7 +1007,7 @@ class _ProfileContent extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                       child: Text(
-                        '${stats.badges.length} / 16',
+                        '${stats.unlockedBadgesCount} / ${stats.totalBadgesCount}',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                           fontWeight: FontWeight.bold,
@@ -997,6 +1019,7 @@ class _ProfileContent extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.xs),
               TextButton(
+                key: const Key('btn_badges_see_all'),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -1005,7 +1028,13 @@ class _ProfileContent extends StatelessWidget {
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () {},
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BadgesView(viewModel: vm),
+                    ),
+                  );
+                },
                 child: Text(
                   'Lihat Semua',
                   maxLines: 1,
@@ -1018,21 +1047,39 @@ class _ProfileContent extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          GridView.builder(
-            itemCount: stats.badges.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: AppSpacing.sm,
-              mainAxisSpacing: AppSpacing.sm,
-              childAspectRatio: 1.45,
+          if (stats.badges.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Text(
+                'Belum ada lencana yang ditampilkan di profil.\nBuka "Lihat Semua" untuk memilih lencana yang ingin kamu tampilkan.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyMd.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+            )
+          else
+            GridView.builder(
+              itemCount: stats.badges.length,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: AppSpacing.sm,
+                mainAxisSpacing: AppSpacing.sm,
+                childAspectRatio: 1.45,
+              ),
+              itemBuilder: (ctx, index) {
+                final badge = stats.badges[index];
+                return _badgeItem(badge);
+              },
             ),
-            itemBuilder: (ctx, index) {
-              final badge = stats.badges[index];
-              return _badgeItem(badge);
-            },
-          ),
         ],
       ),
     );
@@ -1043,22 +1090,91 @@ class _ProfileContent extends StatelessWidget {
     Color iconColor = AppColors.secondary;
     Color iconBg = AppColors.secondaryFixed;
 
-    if (badge.iconName == 'speed') {
-      iconData = Icons.speed;
-      iconColor = AppColors.secondary;
-      iconBg = AppColors.secondaryFixed;
-    } else if (badge.iconName == 'photo_camera') {
-      iconData = Icons.photo_camera;
-      iconColor = AppColors.primary;
-      iconBg = AppColors.surfaceContainerHigh;
-    } else if (badge.iconName == 'diversity_1') {
-      iconData = Icons.diversity_1;
-      iconColor = AppColors.primary;
-      iconBg = AppColors.primaryFixed;
-    } else if (badge.iconName == 'event_available') {
-      iconData = Icons.event_available;
-      iconColor = AppColors.secondary;
-      iconBg = AppColors.secondaryFixedDim;
+    switch (badge.iconName) {
+      case 'speed':
+        iconData = Icons.speed;
+        iconColor = AppColors.secondary;
+        iconBg = AppColors.secondaryFixed;
+        break;
+      case 'photo_camera':
+        iconData = Icons.photo_camera;
+        iconColor = AppColors.primary;
+        iconBg = AppColors.surfaceContainerHigh;
+        break;
+      case 'diversity_1':
+        iconData = Icons.diversity_1;
+        iconColor = AppColors.primary;
+        iconBg = AppColors.primaryFixed;
+        break;
+      case 'event_available':
+        iconData = Icons.event_available;
+        iconColor = AppColors.secondary;
+        iconBg = AppColors.secondaryFixedDim;
+        break;
+      case 'flag':
+        iconData = Icons.flag;
+        iconColor = const Color(0xFFB45309);
+        iconBg = const Color(0xFFFFEDD5);
+        break;
+      case 'bookmark':
+        iconData = Icons.bookmark;
+        iconColor = const Color(0xFFB45309);
+        iconBg = const Color(0xFFFFEDD5);
+        break;
+      case 'verified':
+        iconData = Icons.verified;
+        iconColor = const Color(0xFF64748B);
+        iconBg = const Color(0xFFF1F5F9);
+        break;
+      case 'spellcheck':
+        iconData = Icons.spellcheck;
+        iconColor = const Color(0xFF64748B);
+        iconBg = const Color(0xFFF1F5F9);
+        break;
+      case 'local_fire_department':
+        iconData = Icons.local_fire_department;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'travel_explore':
+        iconData = Icons.travel_explore;
+        iconColor = const Color(0xFF64748B);
+        iconBg = const Color(0xFFF1F5F9);
+        break;
+      case 'school':
+        iconData = Icons.school;
+        iconColor = const Color(0xFF64748B);
+        iconBg = const Color(0xFFF1F5F9);
+        break;
+      case 'timer':
+        iconData = Icons.timer;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'forum':
+        iconData = Icons.forum;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'dark_mode':
+        iconData = Icons.dark_mode;
+        iconColor = const Color(0xFFB45309);
+        iconBg = const Color(0xFFFFEDD5);
+        break;
+      case 'wb_sunny':
+        iconData = Icons.wb_sunny;
+        iconColor = const Color(0xFFB45309);
+        iconBg = const Color(0xFFFFEDD5);
+        break;
+      case 'military_tech':
+        iconData = Icons.military_tech;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      default:
+        iconData = Icons.emoji_events;
+        iconColor = AppColors.secondary;
+        iconBg = AppColors.secondaryFixed;
     }
 
     return Container(

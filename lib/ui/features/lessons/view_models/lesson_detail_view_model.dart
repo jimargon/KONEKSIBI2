@@ -57,6 +57,14 @@ class LessonDetailViewModel extends ChangeNotifier {
   void nextSign() {
     if (hasNext) {
       _currentSignIndex++;
+      if (_lesson != null) {
+        lessonRepository.saveLessonProgress(
+          lessonId: _lesson!.id,
+          lastSignIndex: _currentSignIndex,
+          totalSigns: totalSigns,
+          isCompleted: _isCompleted,
+        );
+      }
       notifyListeners();
     }
   }
@@ -64,6 +72,14 @@ class LessonDetailViewModel extends ChangeNotifier {
   void previousSign() {
     if (hasPrevious) {
       _currentSignIndex--;
+      if (_lesson != null) {
+        lessonRepository.saveLessonProgress(
+          lessonId: _lesson!.id,
+          lastSignIndex: _currentSignIndex,
+          totalSigns: totalSigns,
+          isCompleted: _isCompleted,
+        );
+      }
       notifyListeners();
     }
   }

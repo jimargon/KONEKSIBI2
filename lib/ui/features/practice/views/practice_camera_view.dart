@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
+import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/gesture_detection_service.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/domain/models/lesson.dart';
@@ -36,12 +37,17 @@ class PracticeCameraView extends StatelessWidget {
         final initialIndex = targetSign != null
             ? lesson.signs.indexWhere((s) => s.id == targetSign!.id)
             : 0;
+        UserRepository? userRepo;
+        try {
+          userRepo = ctx.read<UserRepository>();
+        } catch (_) {}
         final vm = PracticeCameraViewModel(
           gestureDetectionService: ctx.read<GestureDetectionService>(),
           lessonRepository: ctx.read<LessonRepository>(),
           localStorageService: ctx.read<LocalStorageService>(),
           lesson: lesson,
           initialSignIndex: initialIndex < 0 ? 0 : initialIndex,
+          userRepository: userRepo,
         );
         return vm;
       },

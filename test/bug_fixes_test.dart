@@ -1069,7 +1069,10 @@ void main() {
                         color: Colors.blue,
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text('ISYARAT'),
+                      child: const Text(
+                        'KONEKSIBI',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
@@ -1099,7 +1102,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('ISYARAT'), findsOneWidget);
+        expect(find.text('KONEKSIBI'), findsOneWidget);
         expect(find.text('Profil & Statistik'), findsOneWidget);
       }
       tester.view.resetPhysicalSize();

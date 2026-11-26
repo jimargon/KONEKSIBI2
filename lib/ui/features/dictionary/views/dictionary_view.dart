@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -23,6 +25,10 @@ class DictionaryView extends StatefulWidget {
 
 class _DictionaryViewState extends State<DictionaryView> {
   final _searchController = TextEditingController();
+  bool _showOnlyBookmarked = false;
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  bool _isListening = false;
+  bool _speechInitialized = false;
 
   @override
   void initState() {
@@ -35,12 +41,353 @@ class _DictionaryViewState extends State<DictionaryView> {
   @override
   void dispose() {
     _searchController.dispose();
+    if (_isListening) {
+      _speech.stop();
+    }
     super.dispose();
+  }
+
+  Future<void> _toggleListening(DictionaryViewModel viewModel) async {
+    if (_isListening) {
+      await _speech.stop();
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+        });
+      }
+      return;
+    }
+
+    try {
+      final status = await Permission.microphone.status;
+      if (status.isPermanentlyDenied) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Izin mikrofon dinonaktifkan permanen. Harap aktifkan di Pengaturan.'),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+
+      if (!status.isGranted) {
+        final requestStatus = await Permission.microphone.request();
+        if (!requestStatus.isGranted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Izin mikrofon diperlukan untuk melakukan pencarian suara.'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+          return;
+        }
+      }
+
+      if (!_speechInitialized) {
+        _speechInitialized = await _speech.initialize(
+          onStatus: (status) {
+            if (status == 'done' || status == 'notListening') {
+              if (mounted) {
+                setState(() {
+                  _isListening = false;
+                });
+              }
+            }
+          },
+          onError: (errorNotification) {
+            if (mounted) {
+              setState(() {
+                _isListening = false;
+              });
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Pengenalan suara: ${errorNotification.errorMsg}'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+        );
+      }
+
+      if (!_speechInitialized) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Fitur pengenalan suara tidak tersedia pada perangkat ini.'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
+
+      setState(() {
+        _isListening = true;
+      });
+
+      await _speech.listen(
+        onResult: (result) {
+          if (mounted) {
+            setState(() {
+              _searchController.text = result.recognizedWords;
+            });
+            viewModel.setSearchQuery(result.recognizedWords);
+            if (result.finalResult) {
+              setState(() {
+                _isListening = false;
+              });
+            }
+          }
+        },
+        listenOptions: stt.SpeechListenOptions(
+          localeId: 'id_ID',
+          listenMode: stt.ListenMode.search,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+        });
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memulai mikrofon: $e'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showDeleteConfirmDialog(BuildContext context, DictionaryViewModel vm, Sign sign) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus dari Simpanan?'),
+        content: Text('Apakah Anda yakin ingin menghapus "${sign.label}" dari kamus tersimpan?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await vm.deleteSavedSign(sign.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('"${sign.label}" dihapus dari simpanan.'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showEditNoteDialog(BuildContext context, DictionaryViewModel vm, Sign sign) async {
+    final controller = TextEditingController(text: vm.getNote(sign.id));
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Catatan: ${sign.label}'),
+        content: TextField(
+          controller: controller,
+          maxLines: 3,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Tulis catatan pribadi untuk isyarat ini...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              await vm.updateNote(sign.id, controller.text.trim());
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Catatan tersimpan.'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showFilterModal(BuildContext context, DictionaryViewModel viewModel) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (bottomSheetContext) {
+        return ChangeNotifierProvider<DictionaryViewModel>.value(
+          value: viewModel,
+          child: Consumer<DictionaryViewModel>(
+            builder: (context, vm, _) {
+              return Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+                ),
+                padding: EdgeInsets.only(
+                  top: AppSpacing.md,
+                  left: AppSpacing.md,
+                  right: AppSpacing.md,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.outlineVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Filter Kosakata',
+                          style: AppTypography.titleMd.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            vm.setCategory('Populer');
+                          },
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Kategori',
+                      style: AppTypography.labelMd.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: vm.categories.map((cat) {
+                        final isSelected = vm.selectedCategory == cat && vm.selectedLetter == null;
+                        return FilterChip(
+                          label: Text(cat),
+                          selected: isSelected,
+                          showCheckmark: false,
+                          selectedColor: AppColors.primary,
+                          backgroundColor: AppColors.surfaceContainerLowest,
+                          labelStyle: AppTypography.labelMd.copyWith(
+                            color: isSelected ? AppColors.onPrimary : AppColors.onSurface,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          ),
+                          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
+                          onSelected: (_) {
+                            vm.setCategory(cat);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Huruf Awal',
+                      style: AppTypography.labelMd.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: vm.alphabets.map((letter) {
+                          final isSelected = vm.selectedLetter == letter;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: ChoiceChip(
+                              label: Text(letter),
+                              selected: isSelected,
+                              selectedColor: AppColors.primary,
+                              backgroundColor: AppColors.surfaceContainerLowest,
+                              labelStyle: AppTypography.labelSm.copyWith(
+                                color: isSelected ? AppColors.onPrimary : AppColors.onSurface,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              onSelected: (_) {
+                                vm.setLetter(letter);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.onPrimary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () => Navigator.pop(bottomSheetContext),
+                      child: const Text('Terapkan Filter'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<DictionaryViewModel>();
+    final displayedSigns = _showOnlyBookmarked
+        ? viewModel.filteredSigns.where((s) => viewModel.bookmarkedIds.contains(s.id)).toList()
+        : viewModel.filteredSigns;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -62,28 +409,73 @@ class _DictionaryViewState extends State<DictionaryView> {
           IconButton(
             icon: const Icon(Icons.tune),
             tooltip: 'Filter Kosakata',
-            onPressed: () {},
+            onPressed: () => _showFilterModal(context, viewModel),
           ),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.secondaryFixed,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.bookmark, size: 16, color: AppColors.secondaryDeep),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${viewModel.bookmarkedIds.length}',
-                    style: AppTypography.labelSm.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.onSecondaryFixed,
+            child: Tooltip(
+              message: _showOnlyBookmarked
+                  ? 'Tampilkan Semua Kosakata'
+                  : 'Tampilkan Kosakata Tersimpan',
+              child: InkWell(
+                onTap: () {
+                  if (viewModel.bookmarkedIds.isEmpty && !_showOnlyBookmarked) {
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Belum ada kosakata yang disimpan.'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                    return;
+                  }
+                  setState(() {
+                    _showOnlyBookmarked = !_showOnlyBookmarked;
+                  });
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        _showOnlyBookmarked
+                            ? 'Menampilkan kosakata tersimpan'
+                            : 'Menampilkan semua kosakata',
+                      ),
+                      duration: const Duration(seconds: 2),
                     ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _showOnlyBookmarked
+                        ? AppColors.secondary
+                        : AppColors.secondaryFixed,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
-                ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.bookmark,
+                        size: 16,
+                        color: _showOnlyBookmarked
+                            ? AppColors.onSecondary
+                            : AppColors.secondaryDeep,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${viewModel.bookmarkedIds.length}',
+                        style: AppTypography.labelSm.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: _showOnlyBookmarked
+                              ? AppColors.onSecondary
+                              : AppColors.onSecondaryFixed,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -107,7 +499,7 @@ class _DictionaryViewState extends State<DictionaryView> {
                   children: [
                     // 1. Search Field Container
                     Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceContainerLowest,
                         borderRadius: BorderRadius.circular(16),
@@ -123,7 +515,10 @@ class _DictionaryViewState extends State<DictionaryView> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.search, color: AppColors.primary, size: 22),
+                              const Padding(
+                                padding: EdgeInsets.only(left: 2),
+                                child: Icon(Icons.search, color: AppColors.primary, size: 22),
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
@@ -131,11 +526,16 @@ class _DictionaryViewState extends State<DictionaryView> {
                                   onChanged: (val) => viewModel.setSearchQuery(val),
                                   style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
                                   decoration: InputDecoration(
-                                    hintText: 'Cari kata atau arti gerakan...',
-                                    hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.outline),
+                                    hintText: _isListening
+                                        ? 'Mendengarkan suara...'
+                                        : 'Cari kata atau arti gerakan...',
+                                    hintStyle: AppTypography.bodyMd.copyWith(
+                                      color: _isListening ? AppColors.primary : AppColors.outline,
+                                      fontStyle: _isListening ? FontStyle.italic : FontStyle.normal,
+                                    ),
                                     border: InputBorder.none,
                                     isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                                   ),
                                 ),
                               ),
@@ -148,9 +548,13 @@ class _DictionaryViewState extends State<DictionaryView> {
                                   },
                                 ),
                               IconButton(
-                                icon: const Icon(Icons.mic_none, size: 20, color: AppColors.onSurfaceVariant),
-                                tooltip: 'Pencarian Suara',
-                                onPressed: () {},
+                                icon: Icon(
+                                  _isListening ? Icons.mic : Icons.mic_none,
+                                  size: 20,
+                                  color: _isListening ? AppColors.primary : AppColors.onSurfaceVariant,
+                                ),
+                                tooltip: _isListening ? 'Berhenti Mendengarkan' : 'Pencarian Suara',
+                                onPressed: () => _toggleListening(viewModel),
                               ),
                             ],
                           ),
@@ -198,49 +602,45 @@ class _DictionaryViewState extends State<DictionaryView> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceContainerLowest,
-                                borderRadius: BorderRadius.circular(8),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 2,
+                        children: viewModel.dialects.map((dialect) {
+                          final isSelected = viewModel.selectedDialect == dialect;
+                          return Expanded(
+                            child: InkWell(
+                              onTap: () => viewModel.setDialect(dialect),
+                              borderRadius: BorderRadius.circular(8),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.surfaceContainerLowest
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: isSelected
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.05),
+                                            blurRadius: 2,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Text(
+                                  dialect,
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.labelSm.copyWith(
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : AppColors.onSurfaceVariant,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
                                   ),
-                                ],
-                              ),
-                              child: Text(
-                                'Semua BISINDO',
-                                textAlign: TextAlign.center,
-                                style: AppTypography.labelSm.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'Dialek Jakarta',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'Varian Daerah',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
+                          );
+                        }).toList(),
                       ),
                     ),
 
@@ -322,18 +722,20 @@ class _DictionaryViewState extends State<DictionaryView> {
                         padding: EdgeInsets.symmetric(vertical: 40),
                         child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
                       )
-                    else if (viewModel.filteredSigns.isEmpty)
+                    else if (displayedSigns.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 40),
                         child: Center(
                           child: Text(
-                            'Tidak ada isyarat yang cocok.',
+                            _showOnlyBookmarked
+                                ? 'Tidak ada kosakata tersimpan yang cocok.'
+                                : 'Tidak ada isyarat yang cocok.',
                             style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
                           ),
                         ),
                       )
                     else
-                      ...viewModel.filteredSigns.map((sign) => _buildSignCard(context, viewModel, sign)),
+                      ...displayedSigns.map((sign) => _buildSignCard(context, viewModel, sign)),
 
                     const SizedBox(height: AppSpacing.md),
 
@@ -491,16 +893,75 @@ class _DictionaryViewState extends State<DictionaryView> {
                                 ),
                               ),
                             ),
-                            IconButton(
-                              icon: Icon(
-                                isFav ? Icons.star : Icons.star_border,
-                                color: isFav ? AppColors.secondary : AppColors.outline,
-                                size: 22,
-                              ),
-                              onPressed: () => vm.toggleBookmark(sign.id),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isFav)
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_note, size: 22, color: AppColors.primary),
+                                    tooltip: 'Ubah Catatan',
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    onPressed: () => _showEditNoteDialog(context, vm, sign),
+                                  ),
+                                IconButton(
+                                  icon: Icon(
+                                    isFav ? Icons.star : Icons.star_border,
+                                    color: isFav ? AppColors.secondary : AppColors.outline,
+                                    size: 22,
+                                  ),
+                                  tooltip: isFav ? 'Hapus Simpanan' : 'Simpan Kosakata',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                  onPressed: () {
+                                    if (isFav) {
+                                      _showDeleteConfirmDialog(context, vm, sign);
+                                    } else {
+                                      vm.saveSign(sign.id);
+                                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text('"${sign.label}" disimpan ke kamus.'),
+                                          duration: const Duration(seconds: 2),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
                           ],
                         ),
+                        if (vm.getNote(sign.id).isNotEmpty) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.5)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.sticky_note_2_outlined, size: 14, color: AppColors.primary),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    vm.getNote(sign.id),
+                                    style: AppTypography.labelSm.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         Text(
                           sign.deskripsiGerakan,
                           maxLines: 2,
@@ -532,41 +993,54 @@ class _DictionaryViewState extends State<DictionaryView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   // ASSUMPTION: T-16 'Video 3D' dan 'Deteksi AI' adalah badge kemampuan fitur (read-only), bukan tombol interaktif
-                  Row(
-                    children: [
-                      _buildCapabilityBadge(
-                        icon: Icons.videocam_outlined,
-                        label: 'Video 3D',
-                        color: AppColors.primary,
-                        tooltip: 'Pratinjau visual gerak 3D di halaman Detail',
+                  Flexible(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildCapabilityBadge(
+                            icon: Icons.videocam_outlined,
+                            label: 'Video 3D',
+                            color: AppColors.primary,
+                            tooltip: 'Pratinjau visual gerak 3D di halaman Detail',
+                          ),
+                          const SizedBox(width: 4),
+                          _buildCapabilityBadge(
+                            icon: Icons.auto_awesome,
+                            label: 'Deteksi AI',
+                            color: AppColors.secondary,
+                            tooltip: 'Mendukung validasi kamera MediaPipe AI',
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      _buildCapabilityBadge(
-                        icon: Icons.auto_awesome,
-                        label: 'Deteksi AI',
-                        color: AppColors.secondary,
-                        tooltip: 'Mendukung validasi kamera MediaPipe AI',
-                      ),
-                    ],
+                    ),
                   ),
+                  const SizedBox(width: 4),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
                         icon: const Icon(Icons.volume_up, size: 18, color: AppColors.onSurfaceVariant),
                         tooltip: 'Putar Suara',
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        padding: const EdgeInsets.all(4),
+                        visualDensity: VisualDensity.compact,
                         onPressed: () {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('Audio: ${sign.label}'), duration: const Duration(seconds: 1)),
                           );
                         },
                       ),
+                      const SizedBox(width: 2),
                       ElevatedButton.icon(
-                        icon: const Icon(Icons.play_arrow, size: 16),
+                        icon: const Icon(Icons.play_arrow, size: 15),
                         label: const Text('Detail'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           foregroundColor: AppColors.onPrimary,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
                         ),
                         onPressed: () {

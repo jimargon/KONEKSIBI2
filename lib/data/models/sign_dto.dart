@@ -6,6 +6,7 @@ class SignDto {
   final String gambarUrl;
   final String deskripsiGerakan;
   final String? kategori;
+  final String? dialek;
 
   const SignDto({
     required this.id,
@@ -13,6 +14,7 @@ class SignDto {
     required this.gambarUrl,
     required this.deskripsiGerakan,
     this.kategori,
+    this.dialek,
   });
 
   factory SignDto.fromJson(Map<String, dynamic> json) {
@@ -22,6 +24,7 @@ class SignDto {
       gambarUrl: json['gambarUrl']?.toString() ?? '',
       deskripsiGerakan: json['deskripsiGerakan']?.toString() ?? '',
       kategori: json['kategori']?.toString(),
+      dialek: json['dialek']?.toString(),
     );
   }
 
@@ -32,6 +35,7 @@ class SignDto {
       'gambarUrl': gambarUrl,
       'deskripsiGerakan': deskripsiGerakan,
       if (kategori != null) 'kategori': kategori,
+      if (dialek != null) 'dialek': dialek,
     };
   }
 
@@ -42,6 +46,7 @@ class SignDto {
       gambarUrl: gambarUrl,
       deskripsiGerakan: deskripsiGerakan,
       kategori: kategori,
+      dialek: dialek,
     );
   }
 
@@ -52,6 +57,7 @@ class SignDto {
       gambarUrl: sign.gambarUrl,
       deskripsiGerakan: sign.deskripsiGerakan,
       kategori: sign.kategori,
+      dialek: sign.dialek,
     );
   }
 }

@@ -52,22 +52,31 @@ class OnboardingView extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.front_hand,
-                            size: 14,
-                            color: AppColors.onPrimary,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Image.asset(
+                            'assets/images/koneksibi_logo.png',
+                            width: 22,
+                            height: 22,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 24,
+                              height: 24,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.front_hand,
+                                size: 14,
+                                color: AppColors.onPrimary,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Text(
-                          'Isyarat',
+                          'KONEKSIBI',
                           style: AppTypography.labelMd.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.bold,
@@ -397,7 +406,7 @@ class OnboardingView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              'Aplikasi Isyarat berfokus pada Bahasa Isyarat Indonesia (BISINDO), bahasa isyarat alami yang hidup dan berkembang dalam budaya Komunitas Tuli di seluruh Nusantara.',
+              'Aplikasi KONEKSIBI berfokus pada Bahasa Isyarat Indonesia (BISINDO), bahasa isyarat alami yang hidup dan berkembang dalam budaya Komunitas Tuli di seluruh Nusantara.',
               style: AppTypography.bodyMd.copyWith(
                 color: AppColors.onSurfaceVariant,
                 height: 1.5,

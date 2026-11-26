@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/dictionary_repository.dart';
 import '../data/repositories/lesson_repository.dart';
+import '../data/repositories/user_repository.dart';
 import '../data/services/api_client.dart';
+import '../data/services/database_service.dart';
 import '../data/services/local_storage_service.dart';
 import '../data/services/supabase_service.dart';
 import '../ui/features/auth/view_models/auth_view_model.dart';
@@ -22,6 +24,8 @@ class AppInjection extends StatelessWidget {
   final LocalStorageService localStorageService;
   final ApiClient apiClient;
   final SupabaseService? supabaseService;
+  final DatabaseService? databaseService;
+  final UserRepository? userRepository;
 
   const AppInjection({
     super.key,
@@ -29,6 +33,8 @@ class AppInjection extends StatelessWidget {
     required this.localStorageService,
     required this.apiClient,
     this.supabaseService,
+    this.databaseService,
+    this.userRepository,
   });
 
   @override
@@ -38,8 +44,12 @@ class AppInjection extends StatelessWidget {
         // --- 1. Services ---
         Provider<LocalStorageService>.value(value: localStorageService),
         Provider<ApiClient>.value(value: apiClient),
+        if (databaseService != null)
+          Provider<DatabaseService>.value(value: databaseService!),
         if (supabaseService != null)
           Provider<SupabaseService>.value(value: supabaseService!),
+        if (userRepository != null)
+          Provider<UserRepository>.value(value: userRepository!),
 
         // --- 2. Repositories ---
         ProxyProvider3<LocalStorageService, ApiClient, SupabaseService?, AuthRepository>(
@@ -47,6 +57,7 @@ class AppInjection extends StatelessWidget {
             storage: storage,
             apiClient: client,
             supabaseService: supabase,
+            userRepository: userRepository,
           ),
         ),
         ProxyProvider3<LocalStorageService, ApiClient, SupabaseService?, LessonRepository>(
@@ -54,6 +65,7 @@ class AppInjection extends StatelessWidget {
             storage: storage,
             apiClient: client,
             supabaseService: supabase,
+            databaseService: databaseService,
           ),
         ),
         ProxyProvider3<LocalStorageService, ApiClient, SupabaseService?, DictionaryRepository>(
@@ -61,6 +73,7 @@ class AppInjection extends StatelessWidget {
             storage: storage,
             apiClient: client,
             supabaseService: supabase,
+            databaseService: databaseService,
           ),
         ),
 

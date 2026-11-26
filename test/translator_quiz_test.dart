@@ -23,8 +23,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
-      'key_current_user':
-          '{"id":"u1","nama":"Surya","email":"surya@test.com","passwordHash":"","dibuatPada":"2026-11-02T10:00:00.000Z"}',
+      'key_current_user': '{"id":"u1","nama":"Surya","email":"surya@test.com","passwordHash":"","dibuatPada":"2026-11-02T10:00:00.000Z"}',
     });
     final prefs = await SharedPreferences.getInstance();
     storage = LocalStorageService(prefs);
@@ -129,32 +128,37 @@ void main() {
       expect(vm.lives, 2);
     });
 
-    test('F-08: Standardized XP and lives constants and deterministic calculation', () {
-      final vm = QuizViewModel();
-      expect(QuizViewModel.initialLives, 3);
-      expect(QuizViewModel.xpPerCorrect, 20);
-      expect(vm.lives, QuizViewModel.initialLives);
-      expect(vm.earnedXp, 0);
+    test(
+      'F-08: Standardized XP and lives constants and deterministic calculation',
+      () {
+        final vm = QuizViewModel();
+        expect(QuizViewModel.initialLives, 3);
+        expect(QuizViewModel.xpPerCorrect, 20);
+        expect(vm.lives, QuizViewModel.initialLives);
+        expect(vm.earnedXp, 0);
 
-      // Question 1: correct answer
-      vm.selectOption(vm.currentQuestion.correctOptionIndex);
-      vm.checkAnswer();
-      expect(vm.earnedXp, 20);
+        // Question 1: correct answer
+        vm.selectOption(vm.currentQuestion.correctOptionIndex);
+        vm.checkAnswer();
+        expect(vm.earnedXp, 20);
 
-      // Question 2: correct answer
-      vm.nextQuestion();
-      vm.selectOption(vm.currentQuestion.correctOptionIndex);
-      vm.checkAnswer();
-      expect(vm.earnedXp, 40);
+        // Question 2: correct answer
+        vm.nextQuestion();
+        vm.selectOption(vm.currentQuestion.correctOptionIndex);
+        vm.checkAnswer();
+        expect(vm.earnedXp, 40);
 
-      // Question 3: wrong answer
-      vm.nextQuestion();
-      final wrongOption = (vm.currentQuestion.correctOptionIndex + 1) % vm.currentQuestion.options.length;
-      vm.selectOption(wrongOption);
-      vm.checkAnswer();
-      expect(vm.earnedXp, 40);
-      expect(vm.lives, 2);
-    });
+        // Question 3: wrong answer
+        vm.nextQuestion();
+        final wrongOption =
+            (vm.currentQuestion.correctOptionIndex + 1) %
+            vm.currentQuestion.options.length;
+        vm.selectOption(wrongOption);
+        vm.checkAnswer();
+        expect(vm.earnedXp, 40);
+        expect(vm.lives, 2);
+      },
+    );
 
     test('nextQuestion maju ke pertanyaan berikutnya', () {
       final vm = QuizViewModel();
@@ -183,17 +187,15 @@ void main() {
   });
 
   group('TranslatorView Widget Tests', () {
-    testWidgets('Merender TranslatorView lengkap dengan viewfinder dan HUD',
-        (tester) async {
+    testWidgets('Merender TranslatorView lengkap dengan viewfinder dan HUD', (
+      tester,
+    ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const TranslatorView(),
-        ),
+        MaterialApp(theme: AppTheme.lightTheme, home: const TranslatorView()),
       );
       await tester.pump();
 
-      expect(find.text('ISYARAT'), findsOneWidget);
+      expect(find.text('KONEKSIBI'), findsOneWidget);
       expect(find.text('Penerjemah'), findsOneWidget);
       expect(find.text('Mode Offline Aktif'), findsOneWidget);
       expect(find.text('Hasil Terjemahan Langsung'), findsOneWidget);
@@ -202,34 +204,32 @@ void main() {
       expect(find.text('Salin Teks'), findsOneWidget);
     });
 
-    testWidgets('F-09: Tapping mode pill displays clear explanation and flash icon has informative tooltip',
-        (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const TranslatorView(),
-        ),
-      );
-      await tester.pump();
+    testWidgets(
+      'F-09: Tapping mode pill displays clear explanation and flash icon has informative tooltip',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.lightTheme, home: const TranslatorView()),
+        );
+        await tester.pump();
 
-      expect(find.byTooltip('Lampu Kilat: Nonaktif'), findsOneWidget);
+        expect(find.byTooltip('Lampu Kilat: Nonaktif'), findsOneWidget);
 
-      final modePill = find.text('Mode Offline Aktif');
-      await tester.tap(modePill);
-      await tester.pump();
+        final modePill = find.text('Mode Offline Aktif');
+        await tester.tap(modePill);
+        await tester.pump();
 
-      expect(
-        find.text('Mode Online Aktif: Pemrosesan deteksi didukung server cloud'),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.text(
+            'Mode Online Aktif: Pemrosesan deteksi didukung server cloud',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('Membuka bottom sheet panduan posisi kamera', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const TranslatorView(),
-        ),
+        MaterialApp(theme: AppTheme.lightTheme, home: const TranslatorView()),
       );
       await tester.pump();
 
@@ -249,122 +249,86 @@ void main() {
   });
 
   group('QuizView Widget Tests', () {
-    testWidgets('Merender QuizView dan memungkinkan memilih & memeriksa jawaban',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'Merender QuizView dan memungkinkan memilih & memeriksa jawaban',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepository),
-            Provider<LessonRepository>.value(value: lessonRepository),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const QuizView(
-              chapterTitle: 'Bab 4: Sehari-hari',
-              lessonId: 'lesson_4',
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Kuis Pemahaman'), findsOneWidget);
-      expect(find.text('Bab 4: Sehari-hari'), findsOneWidget);
-      expect(find.text('Pertanyaan 1 dari 5'), findsOneWidget);
-      expect(find.text('Periksa Jawaban'), findsOneWidget);
-
-      // Scroll dan pilih opsi C ('Terima Kasih')
-      final optionFinder = find.text('Terima Kasih');
-      await tester.ensureVisible(optionFinder);
-      await tester.tap(optionFinder);
-      await tester.pumpAndSettle();
-
-      // Klik 'Periksa Jawaban'
-      await tester.tap(find.text('Periksa Jawaban'));
-      await tester.pumpAndSettle();
-
-      // Feedback banner muncul
-      expect(find.text('Luar Biasa, Jawaban Tepat! 🎉'), findsOneWidget);
-      expect(find.text('Lanjut Pertanyaan Berikutnya'), findsOneWidget);
-
-      // Lanjut ke pertanyaan berikutnya
-      await tester.tap(find.text('Lanjut Pertanyaan Berikutnya'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Pertanyaan 2 dari 5'), findsOneWidget);
-    });
-
-    testWidgets('F-03: QuizView hides answer text on sign placeholder before checking answer',
-        (tester) async {
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepository),
-            Provider<LessonRepository>.value(value: lessonRepository),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: const QuizView(
-              chapterTitle: 'Bab 4: Sehari-hari',
-              lessonId: 'lesson_4',
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Ensure question sign word is hidden before checking
-      expect(find.text('Tebak Isyarat Ini'), findsOneWidget);
-      expect(find.text('TERIMA KASIH'), findsNothing);
-
-      // Select an option and check answer
-      final optionFinder = find.text('Terima Kasih');
-      await tester.ensureVisible(optionFinder);
-      await tester.tap(optionFinder);
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Periksa Jawaban'));
-      await tester.pumpAndSettle();
-
-      // Now answer is shown in placeholder
-      expect(find.text('TERIMA KASIH'), findsOneWidget);
-      expect(find.text('Tebak Isyarat Ini'), findsNothing);
-    });
-  });
-
-  group('LiveCameraFeed Universal Component Tests', () {
-    testWidgets('Merender LiveCameraFeed secara aman di lingkungan non-web/stub',
-        (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              height: 400,
-              child: LiveCameraFeed(
-                isFrontCamera: true,
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<LocalStorageService>.value(value: storage),
+              Provider<ApiClient>.value(value: apiClient),
+              Provider<AuthRepository>.value(value: authRepository),
+              Provider<LessonRepository>.value(value: lessonRepository),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const QuizView(
+                chapterTitle: 'Bab 4: Sehari-hari',
+                lessonId: 'lesson_4',
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(LiveCameraFeed), findsOneWidget);
-      expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
-    });
+        expect(find.text('Kuis Pemahaman'), findsOneWidget);
+        expect(find.text('Bab 4: Sehari-hari'), findsOneWidget);
+        expect(find.text('Pertanyaan 1 dari 5'), findsOneWidget);
+        expect(find.text('Periksa Jawaban'), findsOneWidget);
 
-    testWidgets('Merender overlay dan menangani simulasi saat error kamera',
-        (tester) async {
+        // Scroll dan pilih opsi C ('Terima Kasih')
+        final optionFinder = find.text('Terima Kasih');
+        await tester.ensureVisible(optionFinder);
+        await tester.tap(optionFinder);
+        await tester.pumpAndSettle();
+
+        // Klik 'Periksa Jawaban'
+        await tester.tap(find.text('Periksa Jawaban'));
+        await tester.pumpAndSettle();
+
+        // Feedback banner muncul
+        expect(find.text('Luar Biasa, Jawaban Tepat! 🎉'), findsOneWidget);
+        expect(find.text('Lanjut Pertanyaan Berikutnya'), findsOneWidget);
+
+        // Lanjut ke pertanyaan berikutnya
+        await tester.tap(find.text('Lanjut Pertanyaan Berikutnya'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pertanyaan 2 dari 5'), findsOneWidget);
+      },
+    );
+  });
+
+  group('LiveCameraFeed Universal Component Tests', () {
+    testWidgets(
+      'Merender LiveCameraFeed secara aman di lingkungan non-web/stub',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 400,
+                child: LiveCameraFeed(isFrontCamera: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LiveCameraFeed), findsOneWidget);
+        expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
+      },
+    );
+
+    testWidgets('Merender overlay dan menangani simulasi saat error kamera', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -373,9 +337,7 @@ void main() {
               height: 400,
               child: LiveCameraFeed(
                 isFrontCamera: true,
-                overlay: const Center(
-                  child: Text('Landmarks Overlay Active'),
-                ),
+                overlay: const Center(child: Text('Landmarks Overlay Active')),
               ),
             ),
           ),

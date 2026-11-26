@@ -104,6 +104,29 @@ void main() {
       expect(signB.langkahPanduan!.length, greaterThanOrEqualTo(2));
       expect(signA.langkahPanduan!.first.description, isNot(equals(signB.langkahPanduan!.first.description)));
     });
+
+    test('LessonRepository & LessonListViewModel menghitung dan menyimpan persentase progres modul', () async {
+      final vm = LessonListViewModel(lessonRepository: lessonRepo);
+      await vm.fetchLessons();
+
+      final targetLesson = vm.lessons.firstWhere((l) => !l.isCompleted,
+          orElse: () => vm.lessons.last.copyWith(isCompleted: false));
+      await lessonRepo.saveLessonProgress(
+        lessonId: targetLesson.id,
+        lastSignIndex: 2,
+        totalSigns: 5,
+        isCompleted: false,
+      );
+
+      final progress = await lessonRepo.getProgressForLesson(targetLesson);
+      expect(progress, 3 / 5);
+
+      await vm.fetchLessons();
+      expect(vm.getProgressForLesson(targetLesson), 3 / 5);
+
+      await lessonRepo.markLessonCompleted(targetLesson.id);
+      expect(await lessonRepo.getProgressForLesson(targetLesson), 1.0);
+    });
   });
 
   group('LessonDetailViewModel Tests', () {
@@ -163,6 +186,27 @@ void main() {
       vm.setSearchQuery('');
       vm.setLetter('T');
       expect(vm.filteredSigns.every((s) => s.label.startsWith('T')), true);
+    });
+
+    test('DictionaryViewModel CRUD kamus tersimpan dan catatan', () async {
+      final vm = DictionaryViewModel(dictionaryRepository: dictRepo);
+      await vm.fetchSigns();
+
+      // Create
+      await vm.saveSign('dict_terima_kasih', catatan: 'Penting diingat');
+      expect(vm.isBookmarked('dict_terima_kasih'), true);
+
+      // Read note
+      expect(vm.getNote('dict_terima_kasih'), 'Penting diingat');
+
+      // Update
+      await vm.updateNote('dict_terima_kasih', 'Catatan diperbarui');
+      expect(vm.getNote('dict_terima_kasih'), 'Catatan diperbarui');
+
+      // Delete
+      await vm.deleteSavedSign('dict_terima_kasih');
+      expect(vm.isBookmarked('dict_terima_kasih'), false);
+      expect(vm.getNote('dict_terima_kasih'), '');
     });
   });
 

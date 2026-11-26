@@ -25,6 +25,7 @@ class Sign {
   final String? tipeTangan;
   final String? tipeGerakan;
   final String? levelKesulitan;
+  final String? dialek;
 
   const Sign({
     required this.id,
@@ -38,6 +39,7 @@ class Sign {
     this.tipeTangan,
     this.tipeGerakan,
     this.levelKesulitan,
+    this.dialek,
   });
 
   @override

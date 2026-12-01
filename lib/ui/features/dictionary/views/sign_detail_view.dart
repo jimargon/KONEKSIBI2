@@ -30,13 +30,12 @@ class _SignDetailViewState extends State<SignDetailView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<SignDetailViewModel>().init(widget.sign);
     });
+  }
 
   /// Contoh kalimat di bawah hanya berlaku untuk TERIMA KASIH; jangan
   /// tampilkan contoh kalimat isyarat lain yang belum ada sumbernya.
   bool get _isTerimaKasih =>
       widget.sign.label.toLowerCase().contains('terima kasih');
-
-  }
 
   @override
   Widget build(BuildContext context) {

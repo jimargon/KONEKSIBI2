@@ -107,6 +107,14 @@ class CameraDetectionState {
 
 /// Layanan deteksi isyarat AI offline untuk latihan kamera & penerjemah.
 /// Mendukung inferensi lokal tanpa koneksi cloud/internet.
+///
+/// PENTING — MODE SIMULASI:
+/// Saat ini layanan ini TIDAK membaca tangan asli dari kamera.
+/// _processFrameSimulation membuat kerangka tangan dari rumus matematika
+/// dan nilai cocok naik sendiri sampai lewat batas.
+/// Deteksi asli butuh model MediaPipe/TFLite dan data latih gerakan BISINDO.
+/// Lihat docs/BISINDO_REFERENCE.md untuk dataset publik yang bisa dipakai.
+/// Jangan anggap nilai cocok di layar sebagai hasil deteksi asli.
 class GestureDetectionService extends ChangeNotifier {
   CameraDetectionState _state = const CameraDetectionState();
   Timer? _detectionTimer;
@@ -115,6 +123,10 @@ class GestureDetectionService extends ChangeNotifier {
 
   CameraDetectionState get state => _state;
   Sign? get targetSign => _targetSign;
+
+  /// True karena layanan ini masih mode simulasi, bukan deteksi asli.
+  /// Lihat komentar di atas class GestureDetectionService.
+  bool get isSimulationMode => true;
 
   /// Memulai pipeline deteksi kamera offline dengan target isyarat BISINDO tertentu
   void startDetection({Sign? target}) {
@@ -176,7 +188,9 @@ class GestureDetectionService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mensimulasikan pemrosesan frame AI on-device MediaPipe 21-landmarks secara realistis
+  /// SIMULASI: bukan pemrosesan frame kamera asli.
+  /// Membuat kerangka tangan dari rumus dan menaikkan nilai cocok sendiri.
+  /// Jangan dipakai sebagai bukti deteksi tangan asli.
   void _processFrameSimulation() {
     _timeTicker += 0.08;
 
@@ -233,11 +247,11 @@ class GestureDetectionService extends ChangeNotifier {
         waktu: DateTime.now(),
       ),
       feedbackMessage: isMatched
-          ? 'Bagus Sekali! Gestur Tepat! 🎉'
-          : 'Posisikan telapak tangan sejajar dagu',
+          ? '[SIMULASI] Bagus! Gestur tepat (simulasi)'
+          : 'Mode simulasi: model MediaPipe belum terpasang, nilai ini bukan hasil baca tangan asli.',
       comparisonDetail: isMatched
-          ? 'Posisi telapak tangan dan arah ayunan sesuai dengan BISINDO baku.'
-          : 'Tangan terbuka penuh • Kemiringan 15°',
+          ? '[SIMULASI] Nilai cocok naik sendiri dari rumus, bukan dari tangan asli. Lihat docs/BISINDO_REFERENCE.md.'
+          : 'Mode simulasi • Tangan terbuka penuh • Kemiringan 15° (simulasi)',
     );
     notifyListeners();
   }

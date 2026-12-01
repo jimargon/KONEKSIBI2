@@ -131,13 +131,33 @@ saja di `assets/model/`.
 ### 1. rhiosutoyo — Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset
 
 - Repo GitHub: rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset
-- Lisensi: MIT
-- Isi: 520 gambar A-Z, 20 gambar per huruf, satu dan dua tangan
+- Lisensi: MIT (file LICENSE di repo itu)
+- Isi (dicek 1 Desember 2026 lewat GitHub API): 520 gambar A-Z,
+  20 gambar per huruf, satu dan dua tangan. Foto diambil dengan
+  kamera HP Redmi Note 10 Pro, diproses dengan Python OpenCV.
+- Branch repo dataset: master (bukan main).
+- Struktur folder: collectedimages/A sampai collectedimages/Z
+  (nama folder huruf BESAR). Nama file: "A.<uuid>.jpg", contoh
+  collectedimages/A/A.275ba73c-e263-11ed-b74a-001a7dda7115.jpg.
+  Semua file gambar berformat JPG, bukan PNG.
+- Ada juga folder train/ (416 JPG + 416 XML) dan test/ (104 JPG +
+  104 XML), pembagian 4:1. Total semua file JPG di repo: 1.040.
+  Total ukuran file: sekitar 37,4 MB.
+- Paper dataset: DOI 10.1109/ICRAIE59459.2023.10468194.
 - Disebut di:
   https://github.com/devnolife/amertasign-llm/commit/5d643ca110cd8a099effb212f9e8d92cfa667e3f
 
+Dataset ini HANYA huruf A-Z. Tidak ada angka dan tidak ada kata
+sapaan, jadi 1.png, halo.png, dan terima_kasih.png tidak bisa
+diambil dari dataset ini. Itu harus foto asli sendiri.
+
 Cara pakai: buka repo itu di GitHub, unduh di komputer sendiri,
 pakai untuk latihan model, jangan masukkan semua gambar ke repo KONEKSIBI.
+Untuk huruf A-Z, sudah ada script di repo ini:
+server/scripts/download_bisindo_dataset.py — jalankan di komputer
+sendiri, misal: python download_bisindo_dataset.py A B C.
+Script itu menyimpan dengan nama a.png, b.png, dan seterusnya sesuai
+supabase_schema.sql, tapi isi file-nya tetap JPEG dari dataset.
 
 ### 2. BISINDO Detection Dataset Jawa Barat — Kaggle
 

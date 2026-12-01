@@ -47,6 +47,13 @@ create table if not exists public.signs (
   gambar_url text not null,
   deskripsi_gerakan text not null,
   kategori text default 'Umum',
+  -- Panduan gerak per isyarat (bukan satu panduan untuk semua isyarat).
+  -- Diisi seed di bawah dari data bawaan aplikasi
+  -- (lib/data/repositories/lesson_repository.dart).
+  langkah_panduan jsonb,               -- [{stepNumber, title, description}]
+  perhatian_khusus text,
+  tipe_tangan text,
+  arah_gerak text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -97,8 +104,25 @@ create policy "Pengguna dapat menyimpan hasil kuis sendiri"
   with check (auth.uid() = user_id);
 
 -- ==============================================================================
+-- CEGAH DUPLIKAT: satu pelajaran hanya boleh ada sekali per (kategori,
+-- judul), dan satu isyarat hanya sekali per (lesson_id, label). Kalau
+-- pembuatan indeks di bawah gagal di database yang sudah berjalan,
+-- artinya sudah ada baris ganda di sana: hapus dulu baris gandanya
+-- (sisakan satu per kunci di atas), lalu jalankan skrip ini lagi.
+-- ==============================================================================
+create unique index if not exists ux_lessons_kategori_judul
+  on public.lessons (kategori, judul);
+create unique index if not exists ux_signs_lesson_label
+  on public.signs (lesson_id, label);
+
+-- ==============================================================================
 -- SEED DATA AWAL BISINDO
 -- ==============================================================================
+-- Deskripsi dan langkah di bawah ini disalin dari data bawaan aplikasi
+-- (lib/data/repositories/lesson_repository.dart) dan sesuai
+-- docs/BISINDO_REFERENCE.md. Semuanya masih perlu validasi guru Tuli
+-- sebelum dijadikan patokan akhir. Jangan menambah isyarat baru di sini
+-- dengan deskripsi karangan sendiri.
 
 insert into public.lessons (id, kategori, judul, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - E)', 1),
@@ -106,12 +130,24 @@ insert into public.lessons (id, kategori, judul, urutan) values
   ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3)
 on conflict (id) do nothing;
 
-insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori) values
-  ('11111111-1111-1111-1111-111111111111', 'A', 'assets/images/signs/a.png', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad'),
-  ('11111111-1111-1111-1111-111111111111', 'B', 'assets/images/signs/b.png', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad'),
-  ('11111111-1111-1111-1111-111111111111', 'C', 'assets/images/signs/c.png', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad'),
-  ('22222222-2222-2222-2222-222222222222', '1', 'assets/images/signs/1.png', 'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.', 'Angka'),
-  ('33333333-3333-3333-3333-333333333333', 'HALO', 'assets/images/signs/halo.png', 'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.', 'Percakapan'),
-  ('33333333-3333-3333-3333-333333333333', 'TERIMA KASIH', 'assets/images/signs/terima_kasih.png', 'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.', 'Percakapan')
-on conflict do nothing;
+insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak) values
+  ('11111111-1111-1111-1111-111111111111', 'A', 'assets/images/signs/a.png', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
+   '[{"stepNumber":1,"title":"Posisi Awal","description":"Kepalkan kedua tangan setinggi dada secara sejajar menghadap ke depan."},{"stepNumber":2,"title":"Bentuk Huruf A","description":"Satukan kedua ujung ibu jari (jempol) ke arah atas sehingga membentuk segitiga huruf A khas BISINDO."},{"stepNumber":3,"title":"Kerapian Gerak","description":"Pastikan jari-jemari lainnya tetap mengepal rapi dan posisi tangan tidak menutupi wajah."}]',
+   'BISINDO umumnya menggunakan dua tangan untuk abjad A. Pastikan kedua ujung jempol bertemu presisi tanpa bergetar.', 'Dua Tangan', 'Depan Dada, Satukan Jempol ke Atas'),
+  ('11111111-1111-1111-1111-111111111111', 'B', 'assets/images/signs/b.png', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad',
+   '[{"stepNumber":1,"title":"Posisi Tangan","description":"Angkat tangan dominan setinggi dada dengan telapak tangan menghadap ke depan."},{"stepNumber":2,"title":"Susunan Jari","description":"Rapatkan dan tegakkan empat jari (telunjuk hingga kelingking) lurus ke atas."},{"stepNumber":3,"title":"Tekuk Ibu Jari","description":"Tekuk ibu jari melintang di depan telapak tangan tanpa menutupi pangkal empat jari lainnya."}]',
+   'Ibu jari ditekuk rapi di depan telapak tangan. Jaga keempat jari tetap lurus dan tidak renggang.', 'Satu Tangan (Dominan)', 'Tangan Tegak Menghadap Depan'),
+  ('11111111-1111-1111-1111-111111111111', 'C', 'assets/images/signs/c.png', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad',
+   '[{"stepNumber":1,"title":"Posisi Tangan","description":"Posisikan tangan dominan di depan dada menghadap sedikit menyamping."},{"stepNumber":2,"title":"Membentuk Huruf C","description":"Lengkungkan keempat jari dan ibu jari saling berhadapan menyerupai huruf C."},{"stepNumber":3,"title":"Kelengkungan Presisi","description":"Pastikan celah lengkungan terlihat jelas oleh lawan bicara."}]',
+   'Bentuk kurva harus cukup lebar sehingga menyerupai setengah lingkaran yang terbaca jelas.', 'Satu Tangan (Dominan)', 'Lengkungan Telapak Menghadap Depan'),
+  ('22222222-2222-2222-2222-222222222222', '1', 'assets/images/signs/1.png', 'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.', 'Angka',
+   '[{"stepNumber":1,"title":"Kepalkan Jari","description":"Kepalkan seluruh jari tangan dominan di depan dada."},{"stepNumber":2,"title":"Tegakkan Telunjuk","description":"Tegakkan satu jari telunjuk lurus ke atas dengan punggung tangan menghadap ke depan."},{"stepNumber":3,"title":"Kunci Jempol","description":"Pastikan ibu jari mengunci jari-jari lain yang tertekuk agar posisi tangan kokoh."}]',
+   'Jangan miringkan telunjuk; posisikan tegak lurus agar tidak tertukar dengan angka atau isyarat lain.', 'Satu Tangan (Dominan)', 'Depan Dada Mengarah ke Atas'),
+  ('33333333-3333-3333-3333-333333333333', 'HALO', 'assets/images/signs/halo.png', 'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.', 'Percakapan',
+   '[{"stepNumber":1,"title":"Posisi Awal","description":"Angkat tangan dominan terbuka di samping pelipis atau dahi dengan telapak menghadap ke depan."},{"stepNumber":2,"title":"Lambaian Ramah","description":"Lambaikan telapak tangan ke sisi luar kanan perlahan 1-2 kali secara santai."},{"stepNumber":3,"title":"Ekspresi Kontak Mata","description":"Jaga kontak mata langsung dan tampilkan senyuman hangat menyapa."}]',
+   'Gerakan lambaian tidak perlu terlalu lebar; cukup gerakan pergelangan tangan yang luwes disertai kontak mata ramah.', 'Tangan Dominan', 'Samping Pelipis Melambai ke Kanan'),
+  ('33333333-3333-3333-3333-333333333333', 'TERIMA KASIH', 'assets/images/signs/terima_kasih.png', 'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.', 'Percakapan',
+   '[{"stepNumber":1,"title":"Posisi Awal","description":"Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras."},{"stepNumber":2,"title":"Gerakan Mengayun","description":"Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara."},{"stepNumber":3,"title":"Ekspresi Wajah & Sentuhan","description":"Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO."}]',
+   'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.', 'Tangan Dominan', 'Depan Dagu Mengayun ke Depan Bawah')
+on conflict (lesson_id, label) do nothing;
 

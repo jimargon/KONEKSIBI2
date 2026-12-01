@@ -24,11 +24,14 @@ class LessonRepository {
   });
 
   /// Daftar fallback materi bawaan BISINDO (Standar PRD) jika database belum terisi atau offline
+  /// Deskripsi A, B, C, 1, HALO, dan TERIMA KASIH di bawah ini mengikuti
+  /// seed di supabase_schema.sql dan docs/BISINDO_REFERENCE.md. Semuanya
+  /// masih perlu validasi guru Tuli sebelum dijadikan patokan akhir.
   static const List<Lesson> defaultBisindoLessons = [
     Lesson(
       id: 'lesson_abjad_1',
       kategori: 'Abjad',
-      judul: 'Abjad Jari (A – E)',
+      judul: 'Abjad BISINDO Dasar (A - E)',
       urutan: 1,
       isCompleted: true,
       signs: [
@@ -145,7 +148,7 @@ class LessonRepository {
     Lesson(
       id: 'lesson_angka_1',
       kategori: 'Angka',
-      judul: 'Angka & Berhitung (1 – 5)',
+      judul: 'Angka Dasar (1 - 5)',
       urutan: 2,
       isCompleted: false,
       signs: [
@@ -231,8 +234,10 @@ class LessonRepository {
         Sign(
           id: 'sign_terima_kasih',
           label: 'TERIMA KASIH',
-          gambarUrl:
-              'https://lh3.googleusercontent.com/aida-public/AB6AXuC7fc-xnLExlyuBbQ7knXiaNA0HCW890L-NEltJHOV8Tzf6DcHz_3dfmXIg9dsl0gDRU4Wmq0wg_JY5pQrsyjAj7YrQa0ACnYhzf5VqEBCoEytcJOYXhVakQFiKKBygAaePGOL4Hrgxcz1puMDXCJbblW43UaF2EdXULNpQk0tkIZiwiLf3LDtZKBm2ObecbOVVFUBdHsAFE0UJUYx7MCQNpcV2QMw5Wgp0Ru_yGZfP',
+          // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto
+          // yang sama dengan isyarat A; satu foto tidak bisa untuk dua
+          // isyarat, jadi dikosongkan sampai ada foto asli TERIMA KASIH.
+          gambarUrl: '',
           deskripsiGerakan:
               'Sentuhkan ujung jemari tangan kanan ke dekat dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.',
           kategori: 'Ungkapan',
@@ -267,8 +272,10 @@ class LessonRepository {
         Sign(
           id: 'sign_halo',
           label: 'HALO',
-          gambarUrl:
-              'https://lh3.googleusercontent.com/aida-public/AB6AXuDK7ZLho8DYFOtTWH6VAyMk_VkrmfkbWuBBJ60x6kCTVWQ8KGzpSj0freYkMV6gwtMR9eF-FaImwOfgRsoQwjnoVO7lArBJcFmx-UVbYn1C_qosFcbmFXuZ5M-qMicz6rOQjtnZKFJ-7zYpqPBKpnEyIiS4u_0TYL8NuSDhFuCp5X9lK4QMv1SojO1xyPAbkNOYtgz-xROxusXshV1y5dk-Kexqqjpg7aGgRFCUF_Gu',
+          // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto
+          // yang sama dengan isyarat C; satu foto tidak bisa untuk dua
+          // isyarat, jadi dikosongkan sampai ada foto asli HALO.
+          gambarUrl: '',
           deskripsiGerakan:
               'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.',
           kategori: 'Ungkapan',
@@ -331,25 +338,43 @@ class LessonRepository {
 
     // 4. Jika masih kosong, gunakan data dasar BISINDO
     if (dtos.isEmpty) {
-      final seenIds = <String>{};
-      final uniqueLessons = <Lesson>[];
-      for (final l in defaultBisindoLessons) {
-        if (seenIds.add(l.id)) {
-          final isDone = completedIds.contains(l.id) || l.isCompleted;
-          uniqueLessons.add(l.copyWith(isCompleted: isDone));
-        }
-      }
-      return uniqueLessons;
+      return _deduplicateLessons(defaultBisindoLessons, completedIds);
     }
 
+    return _deduplicateLessons(
+      dtos.map((dto) => dto.toDomain()).toList(),
+      completedIds,
+    );
+  }
+
+  /// Kunci identitas pelajaran untuk dedup. Id saja tidak cukup: pelajaran
+  /// yang sama bisa datang dari dua sumber dengan id berbeda (seed Supabase
+  /// memakai UUID seperti 22222222-..., data bawaan memakai lesson_angka_1)
+  /// dan judul yang sama. Tanpa kunci ini, kartu "Angka Dasar" dan "Sapaan"
+  /// tampil dua kali di daftar Belajar.
+  static String _lessonDedupKey(Lesson lesson) {
+    final title = lesson.judul
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll('\u2013', '-')
+        .replaceAll('\u2014', '-')
+        .trim();
+    return '${lesson.kategori.toLowerCase().trim()}|$title';
+  }
+
+  static List<Lesson> _deduplicateLessons(
+    List<Lesson> lessons,
+    Set<String> completedIds,
+  ) {
     final seenIds = <String>{};
+    final seenKeys = <String>{};
     final uniqueLessons = <Lesson>[];
-    for (final dto in dtos) {
-      final domain = dto.toDomain();
-      if (seenIds.add(domain.id)) {
-        final isDone = completedIds.contains(domain.id) || domain.isCompleted;
-        uniqueLessons.add(domain.copyWith(isCompleted: isDone));
-      }
+    for (final lesson in lessons) {
+      if (!seenIds.add(lesson.id)) continue;
+      if (!seenKeys.add(_lessonDedupKey(lesson))) continue;
+      final isDone =
+          completedIds.contains(lesson.id) || lesson.isCompleted;
+      uniqueLessons.add(lesson.copyWith(isCompleted: isDone));
     }
     return uniqueLessons;
   }

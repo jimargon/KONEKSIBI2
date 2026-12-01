@@ -418,6 +418,8 @@ class _SettingsContent extends StatelessWidget {
                                 style: AppTypography.labelMd.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                               Text(
                                 'Kecepatan bingkai per detik (Frame Per Second)',
@@ -432,11 +434,19 @@ class _SettingsContent extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          'Aktif: ${s.cameraFps} FPS',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.secondary,
-                            fontWeight: FontWeight.bold,
+                        // Teks status dibungkus Flexible + ellipsis: di layar
+                        // sempit kartu FPS hanya ~140 px lebarnya, teks ini
+                        // tidak boleh mendesak kolom judul sampai overflow.
+                        Flexible(
+                          child: Text(
+                            'Aktif: ${s.cameraFps} FPS',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.secondary,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -544,7 +554,19 @@ class _SettingsContent extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               icon: const Icon(Icons.view_in_ar, color: AppColors.primary),
-              label: const Text('Uji & Kalibrasi Sensor Kamera Langsung'),
+              // Label dibungkus Flexible + FittedBox (pola yang sama
+              // seperti PrimaryButton/SecondaryButton): teks 36 karakter
+              // ini lebih lebar dari kartu di layar sempit dan sebelumnya
+              // overflow karena tidak bisa mengecil. Warna/tema tidak diubah.
+              label: Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Uji & Kalibrasi Sensor Kamera Langsung',
+                    maxLines: 1,
+                  ),
+                ),
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(

@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../domain/models/prediction.dart';
 import '../../domain/models/sign.dart';
+import 'app_config.dart';
+import 'real_detection_service.dart';
 
 /// Koordinat titik sendi landmark tangan MediaPipe (21 titik).
 class HandLandmark {
@@ -121,12 +124,27 @@ class GestureDetectionService extends ChangeNotifier {
   double _timeTicker = 0.0;
   Sign? _targetSign;
 
+  /// Layanan deteksi lewat server asli (Tahap 3).
+  final RealDetectionService _realService;
+
+  /// True kalau server terakhir berhasil dihubungi (lihat checkServer).
+  /// False berarti jalur server tidak aktif; simulasi lokal tetap
+  /// menjadi jalur default lewat startDetection.
+  bool _useRealServer = false;
+
   CameraDetectionState get state => _state;
   Sign? get targetSign => _targetSign;
 
   /// True karena layanan ini masih mode simulasi, bukan deteksi asli.
   /// Lihat komentar di atas class GestureDetectionService.
   bool get isSimulationMode => true;
+
+  /// True kalau server deteksi terakhir berhasil dihubungi dan jalur
+  /// server aktif. False berarti server mati / belum dicek.
+  bool get isUsingRealServer => _useRealServer;
+
+  GestureDetectionService({RealDetectionService? realService})
+      : _realService = realService ?? RealDetectionService();
 
   /// Memulai pipeline deteksi kamera offline dengan target isyarat BISINDO tertentu
   void startDetection({Sign? target}) {
@@ -143,6 +161,99 @@ class GestureDetectionService extends ChangeNotifier {
     _detectionTimer = Timer.periodic(const Duration(milliseconds: 66), (timer) {
       _processFrameSimulation();
     });
+  }
+
+  /// Kirim satu frame kamera (JPEG) ke server deteksi asli dan
+  /// tampilkan hasilnya di state.
+  ///
+  /// CATATAN JUJUR: frame kamera BELUM otomatis dikirim ke server.
+  /// Belum ada kode yang mengambil frame kamera lalu mengubahnya jadi
+  /// JPEG di view — method ini hanya jalur server yang siap dipakai,
+  /// pemanggilnya (view / view_model) harus mengirim jpegBytes sendiri.
+  ///
+  /// - Hasil dikenali -> state diisi Prediction + skeleton dari server,
+  ///   feedback '[SERVER] ...' (bukan [SIMULASI]).
+  /// - Label "tidak dikenali" -> feedback 'Server: tidak dikenali,
+  ///   coba lagi'.
+  /// - Server error / null -> _useRealServer dimatikan dan HANYA
+  ///   feedback yang diubah. State TIDAK diam-diam diubah ke simulasi;
+  ///   simulasi tetap jalan hanya kalau startDetection dipanggil.
+  Future<void> detectFrameFromServer(Uint8List jpegBytes) async {
+    final result = await _realService.detectImage(jpegBytes);
+
+    // Server tidak bisa dihubungi / respons tidak valid.
+    if (result == null) {
+      _useRealServer = false;
+      _state = _state.copyWith(
+        feedbackMessage:
+            'Server tidak bisa dihubungi, mode simulasi tetap jalan kalau startDetection dipanggil.',
+        comparisonDetail: 'Jalur server mati • cek alamat server & jaringan',
+      );
+      notifyListeners();
+      return;
+    }
+
+    final prediction = result.prediction;
+
+    // Server menjawab tapi tidak mengenali isyarat di frame.
+    if (prediction.label == 'tidak dikenali') {
+      _state = _state.copyWith(
+        latestPrediction: prediction,
+        matchPercentage: prediction.confidence,
+        isGestureMatched: false,
+        feedbackMessage: 'Server: tidak dikenali, coba lagi',
+        comparisonDetail:
+            'Server membaca frame tapi tidak mengenali isyaratnya',
+      );
+      notifyListeners();
+      return;
+    }
+
+    // Hasil dikenali server (saat ini server hanya bisa angka 1-5
+    // dengan aturan hitung jari; huruf dan sapaan belum bisa).
+    final confidence = prediction.confidence;
+    final isMatched =
+        confidence >= AppConfig.defaultConfidenceThreshold; // 0.7
+    final landmarks = result.landmarks;
+
+    HandSkeletonData? skeleton;
+    if (landmarks.isNotEmpty) {
+      double minX = landmarks.first.x, maxX = landmarks.first.x;
+      double minY = landmarks.first.y, maxY = landmarks.first.y;
+      for (final landmark in landmarks) {
+        if (landmark.x < minX) minX = landmark.x;
+        if (landmark.x > maxX) maxX = landmark.x;
+        if (landmark.y < minY) minY = landmark.y;
+        if (landmark.y > maxY) maxY = landmark.y;
+      }
+      skeleton = HandSkeletonData(
+        landmarks: landmarks,
+        isRightHand: true,
+        confidence: confidence,
+        boundingBox: Rect.fromLTRB(minX, minY, maxX, maxY),
+      );
+    }
+
+    _state = _state.copyWith(
+      currentSkeleton: skeleton,
+      latestPrediction: prediction,
+      matchPercentage: confidence,
+      isGestureMatched: isMatched,
+      feedbackMessage:
+          '[SERVER] Terdeteksi: ${prediction.label} (${(confidence * 100).toStringAsFixed(0)}%)',
+      comparisonDetail:
+          'Deteksi server • ${result.handsDetected} tangan terdeteksi${result.message.isNotEmpty ? ' • ${result.message}' : ''}',
+    );
+    notifyListeners();
+  }
+
+  /// Cek apakah server deteksi hidup (GET /health) dan simpan hasilnya
+  /// di _useRealServer. Return true kalau server menjawab ok.
+  /// Tidak pernah throw (ping() sudah menelan semua error).
+  Future<bool> checkServer() async {
+    _useRealServer = await _realService.ping();
+    notifyListeners();
+    return _useRealServer;
   }
 
   /// Menghentikan pipeline kamera & deteksi

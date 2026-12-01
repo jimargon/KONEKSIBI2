@@ -32,8 +32,26 @@ class LessonListViewModel extends ChangeNotifier {
             if (selected == 'harian' && cat == 'ungkapan') return true;
             return false;
           }).toList();
-    final seen = <String>{};
-    return list.where((l) => seen.add(l.id)).toList();
+    final seenIds = <String>{};
+    final seenKeys = <String>{};
+    return list.where((l) {
+      // Id saja tidak cukup: pelajaran yang sama bisa datang dari dua
+      // sumber dengan id berbeda tapi judul dan kategori sama.
+      if (!seenIds.add(l.id)) return false;
+      return seenKeys.add(_dedupKey(l));
+    }).toList();
+  }
+
+  /// Kunci identitas pelajaran untuk dedup: kategori + judul yang
+  /// dinormalisasi (huruf kecil, spasi dan jenis tanda hubung disamakan).
+  static String _dedupKey(Lesson lesson) {
+    final title = lesson.judul
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll('\u2013', '-')
+        .replaceAll('\u2014', '-')
+        .trim();
+    return '${lesson.kategori.toLowerCase().trim()}|$title';
   }
 
   int get totalCompleted => _lessons.where((l) => l.isCompleted).length;
@@ -64,7 +82,11 @@ class LessonListViewModel extends ChangeNotifier {
     try {
       final fetched = await lessonRepository.getLessons();
       final seenIds = <String>{};
-      _lessons = fetched.where((l) => seenIds.add(l.id)).toList();
+      final seenKeys = <String>{};
+      _lessons = fetched.where((l) {
+        if (!seenIds.add(l.id)) return false;
+        return seenKeys.add(_dedupKey(l));
+      }).toList();
 
       for (final l in _lessons) {
         _progressMap[l.id] = await lessonRepository.getProgressForLesson(l);

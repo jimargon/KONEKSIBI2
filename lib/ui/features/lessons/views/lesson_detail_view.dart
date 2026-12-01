@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../domain/models/lesson.dart';
+import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -367,15 +368,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                           1.0,
                                           1.0,
                                         ),
-                                        child: Image.network(
-                                          currentSign.gambarUrl,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (context, error, stackTrace) => const Icon(
-                                            Icons.front_hand,
-                                            size: 72,
-                                            color: AppColors.primary,
-                                          ),
-                                        ),
+                                        child: _buildSignImage(currentSign),
                                       ),
                                     ),
                                   Positioned(
@@ -407,7 +400,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              'Arah: ${currentSign?.arahGerak ?? "Depan Dagu ke Bawah"}',
+                                              'Arah: ${currentSign?.arahGerak ?? "Belum ada info arah"}',
                                               style: AppTypography.labelSm.copyWith(
                                                 fontWeight: FontWeight.bold,
                                                 color: AppColors.onSurface,
@@ -477,7 +470,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  currentSign?.label ?? 'TERIMA KASIH',
+                                  currentSign?.label ?? 'Isyarat',
                                   style: AppTypography.headlineLg.copyWith(
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.primary,
@@ -498,8 +491,9 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            currentSign?.deskripsiGerakan ??
-                                'Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam.',
+                            (currentSign?.deskripsiGerakan ?? '').isNotEmpty
+                                ? currentSign!.deskripsiGerakan
+                                : 'Deskripsi gerakan belum tersedia.',
                             style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
                           ),
                           const SizedBox(height: 10),
@@ -538,31 +532,21 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           ),
                         ),
                       )
-                    else ...[
+                    else if ((currentSign?.deskripsiGerakan ?? '').isNotEmpty)
                       _buildStepCard(
                         stepNumber: 1,
-                        title: 'Posisi Awal',
+                        title: 'Gerakan',
                         icon: Icons.front_hand,
-                        desc: currentSign?.deskripsiGerakan ??
-                            'Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras.',
-                      ),
-                      const SizedBox(height: 8),
+                        desc: currentSign!.deskripsiGerakan,
+                      )
+                    else
                       _buildStepCard(
-                        stepNumber: 2,
-                        title: 'Gerakan Mengayun',
-                        icon: Icons.air,
+                        stepNumber: 1,
+                        title: 'Panduan belum tersedia',
+                        icon: Icons.front_hand,
                         desc:
-                            'Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara.',
+                            'Panduan langkah untuk isyarat ini belum tersedia. Isi dulu deskripsi dan langkah gerakannya dari sumber yang sudah dicek guru Tuli.',
                       ),
-                      const SizedBox(height: 8),
-                      _buildStepCard(
-                        stepNumber: 3,
-                        title: 'Ekspresi Wajah & Sentuhan',
-                        icon: Icons.sentiment_satisfied,
-                        desc:
-                            'Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO.',
-                      ),
-                    ],
 
                     const SizedBox(height: AppSpacing.md),
 
@@ -600,7 +584,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                 const SizedBox(height: 2),
                                 Text(
                                   currentSign?.perhatianKhusus ??
-                                      'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.',
+                                      'Belum ada catatan khusus untuk isyarat ini.',
                                   style: AppTypography.bodyMd.copyWith(
                                     color: AppColors.onSurfaceVariant,
                                     height: 1.4,
@@ -796,6 +780,40 @@ class _LessonDetailViewState extends State<LessonDetailView> {
         return Icons.check_circle_outline;
     }
   }
+
+  /// Foto isyarat: 'assets/...' dari seed Supabase dibuka sebagai aset
+  /// lokal, URL http(s) dibuka dari jaringan. Kalau belum ada foto, tampil
+  /// ikon netral — bukan foto isyarat lain.
+  Widget _buildSignImage(Sign sign) {
+    if (sign.gambarUrl.isEmpty) {
+      return const Icon(
+        Icons.front_hand,
+        size: 72,
+        color: AppColors.primary,
+      );
+    }
+    if (sign.gambarUrl.startsWith('assets/')) {
+      return Image.asset(
+        sign.gambarUrl,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => const Icon(
+          Icons.front_hand,
+          size: 72,
+          color: AppColors.primary,
+        ),
+      );
+    }
+    return Image.network(
+      sign.gambarUrl,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => const Icon(
+        Icons.front_hand,
+        size: 72,
+        color: AppColors.primary,
+      ),
+    );
+  }
+
 
   Widget _buildStepCard({
     required int stepNumber,

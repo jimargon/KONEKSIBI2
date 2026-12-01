@@ -316,6 +316,13 @@ class _TranslatorContentState extends State<_TranslatorContent>
   Widget build(BuildContext context) {
     final vm = context.watch<TranslatorViewModel>();
     final camera = vm.cameraState;
+    // True hanya kalau preview kamera perangkat benar-benar sudah
+    // terbuka. Kalau false, yang terlihat di viewfinder bukan gambar
+    // kamera live: hanya kotak gelap + kerangka tangan contoh dari
+    // simulasi (lihat komentar di CustomPaint di bawah).
+    final isCameraLive =
+        _cameraController != null &&
+        _cameraController!.value.isInitialized;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -592,7 +599,12 @@ class _TranslatorContentState extends State<_TranslatorContent>
                         ),
                       ),
 
-                    // Skeleton landmarks painter
+                    // Kerangka tangan CONTOH (simulasi), bukan hasil baca
+                    // kamera asli: GestureDetectionService selalu jalan
+                    // dalam mode simulasi (_processFrameSimulation membuat
+                    // 21 landmark dari rumus) di mode Online maupun
+                    // Offline, jadi kerangka ini tampil walau kamera
+                    // belum live. Jangan diklaim sebagai deteksi live.
                     CustomPaint(
                       painter: HandSkeletonPainter(
                         skeletonData: camera.currentSkeleton,
@@ -649,6 +661,36 @@ class _TranslatorContentState extends State<_TranslatorContent>
                         ],
                       ),
                     ),
+
+                    // Label contoh — tampil hanya saat preview kamera asli
+                    // belum live, supaya pengguna tidak mengira kerangka
+                    // tangan contoh di viewfinder adalah kamera live.
+                    // Berlaku di mode Online maupun Offline.
+                    if (!isCameraLive)
+                      Positioned(
+                        top: 56,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'Contoh isyarat — bukan kamera live',
+                              style: AppTypography.labelSm.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
 
                     // Frozen Overlay Notice
                     if (vm.isFrozen)
@@ -751,6 +793,28 @@ class _TranslatorContentState extends State<_TranslatorContent>
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            // Keterangan jujur di bawah viewfinder (mode Online maupun
+            // Offline): kerangka tangan yang digambar di atas adalah
+            // contoh simulasi, bukan hasil pembacaan kamera asli.
+            Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 14,
+                  color: AppColors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Kerangka tangan contoh (simulasi) — bukan hasil baca kamera asli.',
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.md),
 

@@ -12,13 +12,13 @@ class TranslatorViewModel extends ChangeNotifier {
   bool _isSpeaking = false;
   bool _isOfflineMode = true;
   bool _isCameraActive = false;
-  bool _isModelLoaded = true;
+  bool _isModelLoaded = false;
   String? _cameraErrorMessage;
   String? _modelErrorMessage;
-  String _currentWord = 'TERIMA KASIH';
+  String _currentWord = '...';
   String _currentContextSentence =
-      'Terima kasih banyak atas bantuan Anda hari ini.';
-  double _currentConfidence = 0.94;
+      'Arahkan kamera untuk mendeteksi isyarat baru.';
+  double _currentConfidence = 0.0;
   final List<TranslationHistoryItem> _history = [];
 
   StreamSubscription? _detectionSubscription;
@@ -47,29 +47,10 @@ class TranslatorViewModel extends ChangeNotifier {
   List<TranslationHistoryItem> get history => List.unmodifiable(_history);
 
   void _populateInitialHistory() {
-    _history.addAll([
-      TranslationHistoryItem(
-        id: 'hist_1',
-        word: 'HALO',
-        contextSentence: 'Halo semuanya, selamat pagi.',
-        confidence: 0.91,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 2)),
-      ),
-      TranslationHistoryItem(
-        id: 'hist_2',
-        word: 'NAMA SAYA',
-        contextSentence: 'Nama saya adalah Budi.',
-        confidence: 0.88,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
-      ),
-      TranslationHistoryItem(
-        id: 'hist_3',
-        word: 'SENANG BERTEMU',
-        contextSentence: 'Senang bertemu dengan Anda semua.',
-        confidence: 0.95,
-        timestamp: DateTime.now().subtract(const Duration(minutes: 8)),
-      ),
-    ]);
+    // Riwayat dikosongkan dengan sengaja: tidak ada riwayat palsu.
+    // Sebelumnya file ini mengisi riwayat HALO / NAMA SAYA / SENANG BERTEMU
+    // dengan confidence palsu 0.88-0.95, padahal belum ada deteksi sama sekali.
+    // Riwayat hanya terisi dari deteksi lewat addCurrentToHistory().
   }
 
   void startSession() {
@@ -91,15 +72,11 @@ class TranslatorViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadOfflineModel() async {
-    try {
-      // Inisialisasi/validasi model AI lokal on-device
-      _isModelLoaded = true;
-      _modelErrorMessage = null;
-    } catch (e) {
-      _isModelLoaded = false;
-      _modelErrorMessage =
-          'Model offline gagal dimuat: $e. Pemrosesan fallback tetap aktif.';
-    }
+    // Jujur: belum ada file model offline di repo (lihat assets/model/).
+    // Jangan pura-pura model sudah dimuat.
+    _isModelLoaded = false;
+    _modelErrorMessage =
+        'Model offline belum ada. Lihat docs/BISINDO_REFERENCE.md untuk dataset publik.';
     notifyListeners();
   }
 
@@ -236,7 +213,8 @@ class TranslatorViewModel extends ChangeNotifier {
   Future<void> speakText(String text) async {
     _isSpeaking = true;
     notifyListeners();
-    // Simulasi audio output TTS
+    // Masih jeda simulasi: belum ada plugin TTS, jadi tidak ada suara
+    // yang benar-benar dibunyikan. Durasi 1200 ms sengaja tidak diubah.
     await Future.delayed(const Duration(milliseconds: 1200));
     _isSpeaking = false;
     notifyListeners();

@@ -110,6 +110,14 @@ create policy "Pengguna dapat menyimpan hasil kuis sendiri"
 -- artinya sudah ada baris ganda di sana: hapus dulu baris gandanya
 -- (sisakan satu per kunci di atas), lalu jalankan skrip ini lagi.
 -- ==============================================================================
+-- Kalau database sudah dibuat dari skrip versi lama, kolom panduan di
+-- bawah belum ada di tabel signs. ALTER ini menambahkannya tanpa
+-- menghapus data lama (aman dijalankan ulang).
+alter table public.signs add column if not exists langkah_panduan jsonb;
+alter table public.signs add column if not exists perhatian_khusus text;
+alter table public.signs add column if not exists tipe_tangan text;
+alter table public.signs add column if not exists arah_gerak text;
+
 create unique index if not exists ux_lessons_kategori_judul
   on public.lessons (kategori, judul);
 create unique index if not exists ux_signs_lesson_label
@@ -149,5 +157,9 @@ insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kateg
   ('33333333-3333-3333-3333-333333333333', 'TERIMA KASIH', 'assets/images/signs/terima_kasih.png', 'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.', 'Percakapan',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras."},{"stepNumber":2,"title":"Gerakan Mengayun","description":"Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara."},{"stepNumber":3,"title":"Ekspresi Wajah & Sentuhan","description":"Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO."}]',
    'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.', 'Tangan Dominan', 'Depan Dagu Mengayun ke Depan Bawah')
-on conflict (lesson_id, label) do nothing;
+on conflict (lesson_id, label) do update set
+  langkah_panduan = excluded.langkah_panduan,
+  perhatian_khusus = excluded.perhatian_khusus,
+  tipe_tangan = excluded.tipe_tangan,
+  arah_gerak = excluded.arah_gerak;
 

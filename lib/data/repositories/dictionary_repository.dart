@@ -22,22 +22,36 @@ class DictionaryRepository {
   });
 
   /// Kosakata bawaan BISINDO sesuai katalog desain Stitch
+  /// Deskripsi A, B, C, 1, HALO, dan TERIMA KASIH mengikuti seed di
+  /// supabase_schema.sql dan docs/BISINDO_REFERENCE.md; semuanya masih
+  /// perlu validasi guru Tuli. Deskripsi MAAF dan TOLONG di bawah belum
+  /// terverifikasi menurut referensi itu, jangan jadikan patokan akhir.
   static const List<Sign> defaultBisindoSigns = [
     Sign(
       id: 'dict_terima_kasih',
       label: 'Terima Kasih',
-      gambarUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDK7ZLho8DYFOtTWH6VAyMk_VkrmfkbWuBBJ60x6kCTVWQ8KGzpSj0freYkMV6gwtMR9eF-FaImwOfgRsoQwjnoVO7lArBJcFmx-UVbYn1C_qosFcbmFXuZ5M-qMicz6rOQjtnZKFJ-7zYpqPBKpnEyIiS4u_0TYL8NuSDhFuCp5X9lK4QMv1SojO1xyPAbkNOYtgz-xROxusXshV1y5dk-Kexqqjpg7aGgRFCUF_Gu',
+      // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto yang sama dengan isyarat C.
+      gambarUrl: '',
       deskripsiGerakan:
-          'Ungkapan rasa syukur dan penghargaan santun dengan telapak tangan terbuka menjauh dari dagu.',
+          'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.',
       kategori: 'Sapaan',
       dialek: 'Dialek Jakarta',
+      arahGerak: 'Depan Dagu Mengayun ke Depan Bawah',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Posisi Awal', description: 'Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras.'),
+        SignStep(stepNumber: 2, title: 'Gerakan Mengayun', description: 'Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara.'),
+        SignStep(stepNumber: 3, title: 'Ekspresi Wajah & Sentuhan', description: 'Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO.'),
+      ],
+      perhatianKhusus: 'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari.',
+      tipeTangan: 'Tangan Dominan',
+      tipeGerakan: 'Gerakan Satu Arah',
+      levelKesulitan: 'Dasar',
     ),
     Sign(
       id: 'dict_tolong',
       label: 'Tolong / Bantu',
-      gambarUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuCdg9IBwnmaOKOPD4Pn7bxLJGoP-wuJBoB_56-DTt-Mjc0JbAYqJdGp14_P_bTrpJJWIbegsEgqYt3uCM7XFwlmvKNLkCdRzroQL7aVLxOf9jYxP7Nbr5k62O2odTm_1SyFb4C8oQmcxmMgxYMhU0UiMRJCwoP8EVlHfLvI028Tk296EH_-Gmtc5c1u1jnnEdBmOOrf8qXNxME6xkvCTr8dJ_bJgqGlCAC2D3dX1gOU',
+      // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto yang sama dengan isyarat 1. Deskripsi TOLONG belum terverifikasi (docs/BISINDO_REFERENCE.md), jangan jadikan patokan.
+      gambarUrl: '',
       deskripsiGerakan:
           'Meminta bantuan atau uluran tangan dengan telapak tangan saling menopang ke atas.',
       kategori: 'Sapaan',
@@ -46,8 +60,8 @@ class DictionaryRepository {
     Sign(
       id: 'dict_teman',
       label: 'Teman / Sahabat',
-      gambarUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuCEofhBluMYNP8cpGxxSgDE4-pg1Vr_fANeeL0wTn4Q2yeYvMXIErG4GikqnnSAcK6hi0haYBlhf_tXWuvooVNkgZM8mQZEWFXmPvOQUnWDkefsbm_CZGF_Gf7rFpt1b8z4tJNdgHz5XcamNG1fQc38RD2XkSI92CnWSH-yHNfkv_MIjtTDT0AR3HtF2JAiodzmAtOmjrGUu0roSd-Z1jDhJQ9BcxJq_jJPnE6G9FxJ',
+      // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto yang sama dengan isyarat 2.
+      gambarUrl: '',
       deskripsiGerakan:
           'Mengaitkan kedua jari telunjuk saling bertaut sebagai simbol ikatan persahabatan erat.',
       kategori: 'Keluarga',
@@ -69,9 +83,19 @@ class DictionaryRepository {
       label: 'Halo',
       gambarUrl: '',
       deskripsiGerakan:
-          'Buka telapak tangan ke depan dekat pelipis, lambaikan perlahan untuk menyapa.',
+          'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.',
       kategori: 'Sapaan',
       dialek: 'Dialek Jakarta',
+      arahGerak: 'Samping Pelipis Melambai ke Kanan',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Posisi Awal', description: 'Angkat tangan dominan terbuka di samping pelipis atau dahi dengan telapak menghadap ke depan.'),
+        SignStep(stepNumber: 2, title: 'Lambaian Ramah', description: 'Lambaikan telapak tangan ke sisi luar kanan perlahan 1-2 kali secara santai.'),
+        SignStep(stepNumber: 3, title: 'Ekspresi Kontak Mata', description: 'Jaga kontak mata langsung dan tampilkan senyuman hangat menyapa.'),
+      ],
+      perhatianKhusus: 'Gerakan lambaian tidak perlu terlalu lebar; cukup gerakan pergelangan tangan yang luwes disertai kontak mata ramah.',
+      tipeTangan: 'Tangan Dominan',
+      tipeGerakan: 'Gerakan Berulang',
+      levelKesulitan: 'Dasar',
     ),
     Sign(
       id: 'dict_matur_nuwun',
@@ -94,8 +118,8 @@ class DictionaryRepository {
     Sign(
       id: 'dict_maaf',
       label: 'Maaf',
-      gambarUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuC7fc-xnLExlyuBbQ7knXiaNA0HCW890L-NEltJHOV8Tzf6DcHz_3dfmXIg9dsl0gDRU4Wmq0wg_JY5pQrsyjAj7YrQa0ACnYhzf5VqEBCoEytcJOYXhVakQFiKKBygAaePGOL4Hrgxcz1puMDXCJbblW43UaF2EdXULNpQk0tkIZiwiLf3LDtZKBm2ObecbOVVFUBdHsAFE0UJUYx7MCQNpcV2QMw5Wgp0Ru_yGZfP',
+      // TODO(SQA-F04): foto asli belum ada. Sebelumnya memakai URL foto yang sama dengan isyarat A. Deskripsi MAAF belum terverifikasi (docs/BISINDO_REFERENCE.md), jangan jadikan patokan.
+      gambarUrl: '',
       deskripsiGerakan:
           'Kepalkan tangan kanan lalu usapkan memutar perlahan di atas dada dengan wajah penyesalan.',
       kategori: 'Sapaan',
@@ -109,6 +133,16 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.',
       kategori: 'Populer',
+      arahGerak: 'Depan Dada, Satukan Jempol ke Atas',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Posisi Awal', description: 'Kepalkan kedua tangan setinggi dada secara sejajar menghadap ke depan.'),
+        SignStep(stepNumber: 2, title: 'Bentuk Huruf A', description: 'Satukan kedua ujung ibu jari (jempol) ke arah atas sehingga membentuk segitiga huruf A khas BISINDO.'),
+        SignStep(stepNumber: 3, title: 'Kerapian Gerak', description: 'Pastikan jari-jemari lainnya tetap mengepal rapi dan posisi tangan tidak menutupi wajah.'),
+      ],
+      perhatianKhusus: 'BISINDO umumnya menggunakan dua tangan untuk abjad A. Pastikan kedua ujung jempol bertemu presisi tanpa bergetar.',
+      tipeTangan: 'Dua Tangan',
+      tipeGerakan: 'Gerakan Statis',
+      levelKesulitan: 'Dasar',
     ),
     // TODO(SQA-F04): butuh konten terverifikasi
     Sign(
@@ -119,6 +153,16 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.',
       kategori: 'Populer',
+      arahGerak: 'Tangan Tegak Menghadap Depan',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Posisi Tangan', description: 'Angkat tangan dominan setinggi dada dengan telapak tangan menghadap ke depan.'),
+        SignStep(stepNumber: 2, title: 'Susunan Jari', description: 'Rapatkan dan tegakkan empat jari (telunjuk hingga kelingking) lurus ke atas.'),
+        SignStep(stepNumber: 3, title: 'Tekuk Ibu Jari', description: 'Tekuk ibu jari melintang di depan telapak tangan tanpa menutupi pangkal empat jari lainnya.'),
+      ],
+      perhatianKhusus: 'Ibu jari ditekuk rapi di depan telapak tangan. Jaga keempat jari tetap lurus dan tidak renggang.',
+      tipeTangan: 'Satu Tangan (Dominan)',
+      tipeGerakan: 'Gerakan Statis',
+      levelKesulitan: 'Dasar',
     ),
     // TODO(SQA-F04): butuh konten terverifikasi
     Sign(
@@ -128,6 +172,16 @@ class DictionaryRepository {
       deskripsiGerakan:
           'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.',
       kategori: 'Populer',
+      arahGerak: 'Lengkungan Telapak Menghadap Depan',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Posisi Tangan', description: 'Posisikan tangan dominan di depan dada menghadap sedikit menyamping.'),
+        SignStep(stepNumber: 2, title: 'Membentuk Huruf C', description: 'Lengkungkan keempat jari dan ibu jari saling berhadapan menyerupai huruf C.'),
+        SignStep(stepNumber: 3, title: 'Kelengkungan Presisi', description: 'Pastikan celah lengkungan terlihat jelas oleh lawan bicara.'),
+      ],
+      perhatianKhusus: 'Bentuk kurva harus cukup lebar sehingga menyerupai setengah lingkaran yang terbaca jelas.',
+      tipeTangan: 'Satu Tangan (Dominan)',
+      tipeGerakan: 'Gerakan Statis',
+      levelKesulitan: 'Dasar',
     ),
     // TODO(SQA-F04): butuh konten terverifikasi
     Sign(
@@ -135,8 +189,18 @@ class DictionaryRepository {
       label: '1 (Satu)',
       gambarUrl: '',
       deskripsiGerakan:
-          'Tegakkan jari telunjuk ke atas dengan empat jari lainnya mengepal rapat.',
+          'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.',
       kategori: 'Populer',
+      arahGerak: 'Depan Dada Mengarah ke Atas',
+      langkahPanduan: const [
+        SignStep(stepNumber: 1, title: 'Kepalkan Jari', description: 'Kepalkan seluruh jari tangan dominan di depan dada.'),
+        SignStep(stepNumber: 2, title: 'Tegakkan Telunjuk', description: 'Tegakkan satu jari telunjuk lurus ke atas dengan punggung tangan menghadap ke depan.'),
+        SignStep(stepNumber: 3, title: 'Kunci Jempol', description: 'Pastikan ibu jari mengunci jari-jari lain yang tertekuk agar posisi tangan kokoh.'),
+      ],
+      perhatianKhusus: 'Jangan miringkan telunjuk; posisikan tegak lurus agar tidak tertukar dengan angka atau isyarat lain.',
+      tipeTangan: 'Satu Tangan (Dominan)',
+      tipeGerakan: 'Gerakan Statis',
+      levelKesulitan: 'Dasar',
     ),
   ];
 
@@ -153,6 +217,39 @@ class DictionaryRepository {
       }).toList();
       await databaseService!.seedSignsIfEmpty(signsMap);
     }
+  }
+
+
+  /// Data bawaan berdasarkan id, untuk melengkapi isyarat yang dibaca dari
+  /// SQLite (yang hanya menyimpan kolom dasar) dengan langkah panduan per
+  /// isyarat. Tanpa ini, detail kamus tetap menampilkan langkah isyarat
+  /// lain untuk A, B, dan C.
+  static final Map<String, Sign> _defaultSignById = {
+    for (final s in defaultBisindoSigns) s.id: s,
+  };
+
+  static Sign _withGuide(Sign sign) {
+    final bawaan = _defaultSignById[sign.id];
+    if (bawaan == null) return sign;
+    if (bawaan.langkahPanduan == null &&
+        bawaan.arahGerak == null &&
+        bawaan.perhatianKhusus == null) {
+      return sign;
+    }
+    return Sign(
+      id: sign.id,
+      label: sign.label,
+      gambarUrl: sign.gambarUrl,
+      deskripsiGerakan: sign.deskripsiGerakan,
+      kategori: sign.kategori,
+      arahGerak: sign.arahGerak ?? bawaan.arahGerak,
+      langkahPanduan: sign.langkahPanduan ?? bawaan.langkahPanduan,
+      perhatianKhusus: sign.perhatianKhusus ?? bawaan.perhatianKhusus,
+      tipeTangan: sign.tipeTangan ?? bawaan.tipeTangan,
+      tipeGerakan: sign.tipeGerakan ?? bawaan.tipeGerakan,
+      levelKesulitan: sign.levelKesulitan ?? bawaan.levelKesulitan,
+      dialek: sign.dialek,
+    );
   }
 
   Future<List<Sign>> getSigns({
@@ -172,14 +269,14 @@ class DictionaryRepository {
           searchQuery: searchQuery,
         );
         if (rows.isNotEmpty) {
-          return rows.map((r) => Sign(
+          return rows.map((r) => _withGuide(Sign(
             id: r['id'] as String,
             label: r['label'] as String,
             gambarUrl: r['gambar_url'] as String? ?? '',
             deskripsiGerakan: r['deskripsi_gerakan'] as String? ?? '',
             kategori: r['kategori'] as String?,
             dialek: r['dialek'] as String?,
-          )).toList();
+          ))).toList();
         }
       } catch (_) {}
     }
@@ -235,7 +332,7 @@ class DictionaryRepository {
       }).toList();
     }
 
-    return list;
+    return list.map(_withGuide).toList();
   }
 
   Future<List<Sign>> searchSigns(String query) async {

@@ -30,6 +30,12 @@ class _SignDetailViewState extends State<SignDetailView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<SignDetailViewModel>().init(widget.sign);
     });
+
+  /// Contoh kalimat di bawah hanya berlaku untuk TERIMA KASIH; jangan
+  /// tampilkan contoh kalimat isyarat lain yang belum ada sumbernya.
+  bool get _isTerimaKasih =>
+      widget.sign.label.toLowerCase().contains('terima kasih');
+
   }
 
   @override
@@ -151,8 +157,8 @@ class _SignDetailViewState extends State<SignDetailView> {
                           Wrap(
                             spacing: 8,
                             children: [
-                              _buildPillTag('Ungkapan Sosial', Icons.diversity_3, AppColors.primary),
-                              _buildPillTag('Tingkat: Pemula', Icons.workspace_premium, AppColors.secondary),
+                              _buildPillTag(widget.sign.kategori ?? 'Umum', Icons.diversity_3, AppColors.primary),
+                              _buildPillTag('Tingkat: ${widget.sign.levelKesulitan ?? 'Pemula'}', Icons.workspace_premium, AppColors.secondary),
                               _buildPillTag('Kamera AI Siap', Icons.camera_alt, AppColors.primaryDark),
                             ],
                           ),
@@ -194,14 +200,7 @@ class _SignDetailViewState extends State<SignDetailView> {
                                         1.0,
                                         1.0,
                                       ),
-                                      child: widget.sign.gambarUrl.isNotEmpty
-                                          ? Image.network(
-                                              widget.sign.gambarUrl,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (context, error, stackTrace) =>
-                                                  _buildMediaPlaceholder(widget.sign),
-                                            )
-                                          : _buildMediaPlaceholder(widget.sign),
+                                      child: _buildSignMedia(widget.sign),
                                     ),
                                   ),
                                 ),
@@ -392,7 +391,7 @@ class _SignDetailViewState extends State<SignDetailView> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Dalam percakapan BISINDO, ekspresi wajah (non-manual marker) memiliki bobot gramatikal setara dengan ketepatan posisi jari. Senyum tulus dan tatapan hangat menegaskan rasa terima kasih yang jujur.',
+                                  'Dalam percakapan BISINDO, ekspresi wajah (non-manual marker) memiliki bobot gramatikal setara dengan ketepatan posisi jari.',
                                   style: AppTypography.bodyMd.copyWith(
                                     color: AppColors.onSurfaceVariant,
                                     height: 1.45,
@@ -416,34 +415,12 @@ class _SignDetailViewState extends State<SignDetailView> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    _buildMovementCard(
-                      step: 1,
-                      phase: 'Fase 1: Posisi Awal',
-                      detail:
-                          'Tempelkan ujung jemari tangan dominan secara rileks dekat dagu atau dada atas, dengan telapak menghadap ke dalam.',
-                      hint: 'Bentuk tangan: Terbuka rileks (Open Palm 5)',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildMovementCard(
-                      step: 2,
-                      phase: 'Fase 2: Arah & Lintasan Gerakan',
-                      detail:
-                          'Gerakkan tangan secara halus dan luwes mengarah ke depan menjauhi tubuh menuju lawan bicara.',
-                      hint: 'Arah: Maju linear 20–30 cm ke depan',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildMovementCard(
-                      step: 3,
-                      phase: 'Fase 3: Ekspresi Wajah (Non-Manual)',
-                      detail:
-                          'Sertakan senyuman ramah dan sedikit anggukan kepala bersamaan saat tangan bergerak maju.',
-                      hint: 'Kunci: Kontak mata teduh + senyum santun',
-                    ),
-
+                    ..._buildMovementSteps(widget.sign),
                     const SizedBox(height: AppSpacing.md),
 
                     // 5. Contextual Sentence Examples
-                    Container(
+                    if (_isTerimaKasih)
+                      Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceContainerLowest,
@@ -564,6 +541,68 @@ class _SignDetailViewState extends State<SignDetailView> {
       ),
     );
   }
+
+  /// Foto isyarat: 'assets/...' dari seed Supabase dibuka sebagai aset
+  /// lokal, URL http(s) dibuka dari jaringan. Kalau belum ada foto, tampil
+  /// placeholder netral — bukan foto isyarat lain.
+  Widget _buildSignMedia(Sign sign) {
+    if (sign.gambarUrl.isEmpty) return _buildMediaPlaceholder(sign);
+    if (sign.gambarUrl.startsWith('assets/')) {
+      return Image.asset(
+        sign.gambarUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) =>
+            _buildMediaPlaceholder(sign),
+      );
+    }
+    return Image.network(
+      sign.gambarUrl,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) =>
+          _buildMediaPlaceholder(sign),
+    );
+  }
+
+  /// Langkah gerakan isyarat ini. Kalau ada langkahPanduan per isyarat,
+  /// pakai itu; kalau tidak ada, pakai deskripsi gerakan isyarat itu
+  /// sendiri. Jangan pernah menampilkan langkah isyarat lain (sebelumnya
+  /// semua isyarat menampilkan langkah TERIMA KASIH).
+  List<Widget> _buildMovementSteps(Sign sign) {
+    final steps = sign.langkahPanduan;
+    if (steps != null && steps.isNotEmpty) {
+      final cards = <Widget>[];
+      for (var n = 0; n < steps.length; n++) {
+        if (n > 0) cards.add(const SizedBox(height: 8));
+        cards.add(_buildMovementCard(
+          step: steps[n].stepNumber,
+          phase: 'Fase ${steps[n].stepNumber}: ${steps[n].title}',
+          detail: steps[n].description,
+          hint: 'Langkah ${steps[n].stepNumber} dari ${steps.length}',
+        ));
+      }
+      return cards;
+    }
+    if (sign.deskripsiGerakan.isNotEmpty) {
+      return [
+        _buildMovementCard(
+          step: 1,
+          phase: 'Gerakan',
+          detail: sign.deskripsiGerakan,
+          hint: 'Deskripsi gerakan isyarat ini',
+        ),
+      ];
+    }
+    return [
+      _buildMovementCard(
+        step: 1,
+        phase: 'Panduan belum tersedia',
+        detail:
+            'Panduan langkah untuk isyarat ini belum tersedia. Isi dulu deskripsi dan langkah gerakannya dari sumber yang sudah dicek guru Tuli.',
+        hint: 'Belum ada panduan',
+      ),
+    ];
+  }
+
 
   Widget _buildMovementCard({
     required int step,

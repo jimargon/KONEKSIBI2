@@ -19,6 +19,14 @@ class QuizViewModel extends ChangeNotifier {
   QuizViewModel({List<QuizQuestion>? questions})
       : _questions = questions ?? _defaultQuestions;
 
+  /// Soal bawaan (hardcoded) — 5 soal, 3 nyawa, 20 XP per jawaban benar.
+  /// Soal-soal ini belum dimuat dari database/pelajaran, jadi kalau isi
+  /// pelajaran berubah, soal di sini tidak ikut berubah otomatis.
+  /// Catatan validasi: q1 TERIMA KASIH, q2 MAAF, q3 HALO, dan q5 TOLONG
+  /// sesuai dengan deskripsi di docs/BISINDO_REFERENCE.md.
+  /// q4 BAGUS ("ibu jari dan telunjuk membentuk lingkaran") belum
+  /// terverifikasi sebagai isyarat BAGUS dalam BISINDO — jangan anggap
+  /// deskripsi itu sudah pasti benar sebelum dicek ke pengajar Tuli.
   static final List<QuizQuestion> _defaultQuestions = [
     const QuizQuestion(
       id: 'q1',
@@ -164,6 +172,9 @@ class QuizViewModel extends ChangeNotifier {
   Future<void> playAudio() async {
     _isPlayingAudio = true;
     notifyListeners();
+    // Masih jeda simulasi: belum ada plugin audio, jadi tidak ada suara
+    // yang benar-benar diputar. Durasi 1500 ms sengaja tidak diubah.
+    // audioPronunciationDuration di tiap soal ('0:01' / '0:02') hanya teks.
     await Future.delayed(const Duration(milliseconds: 1500));
     _isPlayingAudio = false;
     notifyListeners();
@@ -181,4 +192,3 @@ class QuizViewModel extends ChangeNotifier {
     notifyListeners();
   }
 }
-

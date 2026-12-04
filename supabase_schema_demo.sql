@@ -649,6 +649,42 @@ insert into public.notifications (judul, isi, modul, aktif) values
 on conflict do nothing;
 
 -- ==============================================================================
+-- ATURAN NAIK LEVEL OTOMATIS — tiap 100 XP naik 1 level
+-- Aturan yang diminta Azis: tiap 100 XP naik 1 level. Akun baru mulai
+-- level 1, XP 0. Rumusnya: level = 1 + floor(xp / 100).
+-- Contoh hitungannya:
+--   XP 0    = level 1  (0-99)
+--   XP 100  = level 2  (100-199)
+--   XP 250  = level 3  (200-299)
+--   XP 4850 = level 49 (4800-4899)
+-- Level dihitung ulang otomatis setiap kali XP di tabel profiles berubah,
+-- jadi aplikasi tidak perlu menghitung level sendiri.
+-- ==============================================================================
+create or replace function public.hitung_level_dari_xp(p_xp integer)
+returns integer as $$
+begin
+  return 1 + floor(greatest(coalesce(p_xp, 0), 0) / 100);
+end;
+$$ language plpgsql immutable;
+
+create or replace function public.perbarui_level_profiles()
+returns trigger as $$
+begin
+  new.level := public.hitung_level_dari_xp(new.xp);
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists perbarui_level_profiles on public.profiles;
+create trigger perbarui_level_profiles
+  before update on public.profiles
+  for each row execute procedure public.perbarui_level_profiles();
+
+-- Perbaiki level yang sudah ada: hitung ulang level semua akun dari XP-nya.
+update public.profiles
+set level = public.hitung_level_dari_xp(xp);
+
+-- ==============================================================================
 -- SELESAI.
 -- Cek di Table Editor proyek isyarat_app (12 tabel):
 --   profiles, lessons, signs, quiz_results, quiz_questions,

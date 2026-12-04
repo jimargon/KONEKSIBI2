@@ -545,6 +545,11 @@ class _TranslatorContentState extends State<_TranslatorContent>
                             children: [
                               Align(
                                 alignment: Alignment.topRight,
+                                // Area ketuk normal (48x48): sebelumnya
+                                // padding nol + constraints kosong membuat
+                                // tombol X ini sangat kecil sehingga ketukan
+                                // sering tidak kena dan dialog terasa tidak
+                                // bisa ditutup.
                                 child: IconButton(
                                   icon: const Icon(
                                     Icons.close,
@@ -552,8 +557,6 @@ class _TranslatorContentState extends State<_TranslatorContent>
                                     size: 20,
                                   ),
                                   tooltip: 'Tutup',
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(),
                                   onPressed: () {
                                     setState(() => _bannerDismissed = true);
                                   },

@@ -137,6 +137,20 @@ class _LiveCameraFeedState extends State<LiveCameraFeed> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Tombol X: kartu ini menutupi seluruh viewfinder dan
+                    // sebelumnya tidak bisa ditutup sama sekali. Tanpa X,
+                    // pengguna yang menutup banner di atasnya tetap melihat
+                    // kartu ini dan mengira dialognya tidak tertutup.
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          tooltip: 'Tutup',
+                          onPressed: _dismissAndSimulate,
+                        ),
+                      ],
+                    ),
                     Container(
                       width: 52,
                       height: 52,

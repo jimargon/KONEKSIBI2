@@ -399,6 +399,9 @@ class SupabaseService {
 
   /// Template notifikasi dari database (hanya yang aktif).
   /// Isinya 4 template "pertama kali" — tidak ada "Modul Bab 4 Tersedia".
+  /// Baris duplikat per judul dibuang (yang pertama menang): file SQL
+  /// demo pernah dijalankan dua kali sebelum ada batas unik di judul,
+  /// jadi tabel bisa berisi template yang sama lebih dari sekali.
   Future<List<Map<String, dynamic>>> getNotifications() async {
     try {
       final data = await _client
@@ -406,9 +409,15 @@ class SupabaseService {
           .select('*')
           .eq('aktif', true)
           .order('created_at', ascending: true);
-      return (data as List)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
+      final seenTitles = <String>{};
+      final unique = <Map<String, dynamic>>[];
+      for (final item in (data as List)) {
+        final row = Map<String, dynamic>.from(item as Map);
+        final title = (row['judul']?.toString() ?? '').trim();
+        if (title.isEmpty || !seenTitles.add(title)) continue;
+        unique.add(row);
+      }
+      return unique;
     } catch (_) {
       return [];
     }

@@ -684,13 +684,26 @@ on conflict (nama) do nothing;
 -- 4 template notifikasi dari database, cocok dengan 4 lencana
 -- "pertama kali" di atas. TIDAK ADA notifikasi "Modul Bab 4 Tersedia"
 -- — modul itu tidak ada di daftar Belajar.
--- ==============================================================================
+-- PENTING: sebelum insert, hapus dulu baris duplikat per judul (simpan
+-- baris yang pertama dibuat). File ini pernah dijalankan dua kali
+-- sebelum ada batas unik di judul, jadi tabel bisa berisi template
+-- yang sama lebih dari sekali — itu sumber lonceng 9 notifikasi.
+delete from public.notifications a
+using public.notifications b
+where a.judul = b.judul
+  and a.ctid > b.ctid;
+-- Batas unik judul notifikasi: tanpa ini, menjalankan file ini dua kali
+-- menyisipkan template yang sama dua kali (itu yang membuat lonceng
+-- menampilkan 9 notifikasi dari 4 template yang berulang). Index ini
+-- dibuat SETELAH duplikat dihapus di atas, supaya tidak gagal.
+create unique index if not exists ux_notifications_judul
+  on public.notifications (judul);
 insert into public.notifications (judul, isi, modul, aktif) values
   ('Selamat Datang di KONEKSIBI', 'Selamat datang di KONEKSIBI! Yuk mulai belajar Bahasa Isyarat BISINDO, mulai dari Abjad, Angka, dan Sapaan.', null, true),
   ('Kuis Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan kuis pertamamu. Tidak apa-apa kalau ada jawaban yang salah, terus belajar ya.', null, true),
   ('Modul Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan modul pertamamu. Lanjutkan ke modul berikutnya.', null, true),
   ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true)
-on conflict do nothing;
+on conflict (judul) do nothing;
 
 -- ==============================================================================
 -- VIDEO ISYARAT (video_url) — dari Wikimedia Commons

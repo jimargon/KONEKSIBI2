@@ -51,6 +51,34 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
       rows = await supabase.getNotifications();
     } catch (_) {}
 
+    // Notifikasi "pertama kali" hanya muncul kalau aksinya sudah
+    // benar-benar dilakukan pengguna. Kalau belum, jangan tampilkan:
+    // "Kuis Pertama Selesai" hanya setelah kuis pertama selesai,
+    // "Modul Pertama Selesai" hanya setelah satu modul benar-benar
+    // selesai, "Kuis Sempurna!" hanya setelah 5/5.
+    bool hasFinishedQuiz = false;
+    bool hasPerfectQuiz = false;
+    bool hasFinishedModule = false;
+    try {
+      final supabase = Provider.of<SupabaseService>(context, listen: false);
+      final results = await supabase.getQuizResults();
+      hasFinishedQuiz = results.isNotEmpty;
+      hasPerfectQuiz = results.any(
+        (r) => r.totalSoal > 0 && r.skor >= r.totalSoal,
+      );
+      final progress = await supabase.getUserProgress();
+      hasFinishedModule =
+          progress.values.any((row) => row['selesai'] == true);
+    } catch (_) {}
+
+    bool shouldShow(String title) {
+      final t = title.trim().toLowerCase();
+      if (t.contains('kuis sempurna')) return hasPerfectQuiz;
+      if (t.contains('kuis pertama')) return hasFinishedQuiz;
+      if (t.contains('modul pertama')) return hasFinishedModule;
+      return true;
+    }
+
     Set<String> readIds = {};
     try {
       final storage = Provider.of<LocalStorageService>(context, listen: false);
@@ -59,7 +87,12 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
 
     if (!mounted) return;
     setState(() {
-      _notifications = rows.map((row) {
+      final seenTitles = <String>{};
+      _notifications = rows.where((row) {
+        final title = row['judul']?.toString() ?? '';
+        if (!shouldShow(title)) return false;
+        return seenTitles.add(title.trim().toLowerCase());
+      }).map((row) {
         final id = row['id']?.toString() ?? '';
         return _NotificationItem(
           id: id,

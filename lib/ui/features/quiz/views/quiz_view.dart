@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:isyarat/data/models/quiz_result_dto.dart';
+import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
+import 'package:isyarat/data/services/profile_sync.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
@@ -74,66 +76,165 @@ class _QuizViewState extends State<QuizView> {
   }
 }
 
-class _QuizContent extends StatelessWidget {
+class _QuizContent extends StatefulWidget {
   final String chapterTitle;
   final String lessonId;
 
   const _QuizContent({required this.chapterTitle, required this.lessonId});
 
+  @override
+  State<_QuizContent> createState() => _QuizContentState();
+}
+
+class _QuizContentState extends State<_QuizContent> {
+  /// True selama hasil kuis sedang disimpan. Tombol hasil dikunci
+  /// selama ini supaya tidak bisa diketuk dua kali (ketukan ganda
+  /// membuat dua penulisan XP yang saling menimpa).
+  bool _isFinishing = false;
+
   /// Selesai kuis: simpan hasil ke database (quiz_results), tambah XP
   /// (10 XP per jawaban benar), dan catat hari belajar + streak
   /// (aturan hari berturut-turut, dari Supabase).
+  /// Selesai kuis: simpan hasil ke database, tambah XP, catat streak,
+  /// buka lencana, simpan progres modul — lalu BERI TAHU semua layar
+  /// (Profil, Belajar, Beranda) supaya angkanya langsung berubah tanpa
+  /// perlu pindah halaman atau login ulang.
+  ///
+  /// Setiap langkah punya try/catch sendiri: sebelumnya satu try/catch
+  /// besar membuat satu langkah gagal ikut menggagalkan lencana dan
+  /// progres. Tombol hasil juga dikunci selama menyimpan.
   Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
-    int streakDays = 0;
+    if (_isFinishing) return;
+    setState(() => _isFinishing = true);
+
+    SupabaseService? supabase;
     try {
-      final supabase = context.read<SupabaseService>();
-      final result = await supabase.recordStudyDay(xpToAdd: vm.earnedXp);
-      streakDays = result['streak'] ?? 0;
-      await supabase.saveQuizResult(
-        QuizResultDto(
-          id: '',
-          lessonId: lessonId,
-          skor: vm.correctCount,
-          totalSoal: vm.questions.length,
-          waktu: DateTime.now().toIso8601String(),
-          jawabanBenar: vm.correctCount,
-          jawabanSalah: vm.wrongCount,
-          quizId: lessonId.isEmpty ? null : lessonId,
-        ),
-      );
-      await supabase.awardBadge('Kuis Pertama');
-      if (vm.questions.isNotEmpty &&
-          vm.correctCount == vm.questions.length) {
-        await supabase.awardBadge('Kuis Sempurna');
+      supabase = context.read<SupabaseService>();
+    } catch (_) {}
+
+    int xpBefore = 0;
+    int verifiedXp = 0;
+    int verifiedLevel = 1;
+    int verifiedStreak = 0;
+    bool xpSaved = true;
+    final newBadges = <String>[];
+
+    if (supabase != null) {
+      try {
+        final before = await supabase.getProfile();
+        xpBefore = int.tryParse(before?['xp']?.toString() ?? '0') ?? 0;
+      } catch (_) {}
+
+      // 1. XP + streak (diverifikasi dengan baca ulang di dalam
+      //    recordStudyDay; kalau belum naik, dicoba sekali lagi).
+      try {
+        final saved = await supabase.recordStudyDay(xpToAdd: vm.earnedXp);
+        verifiedXp = saved['xp'] ?? xpBefore;
+        verifiedLevel = saved['level'] ?? 1;
+        verifiedStreak = saved['streak'] ?? 0;
+        xpSaved = (saved['saved'] ?? 1) == 1;
+      } catch (_) {
+        xpSaved = false;
       }
 
-      // Progres modul: nilai kuis ini jadi persen modulnya
+      // 2. Hasil kuis + lencana kuis, paralel (tidak saling tergantung).
+      await Future.wait([
+        () async {
+          try {
+            await supabase!.saveQuizResult(
+              QuizResultDto(
+                id: '',
+                lessonId: widget.lessonId,
+                skor: vm.correctCount,
+                totalSoal: vm.questions.length,
+                waktu: DateTime.now().toIso8601String(),
+                jawabanBenar: vm.correctCount,
+                jawabanSalah: vm.wrongCount,
+                quizId: widget.lessonId.isEmpty ? null : widget.lessonId,
+              ),
+            );
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            if (await supabase!.awardBadge('Kuis Pertama')) {
+              newBadges.add('Kuis Pertama');
+            }
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            if (vm.questions.isNotEmpty &&
+                vm.correctCount == vm.questions.length) {
+              if (await supabase!.awardBadge('Kuis Sempurna')) {
+                newBadges.add('Kuis Sempurna');
+              }
+            }
+          } catch (_) {}
+        }(),
+      ]);
+
+      // 3. Progres modul: nilai kuis ini jadi persen modulnya
       // (jawaban benar / total soal). Hanya untuk kuis modul
       // (lessonId berupa UUID); kuis harian tidak punya modul.
       // Nilai lama yang lebih tinggi tidak diturunkan.
-      if (lessonId.contains('-') && vm.questions.isNotEmpty) {
-        final scorePercent =
-            ((vm.correctCount / vm.questions.length) * 100).round();
-        final existing = await supabase.getUserProgress();
-        final oldRow = existing[lessonId];
-        final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
-        final alreadyDone = oldRow?['selesai'] == true;
-        final newPercent =
-            scorePercent > oldPercent ? scorePercent : oldPercent;
-        await supabase.saveUserProgress(
-          lessonId: lessonId,
-          persen: newPercent,
-          selesai: alreadyDone || newPercent >= 100,
-        );
-        if (newPercent >= 100) {
-          await supabase.awardBadge('Modul Pertama Selesai');
-          try {
-            final storage = context.read<LocalStorageService>();
-            await storage.markLessonCompleted(lessonId);
-          } catch (_) {}
-        }
+      if (widget.lessonId.contains('-') && vm.questions.isNotEmpty) {
+        try {
+          final scorePercent =
+              ((vm.correctCount / vm.questions.length) * 100).round();
+          final existing = await supabase.getUserProgress();
+          final oldRow = existing[widget.lessonId];
+          final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
+          final alreadyDone = oldRow?['selesai'] == true;
+          final newPercent =
+              scorePercent > oldPercent ? scorePercent : oldPercent;
+          await supabase.saveUserProgress(
+            lessonId: widget.lessonId,
+            persen: newPercent,
+            selesai: alreadyDone || newPercent >= 100,
+          );
+          if (newPercent >= 100) {
+            try {
+              final storage = context.read<LocalStorageService>();
+              await storage.markLessonCompleted(widget.lessonId);
+            } catch (_) {}
+          }
+        } catch (_) {}
       }
-    } catch (_) {}
+
+      // 4. Lencana yang syaratnya sudah terpenuhi tapi belum tercatat
+      //    (misalnya modul sudah 100% dari sebelum perbaikan ini).
+      try {
+        final synced = await supabase.syncEarnedBadges();
+        for (final b in synced) {
+          if (!newBadges.contains(b)) newBadges.add(b);
+        }
+      } catch (_) {}
+
+      // 5. Baca ulang profil: angka di layar hasil adalah angka yang
+      //    benar-benar tersimpan di database, bukan perkiraan lokal.
+      try {
+        final fresh = await supabase.getProfile();
+        if (fresh != null) {
+          verifiedXp =
+              int.tryParse(fresh['xp']?.toString() ?? '') ?? verifiedXp;
+          verifiedLevel =
+              int.tryParse(fresh['level']?.toString() ?? '') ?? verifiedLevel;
+          verifiedStreak =
+              int.tryParse(fresh['streak']?.toString() ?? '') ?? verifiedStreak;
+        }
+      } catch (_) {}
+      if (vm.earnedXp > 0) {
+        xpSaved = verifiedXp >= xpBefore + vm.earnedXp;
+      }
+
+      // 6. Beri tahu semua layar: Profil, Belajar, dan Beranda
+      //    memuat ulang dari Supabase sekarang juga.
+      try {
+        context.read<LessonRepository>().invalidateProgress(widget.lessonId);
+      } catch (_) {}
+      ProfileSync.notifyChanged();
+    }
 
     try {
       final userRepo = context.read<UserRepository>();
@@ -147,6 +248,8 @@ class _QuizContent extends StatelessWidget {
         );
       }
     } catch (_) {}
+
+    if (!mounted) return;
 
     final scorePercentage = vm.questions.isEmpty
         ? 0
@@ -168,12 +271,12 @@ class _QuizContent extends StatelessWidget {
 
     final evaluation = PracticeEvaluation(
       id: 'eval_quiz_${DateTime.now().millisecondsSinceEpoch}',
-      lessonId: lessonId,
-      lessonTitle: 'Kuis $chapterTitle',
+      lessonId: widget.lessonId,
+      lessonTitle: 'Kuis ${widget.chapterTitle}',
       score: vm.correctCount,
       totalQuestions: vm.questions.length,
       xpGained: vm.earnedXp,
-      streakDays: streakDays,
+      streakDays: verifiedStreak,
       durationSeconds: vm.elapsedSeconds,
       correctCount: vm.correctCount,
       needsImprovementCount: vm.wrongCount,
@@ -182,6 +285,8 @@ class _QuizContent extends StatelessWidget {
           ? 'Pemahaman kosakata BISINDO Anda sangat solid! Anda siap lanjut ke materi tingkat berikutnya.'
           : 'Perbanyak latihan bentuk tangan dan ritme gerakan untuk memperkuat akurasi pengenalan.',
       recommendationSign: recommendationSign,
+      newBadges: newBadges,
+      xpSaved: xpSaved,
       items: vm.questions.asMap().entries.map((entry) {
         final idx = entry.key;
         final q = entry.value;
@@ -260,7 +365,7 @@ class _QuizContent extends StatelessWidget {
             icon: const Icon(Icons.close),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: Text(chapterTitle, style: AppTypography.headlineMd),
+          title: Text(widget.chapterTitle, style: AppTypography.headlineMd),
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -274,7 +379,7 @@ class _QuizContent extends StatelessWidget {
             icon: const Icon(Icons.close),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: Text(chapterTitle, style: AppTypography.headlineMd),
+          title: Text(widget.chapterTitle, style: AppTypography.headlineMd),
         ),
         body: const Center(
           child: Padding(
@@ -308,7 +413,7 @@ class _QuizContent extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              chapterTitle,
+              widget.chapterTitle,
               style: AppTypography.bodyMd.copyWith(
                 color: AppColors.onSurfaceVariant,
               ),
@@ -832,19 +937,43 @@ class _QuizContent extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
 
-                    PrimaryButton(
-                      label: vm.isLastQuestion || vm.isGameOver
-                          ? 'Lihat Hasil Kuis'
-                          : 'Lanjut Pertanyaan Berikutnya',
-                      icon: Icons.arrow_forward,
-                      onPressed: () {
-                        if (vm.isLastQuestion || vm.isGameOver) {
-                          _finishQuiz(context, vm);
-                        } else {
-                          vm.nextQuestion();
-                        }
-                      },
-                    ),
+                    // Selama hasil disimpan, tombol diganti indikator
+                    // loading supaya ketukan pertama langsung terlihat
+                    // dan tidak diketuk dua kali.
+                    if (_isFinishing)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(width: 12),
+                              Text('Menyimpan hasil...'),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      PrimaryButton(
+                        label: vm.isLastQuestion || vm.isGameOver
+                            ? 'Lihat Hasil Kuis'
+                            : 'Lanjut Pertanyaan Berikutnya',
+                        icon: Icons.arrow_forward,
+                        onPressed: () {
+                          if (vm.isLastQuestion || vm.isGameOver) {
+                            _finishQuiz(context, vm);
+                          } else {
+                            vm.nextQuestion();
+                          }
+                        },
+                      ),
                   ] else ...[
                     PrimaryButton(
                       label: 'Periksa Jawaban',
@@ -882,6 +1011,33 @@ class _QuizContent extends StatelessWidget {
               fontWeight: isAnswerChecked ? FontWeight.bold : FontWeight.w600,
             ),
           ),
+          // Kalau tidak ada gambar/video, tampilkan deskripsi gerakan
+          // dari database supaya soal tetap bisa dijawab — sebelumnya
+          // hanya ada ikon tangan dan soal tidak bisa dijawab.
+          if (!isAnswerChecked &&
+              q.signDescription != null &&
+              q.signDescription!.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                q.signDescription!,
+                style: AppTypography.bodyMd.copyWith(color: Colors.white70),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+          if (!isAnswerChecked &&
+              (q.signDescription == null || q.signDescription!.isEmpty)) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Gambar & deskripsi belum tersedia',
+              style: AppTypography.labelMd.copyWith(color: Colors.white54),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ],
       ),
     );

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 
 class QuizViewModel extends ChangeNotifier {
-  static const int xpPerCorrect = 20;
+  /// Jawaban benar = 10 XP (diputuskan Azis, 4 Des 2026).
+  /// Kuis 5 soal, semua benar = 50 XP. Bukan 100 XP seperti sebelumnya.
+  static const int xpPerCorrect = 10;
   static const int initialLives = 3;
 
-  final List<QuizQuestion> _questions;
+  List<QuizQuestion> _questions;
   int _currentIndex = 0;
   int? _selectedOptionIndex;
   bool _isAnswerChecked = false;
@@ -15,107 +18,90 @@ class QuizViewModel extends ChangeNotifier {
   int _wrongCount = 0;
   bool _isPlayingAudio = false;
   final Map<int, int> _userAnswers = {};
+  bool _isLoading = true;
+  bool _hasQuestions = false;
+  final DateTime _startedAt = DateTime.now();
+
+  /// Durasi kuis sebenarnya (detik), sejak kuis dibuka.
+  int get elapsedSeconds => DateTime.now().difference(_startedAt).inSeconds;
 
   QuizViewModel({List<QuizQuestion>? questions})
-      : _questions = questions ?? _defaultQuestions;
+      : _questions = questions ?? const [] {
+    if (_questions.isNotEmpty) {
+      _isLoading = false;
+      _hasQuestions = true;
+    }
+  }
 
-  /// Soal bawaan (hardcoded) — 5 soal, 3 nyawa, 20 XP per jawaban benar.
-  /// Soal-soal ini belum dimuat dari database/pelajaran, jadi kalau isi
-  /// pelajaran berubah, soal di sini tidak ikut berubah otomatis.
-  /// Catatan validasi: q1 TERIMA KASIH, q2 MAAF, q3 HALO, dan q5 TOLONG
-  /// sesuai dengan deskripsi di docs/BISINDO_REFERENCE.md.
-  /// q4 BAGUS ("ibu jari dan telunjuk membentuk lingkaran") belum
-  /// terverifikasi sebagai isyarat BAGUS dalam BISINDO — jangan anggap
-  /// deskripsi itu sudah pasti benar sebelum dicek ke pengajar Tuli.
-  static final List<QuizQuestion> _defaultQuestions = [
-    const QuizQuestion(
-      id: 'q1',
-      prompt: 'Apa arti dari gerakan isyarat tangan di bawah ini?',
-      signWord: 'TERIMA KASIH',
-      signCategory: 'BISINDO • 1 Tangan',
-      gestureDirectionHint: 'Arah: Dagu ke Depan',
+  /// Muat soal dari bank soal di database (tabel quiz_questions).
+  /// Satu bank soal dipakai kuis modul dan kuis harian, supaya tidak
+  /// ada lagi 5 soal yang sama diulang di dua tempat.
+  /// Kalau lessonId (UUID modul) diberikan, ambil soal modul itu;
+  /// kalau tidak, ambil dari kolom modul ('Abjad'/'Angka'/'Sapaan').
+  /// Kalau database kosong/offline, kuis menampilkan keadaan kosong —
+  /// tidak ada lagi soal bawaan (hardcoded) di aplikasi.
+  static Future<QuizViewModel> fromDatabase({
+    SupabaseService? supabase,
+    String? lessonId,
+    String? modul,
+  }) async {
+    final vm = QuizViewModel();
+    if (supabase != null) {
+      try {
+        final rows = await supabase.getQuizQuestions(
+          lessonId: lessonId,
+          modul: modul,
+        );
+        vm._questions = rows.map(_fromRow).toList();
+      } catch (_) {
+        vm._questions = const [];
+      }
+    }
+    vm._hasQuestions = vm._questions.isNotEmpty;
+    vm._isLoading = false;
+    vm.notifyListeners();
+    return vm;
+  }
+
+  /// Satu baris quiz_questions -> satu QuizQuestion.
+  /// pilihan_jawaban di database adalah array JSON, contoh:
+  /// ["Tolong", "Maaf", "Terima Kasih", "Sama-sama"].
+  /// jawaban_benar adalah teks jawaban yang benar, bukan nomor.
+  static QuizQuestion _fromRow(Map<String, dynamic> row) {
+    final rawOptions = row['pilihan_jawaban'];
+    final optionTexts = <String>[];
+    if (rawOptions is List) {
+      for (final o in rawOptions) {
+        optionTexts.add(o.toString());
+      }
+    }
+    final correctText = row['jawaban_benar']?.toString() ?? '';
+    var correctIndex = optionTexts.indexWhere((t) => t == correctText);
+    if (correctIndex < 0) correctIndex = 0;
+    final imageUrl = row['gambar_url']?.toString();
+    return QuizQuestion(
+      id: row['id']?.toString() ?? '',
+      prompt: row['pertanyaan']?.toString() ?? '',
+      // Kata isyarat yang ditanyakan = jawaban benarnya (misalnya
+      // "TERIMA KASIH"). Tabel quiz_questions tidak punya kolom kata
+      // terpisah, jadi jawaban benar dipakai sebagai label isyarat.
+      signWord: correctText,
+      signCategory: null,
+      gestureDirectionHint: null,
+      visualAssetUrl: imageUrl,
       options: [
-        QuizOption(id: 'a', text: 'Tolong'),
-        QuizOption(id: 'b', text: 'Maaf'),
-        QuizOption(id: 'c', text: 'Terima Kasih'),
-        QuizOption(id: 'd', text: 'Sama-sama'),
+        for (var i = 0; i < optionTexts.length; i++)
+          QuizOption(id: String.fromCharCode(97 + i), text: optionTexts[i]),
       ],
-      correctOptionIndex: 2,
-      explanation:
-          'Gerakan menyentuh dagu dengan ujung jari lalu digerakkan ke depan melambangkan rasa terima kasih dalam BISINDO.',
-      audioPronunciationDuration: '0:02',
-    ),
-    const QuizQuestion(
-      id: 'q2',
-      prompt: 'Gerakan kedua telapak tangan menempel di depan dada merupakan isyarat untuk...',
-      signWord: 'MAAF',
-      signCategory: 'BISINDO • 2 Tangan',
-      gestureDirectionHint: 'Posisi: Dada & Kepala Sedikit Menunduk',
-      options: [
-        QuizOption(id: 'a', text: 'Halo'),
-        QuizOption(id: 'b', text: 'Maaf'),
-        QuizOption(id: 'c', text: 'Permisi'),
-        QuizOption(id: 'd', text: 'Sampai Jumpa'),
-      ],
-      correctOptionIndex: 1,
-      explanation:
-          'Dalam BISINDO, merapatkan kedua telapak tangan di depan dada dengan ekspresi santun melambangkan permohonan maaf.',
-      audioPronunciationDuration: '0:02',
-    ),
-    const QuizQuestion(
-      id: 'q3',
-      prompt: 'Isyarat melambaikan satu telapak tangan terbuka ke kanan dan ke kiri melambangkan...',
-      signWord: 'HALO',
-      signCategory: 'BISINDO • 1 Tangan',
-      gestureDirectionHint: 'Arah: Ayunan Setinggi Bahu',
-      options: [
-        QuizOption(id: 'a', text: 'Halo / Hai'),
-        QuizOption(id: 'b', text: 'Selamat Tinggal'),
-        QuizOption(id: 'c', text: 'Tidak Mau'),
-        QuizOption(id: 'd', text: 'Siapa'),
-      ],
-      correctOptionIndex: 0,
-      explanation:
-          'Lambaian telapak tangan terbuka setinggi bahu adalah sapaan ramah "Halo" dalam BISINDO.',
-      audioPronunciationDuration: '0:01',
-    ),
-    const QuizQuestion(
-      id: 'q4',
-      prompt: 'Gerakan menyatukan ujung ibu jari dan telunjuk membentuk lingkaran melambangkan kata...',
-      signWord: 'BAGUS',
-      signCategory: 'BISINDO • 1 Tangan',
-      gestureDirectionHint: 'Bentuk: Melingkar Tegak',
-      options: [
-        QuizOption(id: 'a', text: 'Buruk'),
-        QuizOption(id: 'b', text: 'Bagus / Baik'),
-        QuizOption(id: 'c', text: 'Cukup'),
-        QuizOption(id: 'd', text: 'Banyak'),
-      ],
-      correctOptionIndex: 1,
-      explanation:
-          'Isyarat ini menunjukkan apresiasi positif atau konfirmasi kondisi baik dalam percakapan BISINDO.',
-      audioPronunciationDuration: '0:02',
-    ),
-    const QuizQuestion(
-      id: 'q5',
-      prompt: 'Isyarat menengadahkan kedua telapak tangan ke atas lalu digerakkan ke depan bermakna...',
-      signWord: 'TOLONG',
-      signCategory: 'BISINDO • 2 Tangan',
-      gestureDirectionHint: 'Arah: Terbuka ke Depan',
-      options: [
-        QuizOption(id: 'a', text: 'Tolong / Minta Bantuan'),
-        QuizOption(id: 'b', text: 'Mengapa'),
-        QuizOption(id: 'c', text: 'Kapan'),
-        QuizOption(id: 'd', text: 'Berapa'),
-      ],
-      correctOptionIndex: 0,
-      explanation:
-          'Menengadahkan kedua telapak tangan secara santun merupakan gestur meminta bantuan (Tolong) dalam BISINDO.',
-      audioPronunciationDuration: '0:02',
-    ),
-  ];
+      correctOptionIndex: correctIndex,
+      explanation: row['penjelasan']?.toString() ?? '',
+      audioPronunciationDuration: null,
+    );
+  }
 
   List<QuizQuestion> get questions => _questions;
+  bool get isLoading => _isLoading;
+  bool get hasQuestions => _hasQuestions;
   int get currentIndex => _currentIndex;
   QuizQuestion get currentQuestion => _questions[_currentIndex];
   int? get selectedOptionIndex => _selectedOptionIndex;
@@ -174,7 +160,6 @@ class QuizViewModel extends ChangeNotifier {
     notifyListeners();
     // Masih jeda simulasi: belum ada plugin audio, jadi tidak ada suara
     // yang benar-benar diputar. Durasi 1500 ms sengaja tidak diubah.
-    // audioPronunciationDuration di tiap soal ('0:01' / '0:02') hanya teks.
     await Future.delayed(const Duration(milliseconds: 1500));
     _isPlayingAudio = false;
     notifyListeners();

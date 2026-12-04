@@ -5,6 +5,7 @@ import 'package:isyarat/data/repositories/dictionary_repository.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/user_profile_stats.dart';
 import 'package:isyarat/ui/core/theme/app_colors.dart';
 import 'package:isyarat/ui/core/theme/app_radius.dart';
@@ -36,12 +37,17 @@ class ProfileView extends StatelessWidget {
         try {
           lessonRepo = ctx.read<LessonRepository>();
         } catch (_) {}
+        SupabaseService? supabase;
+        try {
+          supabase = ctx.read<SupabaseService>();
+        } catch (_) {}
         return ProfileViewModel(
           authRepository: ctx.read<AuthRepository>(),
           storageService: ctx.read<LocalStorageService>(),
           dictionaryRepository: dictRepo,
           userRepository: userRepo,
           lessonRepository: lessonRepo,
+          supabaseService: supabase,
         );
       },
       child: _ProfileContent(onSignOut: onSignOut),

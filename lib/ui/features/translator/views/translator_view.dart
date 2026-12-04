@@ -44,6 +44,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
   List<CameraDescription> _availableCameras = [];
   bool _isCameraInitializing = false;
   String? _cameraPermissionMessage;
+  // Banner izin kamera bisa ditutup (X) supaya tidak menutupi tombol
+  // di bawahnya pada layar kecil. Direset kalau pesan izin berubah.
+  bool _bannerDismissed = false;
   bool _isFrontCamera = true;
 
   @override
@@ -110,34 +113,27 @@ class _TranslatorContentState extends State<_TranslatorContent>
           }
         }
       } else if (status.isPermanentlyDenied) {
+        // Jangan buka Pengaturan otomatis dan jangan tampilkan SnackBar:
+        // banner di dalam kolom bisa ditutup (X) oleh pengguna.
         if (mounted) {
           setState(() {
             _cameraPermissionMessage =
                 'Izin kamera ditolak secara permanen. Silakan aktifkan izin manual dari Pengaturan.';
+            _bannerDismissed = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text(
-                'Izin kamera ditolak secara permanen. Buka Pengaturan untuk mengaktifkan.',
-              ),
-              action: SnackBarAction(
-                label: 'Pengaturan',
-                onPressed: () => openAppSettings(),
-              ),
-            ),
+          context.read<TranslatorViewModel>().onCameraError(
+            'Izin kamera ditolak secara permanen.',
           );
         }
-        await openAppSettings();
       } else {
         if (mounted) {
           setState(() {
             _cameraPermissionMessage =
                 'Izin kamera dibutuhkan untuk memakai Penerjemah.';
+            _bannerDismissed = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Izin kamera dibutuhkan untuk memakai Penerjemah.'),
-            ),
+          context.read<TranslatorViewModel>().onCameraError(
+            'Izin kamera dibutuhkan untuk memakai Penerjemah.',
           );
         }
       }
@@ -415,8 +411,8 @@ class _TranslatorContentState extends State<_TranslatorContent>
                         SnackBar(
                           content: Text(
                             vm.isOfflineMode
-                                ? 'Model On-Device Aktif: Kamera mendeteksi isyarat tanpa internet'
-                                : 'Mode Online Aktif: Pemrosesan deteksi didukung server cloud',
+                                ? 'Mode Offline aktif: pemrosesan di perangkat'
+                                : 'Mode Online aktif: hasil dari server (kalau server terhubung)',
                           ),
                           duration: const Duration(seconds: 2),
                         ),
@@ -425,12 +421,10 @@ class _TranslatorContentState extends State<_TranslatorContent>
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     child: Tooltip(
                       message: vm.isOfflineMode
-                          ? 'Model On-Device Aktif: Kamera mendeteksi isyarat tanpa internet. Ketuk untuk beralih ke Mode Online.'
-                          : 'Mode Online Aktif: Pemrosesan server cloud. Ketuk untuk beralih ke Mode Offline.',
+                          ? 'Mode Offline aktif: pemrosesan di perangkat. Ketuk untuk beralih ke Mode Online.'
+                          : 'Mode Online aktif: hasil dari server. Ketuk untuk beralih ke Mode Offline.',
                       child: OverlayBadgeChip(
-                        label: vm.isOfflineMode
-                            ? 'Mode Offline Aktif'
-                            : 'Mode Online Aktif',
+                        label: 'Mode ${vm.modeLabel} Aktif',
                         dotColor: vm.isOfflineMode
                             ? AppColors.successGreen
                             : AppColors.primary,
@@ -532,7 +526,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
                       onError: vm.onCameraError,
                     ),
 
-                    if (_cameraPermissionMessage != null && _cameraController == null)
+                    if (_cameraPermissionMessage != null &&
+                        _cameraController == null &&
+                        !_bannerDismissed)
                       Center(
                         child: Container(
                           margin: const EdgeInsets.all(AppSpacing.md),
@@ -547,6 +543,22 @@ class _TranslatorContentState extends State<_TranslatorContent>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Align(
+                                alignment: Alignment.topRight,
+                                child: IconButton(
+                                  icon: const Icon(
+                                    Icons.close,
+                                    color: Colors.white70,
+                                    size: 20,
+                                  ),
+                                  tooltip: 'Tutup',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  onPressed: () {
+                                    setState(() => _bannerDismissed = true);
+                                  },
+                                ),
+                              ),
                               Container(
                                 width: 52,
                                 height: 52,
@@ -859,7 +871,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'Akurasi ${(vm.currentConfidence * 100).toInt()}%',
+                          vm.currentConfidence > 0
+                              ? 'Akurasi ${(vm.currentConfidence * 100).toInt()}%'
+                              : 'Akurasi —',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.primaryDark,
                             fontWeight: FontWeight.bold,
@@ -870,7 +884,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    vm.currentWord,
+                    vm.currentWord == '...' ? 'Belum ada hasil' : vm.currentWord,
                     style: AppTypography.headlineLg.copyWith(
                       color: AppColors.primary,
                       fontWeight: FontWeight.w800,
@@ -930,7 +944,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                                 ),
                               ),
                             ),
-                            onPressed: vm.isSpeaking
+                            onPressed: vm.isSpeaking || vm.currentWord == '...'
                                 ? null
                                 : () => vm.speakText(vm.currentWord),
                           ),
@@ -967,8 +981,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
                                 ),
                               ),
                             ),
-                            onPressed: () =>
-                                vm.copyText(context, vm.currentWord),
+                            onPressed: vm.currentWord == '...'
+                                ? null
+                                : () => vm.copyText(context, vm.currentWord),
                           ),
                         ),
                       ),

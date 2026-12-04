@@ -37,6 +37,16 @@ class TranslatorViewModel extends ChangeNotifier {
   bool get isFrozen => _isFrozen;
   bool get isSpeaking => _isSpeaking;
   bool get isOfflineMode => _isOfflineMode;
+
+  /// Satu sumber kebenaran untuk label mode — dipakai chip DAN bar bawah,
+  /// supaya keduanya tidak pernah kebalik. Sebelumnya chip dan bar bawah
+  /// bisa menunjukkan mode yang berlawanan.
+  String get modeLabel => _isOfflineMode ? 'Offline' : 'Online';
+
+  /// Deteksi live nyata hanya ada kalau layanan deteksi memakai server
+  /// sungguhan. Kalau tidak, hasil live harus tetap kosong.
+  bool get isLiveDetectionAvailable =>
+      _gestureDetectionService.isUsingRealServer;
   bool get isCameraActive => _isCameraActive;
   bool get isModelLoaded => _isModelLoaded;
   String? get cameraErrorMessage => _cameraErrorMessage;
@@ -56,8 +66,17 @@ class TranslatorViewModel extends ChangeNotifier {
   void startSession() {
     _isCameraActive = true;
     _cameraErrorMessage = null;
-    _gestureDetectionService.startDetection();
-    _gestureDetectionService.addListener(_onDetectionUpdate);
+    // Deteksi simulasi TIDAK dijalankan: timer simulasi menghasilkan
+    // prediksi palsu (misalnya 'TERIMA KASIH' 89-94%) walau kamera mati.
+    // Deteksi hanya jalan kalau layanan memakai server sungguhan.
+    if (_gestureDetectionService.isUsingRealServer) {
+      _gestureDetectionService.startDetection();
+      _gestureDetectionService.addListener(_onDetectionUpdate);
+    } else {
+      _currentWord = '...';
+      _currentConfidence = 0.0;
+      _currentContextSentence = 'Kamera Belum Terhubung';
+    }
     if (_isOfflineMode) {
       _loadOfflineModel();
     }
@@ -82,18 +101,20 @@ class TranslatorViewModel extends ChangeNotifier {
 
   void toggleOfflineMode() {
     _isOfflineMode = !_isOfflineMode;
-    // Kamera selalu aktif; mode hanya menentukan pemrosesan lokal vs server
+    // Jujur: mode Online bukan berarti sudah terhubung ke AI cloud —
+    // online hanya berarti hasil diambil dari server, kalau server ada.
+    // _isModelLoaded tidak lagi dipaksa true di mode Online.
     if (_isOfflineMode) {
       _loadOfflineModel();
       _currentContextSentence = _isSentenceMode
-          ? 'Mode Offline aktif: memproses kalimat via model on-device.'
-          : 'Mode Offline aktif: memproses isyarat "$_currentWord" on-device.';
+          ? 'Mode Offline aktif: memproses kalimat di perangkat.'
+          : 'Mode Offline aktif: memproses isyarat di perangkat.';
     } else {
       _modelErrorMessage = null;
-      _isModelLoaded = true;
+      _isModelLoaded = false;
       _currentContextSentence = _isSentenceMode
-          ? 'Mode Online aktif: terhubung ke server cloud AI.'
-          : 'Mode Online aktif: inferensi cloud untuk "$_currentWord".';
+          ? 'Mode Online aktif: hasil dari server (kalau server terhubung).'
+          : 'Mode Online aktif: hasil dari server (kalau server terhubung).';
     }
     notifyListeners();
   }
@@ -105,7 +126,7 @@ class TranslatorViewModel extends ChangeNotifier {
       _loadOfflineModel();
     } else {
       _modelErrorMessage = null;
-      _isModelLoaded = true;
+      _isModelLoaded = false;
     }
     notifyListeners();
   }
@@ -118,6 +139,11 @@ class TranslatorViewModel extends ChangeNotifier {
 
   void onCameraError(String error) {
     _cameraErrorMessage = error;
+    // Kamera mati / izin ditolak: hasil live dikosongkan, jangan
+    // tampilkan lagi hasil lama (misalnya 'TERIMA KASIH' 89-94%).
+    _currentWord = '...';
+    _currentConfidence = 0.0;
+    _currentContextSentence = 'Kamera Belum Terhubung';
     notifyListeners();
   }
 
@@ -130,6 +156,9 @@ class TranslatorViewModel extends ChangeNotifier {
 
   void _onDetectionUpdate() {
     if (_isFrozen) return;
+    // Abaikan prediksi simulasi: hanya prediksi dari server sungguhan
+    // yang boleh tampil sebagai hasil live.
+    if (!_gestureDetectionService.isUsingRealServer) return;
 
     final pred = _gestureDetectionService.state.latestPrediction;
     if (pred != null) {
@@ -163,13 +192,11 @@ class TranslatorViewModel extends ChangeNotifier {
   void setSentenceMode(bool sentence) {
     if (_isSentenceMode == sentence) return;
     _isSentenceMode = sentence;
-    if (_isSentenceMode) {
-      _currentContextSentence =
-          'Terima kasih banyak atas bantuan dan kerja sama Anda.';
-    } else {
-      _currentContextSentence =
-          'Terima kasih banyak atas bantuan Anda hari ini.';
-    }
+    // Jangan tampilkan kalimat contoh palsu ('Terima kasih banyak...')
+    // seolah-olah itu hasil deteksi.
+    _currentContextSentence = _isSentenceMode
+        ? 'Mode kalimat aktif: hasil deteksi akan dirangkai jadi kalimat.'
+        : 'Mode kata tunggal aktif: arahkan kamera untuk mendeteksi isyarat baru.';
     notifyListeners();
   }
 

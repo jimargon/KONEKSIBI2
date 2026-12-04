@@ -5,6 +5,7 @@ import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/database_service.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/app_settings.dart';
 import 'package:isyarat/domain/models/user.dart';
 import 'package:isyarat/domain/models/user_profile_stats.dart';
@@ -15,6 +16,7 @@ class ProfileViewModel extends ChangeNotifier {
   final DictionaryRepository? dictionaryRepository;
   final UserRepository? userRepository;
   final LessonRepository? lessonRepository;
+  final SupabaseService? supabaseService;
 
   UserProfileStats _stats = const UserProfileStats();
   AppSettings _settings;
@@ -26,6 +28,7 @@ class ProfileViewModel extends ChangeNotifier {
     this.dictionaryRepository,
     this.userRepository,
     this.lessonRepository,
+    this.supabaseService,
   })  : _settings = const AppSettings() {
     _loadInitialState();
   }
@@ -36,10 +39,10 @@ class ProfileViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   String get displayName =>
-      currentUser?.nama.isNotEmpty == true ? currentUser!.nama : 'Budi Santoso';
+      currentUser?.nama.isNotEmpty == true ? currentUser!.nama : 'Pengguna';
 
   String get emailText =>
-      currentUser?.email.isNotEmpty == true ? currentUser!.email : 'budi@isyarat.app';
+      currentUser?.email.isNotEmpty == true ? currentUser!.email : '—';
 
   String get handleText {
     if (currentUser?.email.isNotEmpty == true) {
@@ -70,11 +73,10 @@ class ProfileViewModel extends ChangeNotifier {
       final bulan = _namaBulan[(date.month - 1).clamp(0, 11)];
       return 'Bergabung Sejak $bulan ${date.year}';
     }
-    return 'Bergabung Sejak Januari 2024';
+    return 'Bergabung Sejak —';
   }
 
   void _loadInitialState() {
-    final completedCount = storageService.getCompletedLessonIds().length;
     final dominant = storageService.getDominantHand();
     final reminder = storageService.getDailyReminder();
 
@@ -83,41 +85,37 @@ class ProfileViewModel extends ChangeNotifier {
       dailyReminderEnabled: reminder,
     );
 
-    // Dynamic stats based on completed lessons
-    final xp = 4850 + (completedCount * 120);
-    final masteredSigns = 142 + (completedCount * 4);
+    // Angka awal yang jujur: akun baru mulai XP 0, level 1, streak 0.
+    // Angka sebenarnya dimuat dari database Supabase di refreshStats().
+    // completedCount hanya dipakai untuk motivasi, bukan untuk mengarang XP.
     final streak = storageService.getDailyStreak();
-    final level = 14 + (completedCount ~/ 2);
-    final tierInfo = DatabaseService.calculateTierAndTitle(level);
-
-    final initialSignsCount = dictionaryRepository != null
-        ? DictionaryRepository.defaultBisindoSigns.length
-        : masteredSigns;
+    final tierInfo = DatabaseService.calculateTierAndTitle(1);
 
     _stats = UserProfileStats(
-      level: level,
+      level: 1,
       honorTitle: tierInfo['honorTitle'] ?? _stats.honorTitle,
       tier: tierInfo['tier'] ?? _stats.tier,
       handle: handleText,
       joinDateText: formattedJoinDate,
-      totalXp: xp,
-      weekRank: _stats.weekRank,
+      totalXp: 0,
+      weekRank: 'Level 1',
       streakDays: streak,
-      streakRecord: _stats.streakRecord,
-      masteredSignsCount: initialSignsCount,
-      cameraAccuracy: _stats.cameraAccuracy,
-      weeklyStudyDuration: _stats.weeklyStudyDuration,
+      streakRecord: 'Rekor $streak hr',
+      masteredSignsCount: 0,
+      cameraAccuracy: 0.0,
+      weeklyStudyDuration: '0m',
       dailyTarget: _stats.dailyTarget,
-      dailyTargetMet: _stats.dailyTargetMet,
+      dailyTargetMet: false,
       weeklyActivity: _stats.weeklyActivity,
-      streakBannerMotivation:
-          'Luar biasa! Kamu konsisten $streak hari berturut-turut minggu ini. Pertahankan semangatmu!',
-      bisindoMasteryPercentage: _stats.bisindoMasteryPercentage,
-      fingerAlphabetPercentage: _stats.fingerAlphabetPercentage,
-      dailySignPercentage: _stats.dailySignPercentage,
-      deafConversationPercentage: _stats.deafConversationPercentage,
-      movementAccuracyPercentage: _stats.movementAccuracyPercentage,
-      badges: _stats.badges,
+      streakBannerMotivation: streak > 0
+          ? 'Luar biasa! Kamu konsisten $streak hari berturut-turut minggu ini. Pertahankan semangatmu!'
+          : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
+      bisindoMasteryPercentage: 0,
+      fingerAlphabetPercentage: 0,
+      dailySignPercentage: 0,
+      deafConversationPercentage: 0,
+      movementAccuracyPercentage: 0,
+      badges: const [],
     );
 
     notifyListeners();
@@ -125,9 +123,24 @@ class ProfileViewModel extends ChangeNotifier {
   }
 
   Future<void> refreshStats() async {
-    int? realCount;
-    if (dictionaryRepository != null) {
-      realCount = await dictionaryRepository!.getTotalSignCount();
+    // 1. Profil dari database Supabase (tabel profiles): XP, level, streak.
+    // Akun baru di database: level 1, xp 0, streak 0.
+    Map<String, dynamic>? supabaseProfile;
+    Set<String> supabaseBadges = {};
+    if (supabaseService != null) {
+      supabaseProfile = await supabaseService!.getProfile();
+      supabaseBadges = await supabaseService!.getUserBadgeNames();
+    }
+
+    // 2. Kata yang dikuasai = jumlah isyarat di modul yang sudah selesai.
+    int? masteredCount;
+    if (lessonRepository != null) {
+      try {
+        final lessons = await lessonRepository!.getLessons();
+        masteredCount = lessons
+            .where((l) => l.isCompleted)
+            .fold<int>(0, (sum, l) => sum + l.signs.length);
+      } catch (_) {}
     }
 
     if (userRepository != null && currentUser != null) {
@@ -142,7 +155,7 @@ class ProfileViewModel extends ChangeNotifier {
       final movementAcc =
           (practiceStats['movementAccuracyPercentage'] as int?) ?? _stats.movementAccuracyPercentage;
 
-      String masteryLabel = 'Taraf Mahir Muda';
+      String masteryLabel = 'Taraf Pemula';
       if (_stats.bisindoMasteryPercentage >= 85 && cameraAcc >= 90.0) {
         masteryLabel = 'Taraf Mahir';
       } else if (_stats.bisindoMasteryPercentage >= 70) {
@@ -154,7 +167,7 @@ class ProfileViewModel extends ChangeNotifier {
       }
 
       final streak = streakData['currentStreak'] ?? _stats.streakDays;
-      final maxStreak = streakData['maxStreak'] ?? 24;
+      final maxStreak = streakData['maxStreak'] ?? streak;
 
       final weeklyActivityList = (studyData['weeklyActivity'] as List?)
           ?.map((e) => DailyActivityItem(
@@ -185,29 +198,65 @@ class ProfileViewModel extends ChangeNotifier {
             allBadgesList.where((b) => b.isUnlocked && b.isDisplayed).toList();
       }
 
+      // Angka dari Supabase lebih diutamakan daripada angka lokal.
+      final supabaseXp = supabaseProfile == null
+          ? null
+          : int.tryParse(supabaseProfile['xp']?.toString() ?? '');
+      final supabaseLevel = supabaseProfile == null
+          ? null
+          : int.tryParse(supabaseProfile['level']?.toString() ?? '');
+      final supabaseStreak = supabaseProfile == null
+          ? null
+          : int.tryParse(supabaseProfile['streak']?.toString() ?? '');
+      final shownStreak = supabaseStreak ?? streak;
+      final shownBadges = supabaseBadges.isNotEmpty
+          ? allBadgesList
+              .where((b) => supabaseBadges.contains(b.title))
+              .map((b) => b.copyWith(isUnlocked: true, isDisplayed: true))
+              .toList()
+          : displayedBadges;
+
       _stats = _stats.copyWith(
-        masteredSignsCount: realCount ?? _stats.masteredSignsCount,
-        totalXp: xpLevelData['totalXp'] as int? ?? _stats.totalXp,
-        level: xpLevelData['level'] as int? ?? _stats.level,
+        masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
+        totalXp: supabaseXp ?? xpLevelData['totalXp'] as int? ?? _stats.totalXp,
+        level: supabaseLevel ?? xpLevelData['level'] as int? ?? _stats.level,
         tier: xpLevelData['tier'] as String? ?? _stats.tier,
         honorTitle: xpLevelData['honorTitle'] as String? ?? _stats.honorTitle,
         cameraAccuracy: cameraAcc,
         movementAccuracyPercentage: movementAcc,
         masteryTierLabel: masteryLabel,
-        streakDays: streak,
+        streakDays: shownStreak,
         streakRecord: 'Rekor $maxStreak hr',
         weeklyStudyDuration:
             studyData['weeklyStudyDuration'] as String? ?? _stats.weeklyStudyDuration,
         dailyTarget: studyData['dailyTarget'] as String? ?? _stats.dailyTarget,
         dailyTargetMet: studyData['dailyTargetMet'] as bool? ?? _stats.dailyTargetMet,
         weeklyActivity: weeklyActivityList,
-        streakBannerMotivation:
-            'Luar biasa! Kamu konsisten $streak hari berturut-turut. Pertahankan semangatmu!',
+        streakBannerMotivation: shownStreak > 0
+            ? 'Luar biasa! Kamu konsisten $shownStreak hari berturut-turut. Pertahankan semangatmu!'
+            : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
         allBadges: allBadgesList,
-        badges: displayedBadges,
+        badges: shownBadges,
       );
-    } else if (realCount != null) {
-      _stats = _stats.copyWith(masteredSignsCount: realCount);
+    } else if (supabaseProfile != null) {
+      final supabaseXp =
+          int.tryParse(supabaseProfile['xp']?.toString() ?? '') ?? 0;
+      final supabaseLevel =
+          int.tryParse(supabaseProfile['level']?.toString() ?? '') ?? 1;
+      final supabaseStreak =
+          int.tryParse(supabaseProfile['streak']?.toString() ?? '') ?? 0;
+      _stats = _stats.copyWith(
+        masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
+        totalXp: supabaseXp,
+        level: supabaseLevel,
+        streakDays: supabaseStreak,
+        streakRecord: 'Rekor $supabaseStreak hr',
+        streakBannerMotivation: supabaseStreak > 0
+            ? 'Luar biasa! Kamu konsisten $supabaseStreak hari berturut-turut. Pertahankan semangatmu!'
+            : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
+      );
+    } else if (masteredCount != null) {
+      _stats = _stats.copyWith(masteredSignsCount: masteredCount);
     }
 
     if (lessonRepository != null) {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:isyarat/data/models/quiz_result_dto.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 import 'package:isyarat/ui/core/theme/app_colors.dart';
@@ -12,29 +14,62 @@ import 'package:isyarat/ui/core/widgets/primary_button.dart';
 import 'package:isyarat/ui/features/practice/views/practice_result_view.dart';
 import 'package:isyarat/ui/features/quiz/view_models/quiz_view_model.dart';
 
-class QuizView extends StatelessWidget {
+class QuizView extends StatefulWidget {
   final String chapterTitle;
   final String lessonId;
   final QuizViewModel? viewModel;
 
   const QuizView({
     super.key,
-    this.chapterTitle = 'Bab 4: Sehari-hari',
-    this.lessonId = 'lesson_4',
+    this.chapterTitle = 'Kuis',
+    this.lessonId = '',
     this.viewModel,
   });
 
   @override
-  Widget build(BuildContext context) {
-    if (viewModel != null) {
-      return ChangeNotifierProvider<QuizViewModel>.value(
-        value: viewModel!,
-        child: _QuizContent(chapterTitle: chapterTitle, lessonId: lessonId),
-      );
+  State<QuizView> createState() => _QuizViewState();
+}
+
+class _QuizViewState extends State<QuizView> {
+  QuizViewModel? _vm;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.viewModel != null) {
+      _vm = widget.viewModel;
+      return;
     }
-    return ChangeNotifierProvider<QuizViewModel>(
-      create: (_) => QuizViewModel(),
-      child: _QuizContent(chapterTitle: chapterTitle, lessonId: lessonId),
+    _loadQuestions();
+  }
+
+  /// Muat soal dari bank soal di database (tabel quiz_questions).
+  /// lessonId berupa UUID modul -> soal modul itu saja.
+  /// Kuis harian (lessonId bukan UUID) -> semua soal dari bank soal.
+  Future<void> _loadQuestions() async {
+    SupabaseService? supabase;
+    try {
+      supabase = context.read<SupabaseService>();
+    } catch (_) {}
+    final isModuleId = widget.lessonId.contains('-');
+    final vm = await QuizViewModel.fromDatabase(
+      supabase: supabase,
+      lessonId: isModuleId ? widget.lessonId : null,
+    );
+    if (mounted) {
+      setState(() => _vm = vm);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = _vm ?? QuizViewModel();
+    return ChangeNotifierProvider<QuizViewModel>.value(
+      value: vm,
+      child: _QuizContent(
+        chapterTitle: widget.chapterTitle,
+        lessonId: widget.lessonId,
+      ),
     );
   }
 }
@@ -45,7 +80,34 @@ class _QuizContent extends StatelessWidget {
 
   const _QuizContent({required this.chapterTitle, required this.lessonId});
 
-  void _finishQuiz(BuildContext context, QuizViewModel vm) {
+  /// Selesai kuis: simpan hasil ke database (quiz_results), tambah XP
+  /// (10 XP per jawaban benar), dan catat hari belajar + streak
+  /// (aturan hari berturut-turut, dari Supabase).
+  Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
+    int streakDays = 0;
+    try {
+      final supabase = context.read<SupabaseService>();
+      final result = await supabase.recordStudyDay(xpToAdd: vm.earnedXp);
+      streakDays = result['streak'] ?? 0;
+      await supabase.saveQuizResult(
+        QuizResultDto(
+          id: '',
+          lessonId: lessonId,
+          skor: vm.correctCount,
+          totalSoal: vm.questions.length,
+          waktu: DateTime.now().toIso8601String(),
+          jawabanBenar: vm.correctCount,
+          jawabanSalah: vm.wrongCount,
+          quizId: lessonId.isEmpty ? null : lessonId,
+        ),
+      );
+      await supabase.awardBadge('Kuis Pertama');
+      if (vm.questions.isNotEmpty &&
+          vm.correctCount == vm.questions.length) {
+        await supabase.awardBadge('Kuis Sempurna');
+      }
+    } catch (_) {}
+
     try {
       final userRepo = context.read<UserRepository>();
       final storage = context.read<LocalStorageService>();
@@ -53,7 +115,7 @@ class _QuizContent extends StatelessWidget {
       if (user != null) {
         userRepo.recordStudyTime(
           userId: user.id,
-          durationSeconds: 135,
+          durationSeconds: vm.elapsedSeconds,
           xpEarned: vm.earnedXp,
         );
       }
@@ -63,6 +125,20 @@ class _QuizContent extends StatelessWidget {
         ? 0
         : ((vm.correctCount / vm.questions.length) * 100).round();
 
+    // Rekomendasi isyarat: isyarat dari soal pertama yang dijawab salah
+    // di kuis ini (bukan lagi 'TERIMA KASIH' yang tetap untuk semua kuis).
+    String recommendationSign = '';
+    for (var i = 0; i < vm.questions.length; i++) {
+      final answer = vm.getUserAnswer(i);
+      if (answer == null || answer != vm.questions[i].correctOptionIndex) {
+        recommendationSign = vm.questions[i].signWord;
+        break;
+      }
+    }
+    recommendationSign = recommendationSign.isEmpty && vm.questions.isNotEmpty
+        ? vm.questions.last.signWord
+        : recommendationSign;
+
     final evaluation = PracticeEvaluation(
       id: 'eval_quiz_${DateTime.now().millisecondsSinceEpoch}',
       lessonId: lessonId,
@@ -70,15 +146,15 @@ class _QuizContent extends StatelessWidget {
       score: vm.correctCount,
       totalQuestions: vm.questions.length,
       xpGained: vm.earnedXp,
-      streakDays: 5,
-      durationSeconds: 135,
+      streakDays: streakDays,
+      durationSeconds: vm.elapsedSeconds,
       correctCount: vm.correctCount,
       needsImprovementCount: vm.wrongCount,
       aiPrecision: scorePercentage,
       aiRecommendation: scorePercentage >= 70
           ? 'Pemahaman kosakata BISINDO Anda sangat solid! Anda siap lanjut ke materi tingkat berikutnya.'
           : 'Perbanyak latihan bentuk tangan dan ritme gerakan untuk memperkuat akurasi pengenalan.',
-      recommendationSign: 'TERIMA KASIH',
+      recommendationSign: recommendationSign,
       items: vm.questions.asMap().entries.map((entry) {
         final idx = entry.key;
         final q = entry.value;
@@ -101,7 +177,7 @@ class _QuizContent extends StatelessWidget {
           userAnswer: userAnswerText,
           correctAnswer: correctAnswerText,
           isCorrect: isCorrect,
-          accuracy: isCorrect ? 0.95 : 0.35,
+          accuracy: isCorrect ? 1.0 : 0.0,
           feedback: isCorrect
               ? 'Jawaban tepat: $correctAnswerText. ${q.explanation}'
               : 'Jawaban Anda: $userAnswerText. Kunci jawaban: $correctAnswerText. ${q.explanation}',
@@ -148,6 +224,44 @@ class _QuizContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<QuizViewModel>();
+
+    if (vm.isLoading) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: Text(chapterTitle, style: AppTypography.headlineMd),
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!vm.hasQuestions) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: Text(chapterTitle, style: AppTypography.headlineMd),
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Belum ada soal kuis untuk modul ini di database.\n'
+              'Soal kuis ditambahkan lewat tabel quiz_questions.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+
     final q = vm.currentQuestion;
 
     return Scaffold(
@@ -196,7 +310,7 @@ class _QuizContent extends StatelessWidget {
                     content: const Text(
                       '• Anda memiliki 3 kesempatan (nyawa).\n'
                       '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
-                      '• Setiap jawaban benar memberikan +20 XP.\n'
+                      '• Setiap jawaban benar memberikan +10 XP.\n'
                       '• Kuis berakhir jika kesempatan habis.',
                     ),
                     actions: [
@@ -231,7 +345,7 @@ class _QuizContent extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
           // XP Badge
           Tooltip(
-            message: '+20 XP per jawaban benar',
+            message: '+10 XP per jawaban benar',
             child: Container(
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -1,1 +1,531 @@
-PLACEHOLDER
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/lesson_dto.dart';
+import '../models/quiz_result_dto.dart';
+import '../models/sign_dto.dart';
+import '../models/user_dto.dart';
+import 'local_storage_service.dart';
+
+/// Service Backend terpadu menggunakan Supabase
+/// Menyediakan Autentikasi (GoTrue) dan Database (PostgREST)
+/// Dilengkapi otomatis fallback ke cache offline (LocalStorageService)
+class SupabaseService {
+  final SupabaseClient _client;
+  final LocalStorageService _storage;
+
+  SupabaseService(this._client, this._storage);
+
+  SupabaseClient get client => _client;
+
+  // --- 1. Autentikasi Pengguna (GoTrue) ---
+
+  User? get currentAuthUser => _client.auth.currentUser;
+  bool get isAuthenticated => currentAuthUser != null;
+
+  Stream<AuthState> get onAuthStateChange => _client.auth.onAuthStateChange;
+
+  Future<UserDto> signUp({
+    required String nama,
+    required String email,
+    required String password,
+  }) async {
+    final response = await _client.auth.signUp(
+      email: email.trim().toLowerCase(),
+      password: password,
+      data: {'nama': nama},
+    );
+
+    final user = response.user;
+    if (user == null) {
+      throw const AuthException('Pendaftaran gagal. Silakan coba kembali.');
+    }
+
+    final userDto = UserDto(
+      id: user.id,
+      nama: nama,
+      email: user.email ?? email,
+      passwordHash: '', // Dikelola aman oleh Supabase Auth
+      dibuatPada: user.createdAt,
+    );
+
+    await _storage.saveUser(userDto);
+    await ensureProfile(nama: nama);
+    return userDto;
+  }
+
+  Future<UserDto> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _client.auth.signInWithPassword(
+      email: email.trim().toLowerCase(),
+      password: password,
+    );
+
+    final user = response.user;
+    if (user == null) {
+      throw const AuthException('Login gagal. Email atau kata sandi tidak cocok.');
+    }
+
+    // Ambil data profil dari public.profiles
+    String nama = 'Pengguna Isyarat';
+    try {
+      final profile = await _client
+          .from('profiles')
+          .select('nama')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (profile != null && profile['nama'] != null) {
+        nama = profile['nama'].toString();
+      }
+    } catch (_) {
+      nama = user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat';
+    }
+
+    final userDto = UserDto(
+      id: user.id,
+      nama: nama,
+      email: user.email ?? email,
+      passwordHash: '',
+      dibuatPada: user.createdAt,
+    );
+
+    await _storage.saveUser(userDto);
+    await ensureProfile(nama: nama);
+    return userDto;
+  }
+
+  Future<void> signOut() async {
+    await _client.auth.signOut();
+    await _storage.clearSession();
+  }
+
+  // --- 2. Materi Pelajaran (/lessons) & Cache Offline ---
+
+  Future<List<LessonDto>> getLessons() async {
+    try {
+      final data = await _client
+          .from('lessons')
+          .select('*, signs(*)')
+          .order('urutan', ascending: true);
+
+      final lessons = (data as List)
+          .map((item) => LessonDto.fromJson(item as Map<String, dynamic>))
+          .toList();
+
+      // Simpan ke cache lokal untuk akses offline
+      await _storage.saveCachedLessons(lessons);
+      return lessons;
+    } catch (e) {
+      // Fallback ke cache lokal jika offline
+      final cached = _storage.getCachedLessons();
+      if (cached != null && cached.isNotEmpty) {
+        return cached;
+      }
+      rethrow;
+    }
+  }
+
+  // --- 3. Kamus Isyarat (/signs) & Cache Offline ---
+
+  Future<List<SignDto>> getSigns() async {
+    try {
+      final data = await _client
+          .from('signs')
+          .select('*')
+          .order('label', ascending: true);
+
+      final signs = (data as List)
+          .map((item) => SignDto.fromJson(item as Map<String, dynamic>))
+          .toList();
+
+      // Simpan ke cache lokal untuk akses offline
+      await _storage.saveCachedSigns(signs);
+      return signs;
+    } catch (e) {
+      // Fallback ke cache lokal jika offline
+      final cached = _storage.getCachedSigns();
+      if (cached != null && cached.isNotEmpty) {
+        return cached;
+      }
+      rethrow;
+    }
+  }
+
+  // --- 4. Riwayat & Simpan Hasil Kuis (/quiz_results) ---
+
+  static bool _looksLikeUuid(String value) {
+    return RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(value);
+  }
+
+  Future<QuizResultDto> saveQuizResult(QuizResultDto result) async {
+    final user = currentAuthUser;
+    // lesson_id di tabel quiz_results bertipe UUID dan wajib diisi.
+    // Kuis harian memakai lessonId 'daily_quiz_1' (bukan UUID), jadi
+    // hasilnya tidak bisa disimpan ke tabel ini. XP, streak, dan lencana
+    // tetap dicatat lewat recordStudyDay / awardBadge di pemanggil.
+    if (!_looksLikeUuid(result.lessonId)) {
+      return result;
+    }
+    final payload = {
+      'lesson_id': result.lessonId,
+      'skor': result.skor,
+      'total_soal': result.totalSoal,
+      'jawaban_benar': result.jawabanBenar,
+      'jawaban_salah': result.jawabanSalah,
+      if (result.quizId != null) 'quiz_id': result.quizId,
+      if (user != null) 'user_id': user.id,
+    };
+
+    final inserted = await _client
+        .from('quiz_results')
+        .insert(payload)
+        .select()
+        .single();
+
+    return QuizResultDto(
+      id: inserted['id'].toString(),
+      lessonId: inserted['lesson_id'].toString(),
+      skor: int.tryParse(inserted['skor'].toString()) ?? result.skor,
+      totalSoal: int.tryParse(inserted['total_soal'].toString()) ?? result.totalSoal,
+      waktu: inserted['created_at'].toString(),
+      jawabanBenar:
+          int.tryParse(inserted['jawaban_benar']?.toString() ?? '') ?? result.jawabanBenar,
+      jawabanSalah:
+          int.tryParse(inserted['jawaban_salah']?.toString() ?? '') ?? result.jawabanSalah,
+      quizId: inserted['quiz_id']?.toString() ?? result.quizId,
+    );
+  }
+
+  Future<List<QuizResultDto>> getQuizResults() async {
+    final user = currentAuthUser;
+    if (user == null) return [];
+
+    final data = await _client
+        .from('quiz_results')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', ascending: false);
+
+    return (data as List).map((item) {
+      final map = item as Map<String, dynamic>;
+      return QuizResultDto(
+        id: map['id'].toString(),
+        lessonId: map['lesson_id'].toString(),
+        skor: int.tryParse(map['skor'].toString()) ?? 0,
+        totalSoal: int.tryParse(map['total_soal'].toString()) ?? 0,
+        waktu: map['created_at'].toString(),
+      );
+    }).toList();
+  }
+
+  // --- 5. Profil pengguna (/profiles): XP, level, streak ---
+
+  /// Level dari total XP: tiap 100 XP naik 1 level.
+  /// XP 0-99 = level 1, 100-199 = level 2, dan seterusnya.
+  /// Rumus ini sama dengan fungsi hitung_level_dari_xp di database.
+  static int levelForXp(int xp) => 1 + (xp < 0 ? 0 : xp) ~/ 100;
+
+  /// Ambil baris profil pengguna yang sedang login.
+  /// Akun baru: level 1, xp 0, streak 0 (sesuai default database).
+  Future<Map<String, dynamic>?> getProfile() async {
+    final user = currentAuthUser;
+    if (user == null) return null;
+    try {
+      final row = await _client
+          .from('profiles')
+          .select('id, nama, email, level, xp, streak, progres')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (row == null) return null;
+      return Map<String, dynamic>.from(row as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pastikan baris profiles ada untuk pengguna yang sedang login.
+  /// Kalau barisnya belum ada (misalnya trigger handle_new_user belum
+  /// sempat membuatkan saat daftar), update XP/streak di recordStudyDay
+  /// tidak mengubah apa pun karena tidak ada baris yang di-update —
+  /// dan kegagalan itu tidak terlihat karena ditelan catch. Jadi di
+  /// sini barisnya dibuat dulu (upsert) kalau belum ada.
+  Future<void> ensureProfile({String? nama}) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      final existing = await _client
+          .from('profiles')
+          .select('id')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (existing != null) return;
+      await _client.from('profiles').upsert({
+        'id': user.id,
+        'nama': nama ?? user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat',
+        'email': user.email ?? '',
+        'level': 1,
+        'xp': 0,
+        'streak': 0,
+        'progres': <String, dynamic>{},
+      }, onConflict: 'id');
+    } catch (_) {}
+  }
+
+  /// Catat satu hari belajar + tambah XP (boleh 0).
+  /// Streak: +1 kalau belajar di hari berikutnya secara berturut-turut,
+  /// tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada hari
+  /// yang terlewat. Tanggal belajar terakhir disimpan di kolom progres.
+  Future<Map<String, int>> recordStudyDay({int xpToAdd = 0}) async {
+    final user = currentAuthUser;
+    if (user == null) return {'xp': 0, 'level': 1, 'streak': 0};
+    await ensureProfile();
+    final profile = await getProfile();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var xp = int.tryParse(profile?['xp']?.toString() ?? '0') ?? 0;
+    var streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
+    final progres = profile?['progres'] is Map
+        ? Map<String, dynamic>.from(profile!['progres'] as Map)
+        : <String, dynamic>{};
+    final lastStr = progres['last_study_date']?.toString();
+    final last = lastStr == null ? null : DateTime.tryParse(lastStr);
+    final lastDay = last == null ? null : DateTime(last.year, last.month, last.day);
+    if (lastDay == null || today.difference(lastDay).inDays > 1) {
+      streak = 1;
+    } else if (today.difference(lastDay).inDays == 1) {
+      streak = streak + 1;
+    }
+    xp = xp + xpToAdd;
+    progres['last_study_date'] = today.toIso8601String();
+    await _client.from('profiles').update({
+      'xp': xp,
+      'level': levelForXp(xp),
+      'streak': streak,
+      'progres': progres,
+    }).eq('id', user.id);
+    return {'xp': xp, 'level': levelForXp(xp), 'streak': streak};
+  }
+
+  // --- 6. Bank soal kuis (/quiz_questions) ---
+
+  /// Ambil soal kuis dari database. Satu bank soal dipakai kuis modul
+  /// dan kuis harian, supaya soalnya tidak diulang-ulang di dua tempat.
+  /// Filter dengan lessonId (UUID modul) atau modul ('Abjad'/'Angka'/
+  /// 'Sapaan'); tanpa filter, semua soal dikembalikan.
+  Future<List<Map<String, dynamic>>> getQuizQuestions({
+    String? lessonId,
+    String? modul,
+  }) async {
+    try {
+      var query = _client.from('quiz_questions').select('*');
+      if (lessonId != null && lessonId.isNotEmpty) {
+        query = query.eq('lesson_id', lessonId);
+      }
+      if (modul != null && modul.isNotEmpty) {
+        query = query.eq('modul', modul);
+      }
+      final data = await query.order('urutan', ascending: true);
+      return (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // --- 7. Lencana (/badges, /user_badges) ---
+
+  Future<List<Map<String, dynamic>>> getBadges() async {
+    try {
+      final data = await _client.from('badges').select('*').order('nama');
+      return (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Nama lencana yang sudah didapat pengguna yang sedang login.
+  Future<Set<String>> getUserBadgeNames() async {
+    final user = currentAuthUser;
+    if (user == null) return {};
+    try {
+      final data = await _client
+          .from('user_badges')
+          .select('badges(nama)')
+          .eq('user_id', user.id);
+      final names = <String>{};
+      for (final item in (data as List)) {
+        final badge = (item as Map)['badges'];
+        if (badge is Map && badge['nama'] != null) {
+          names.add(badge['nama'].toString());
+        }
+      }
+      return names;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Beri lencana ke pengguna (sekali saja; kalau sudah punya, diam).
+  Future<void> awardBadge(String badgeName) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      final badge = await _client
+          .from('badges')
+          .select('id')
+          .eq('nama', badgeName)
+          .maybeSingle();
+      if (badge == null) return;
+      final existing = await _client
+          .from('user_badges')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('badge_id', (badge as Map)['id'].toString())
+          .maybeSingle();
+      if (existing != null) return;
+      await _client.from('user_badges').insert({
+        'user_id': user.id,
+        'badge_id': (badge as Map)['id'].toString(),
+      });
+    } catch (_) {}
+  }
+
+  // --- 8. Notifikasi (/notifications) ---
+
+  /// Template notifikasi dari database (hanya yang aktif).
+  /// Isinya 4 template "pertama kali" — tidak ada "Modul Bab 4 Tersedia".
+  Future<List<Map<String, dynamic>>> getNotifications() async {
+    try {
+      final data = await _client
+          .from('notifications')
+          .select('*')
+          .eq('aktif', true)
+          .order('created_at', ascending: true);
+      return (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // --- 9. Progres belajar (/user_progress) ---
+
+  Future<Map<String, Map<String, dynamic>>> getUserProgress() async {
+    final user = currentAuthUser;
+    if (user == null) return {};
+    try {
+      final data = await _client
+          .from('user_progress')
+          .select('*')
+          .eq('user_id', user.id);
+      final map = <String, Map<String, dynamic>>{};
+      for (final item in (data as List)) {
+        final row = Map<String, dynamic>.from(item as Map);
+        map[row['lesson_id'].toString()] = row;
+      }
+      return map;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveUserProgress({
+    required String lessonId,
+    required int persen,
+    required bool selesai,
+  }) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      await _client.from('user_progress').upsert({
+        'user_id': user.id,
+        'lesson_id': lessonId,
+        'persen': persen.clamp(0, 100),
+        'selesai': selesai,
+        'updated_at': DateTime.now().toIso8601String(),
+      }, onConflict: 'user_id,lesson_id');
+    } catch (_) {}
+  }
+
+  // --- 10. Riwayat Penerjemah (/translation_history) ---
+
+  Future<void> saveTranslationHistory({
+    String? teksAsli,
+    required String teksHasil,
+  }) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      await _client.from('translation_history').insert({
+        'user_id': user.id,
+        if (teksAsli != null) 'teks_asli': teksAsli,
+        'teks_hasil': teksHasil,
+      });
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>> getTranslationHistory() async {
+    final user = currentAuthUser;
+    if (user == null) return [];
+    try {
+      final data = await _client
+          .from('translation_history')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(50);
+      return (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // --- 11. Bookmark Kamus (/bookmarks) ---
+
+  Future<void> saveBookmark(String signId) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      await _client.from('bookmarks').upsert({
+        'user_id': user.id,
+        'sign_id': signId,
+      }, onConflict: 'user_id,sign_id');
+    } catch (_) {}
+  }
+
+  Future<void> deleteBookmark(String signId) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    try {
+      await _client
+          .from('bookmarks')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('sign_id', signId);
+    } catch (_) {}
+  }
+
+  Future<Set<String>> getBookmarkedSignIds() async {
+    final user = currentAuthUser;
+    if (user == null) return {};
+    try {
+      final data = await _client
+          .from('bookmarks')
+          .select('sign_id')
+          .eq('user_id', user.id);
+      return (data as List)
+          .map((item) => (item as Map)['sign_id'].toString())
+          .toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+}

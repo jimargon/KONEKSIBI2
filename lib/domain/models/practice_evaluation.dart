@@ -39,6 +39,12 @@ class PracticeEvaluation {
   final String aiRecommendation;
   final String recommendationSign;
   final List<SignEvaluationItem> items;
+  /// Lencana yang BARU terbuka di sesi ini (untuk ditampilkan di
+  /// layar hasil + notifikasi). Kosong kalau tidak ada yang baru.
+  final List<String> newBadges;
+  /// False kalau XP gagal tersimpan ke database (layar hasil harus
+  /// jujur, bukan menampilkan +XP seolah sudah tersimpan).
+  final bool xpSaved;
 
   const PracticeEvaluation({
     required this.id,
@@ -55,6 +61,8 @@ class PracticeEvaluation {
     required this.aiRecommendation,
     required this.recommendationSign,
     required this.items,
+    this.newBadges = const [],
+    this.xpSaved = true,
   });
 
   double get accuracyPercentage {

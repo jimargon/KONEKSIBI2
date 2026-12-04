@@ -15,6 +15,10 @@ class QuizQuestion {
   final String? signCategory;
   final String? gestureDirectionHint;
   final String? visualAssetUrl;
+  /// Deskripsi gerakan isyarat yang ditanyakan, dari tabel signs
+  /// (dipakai kalau soal tidak punya gambar/video, supaya soal tetap
+  /// bisa dijawab dari deskripsi). Null kalau tidak ada deskripsi.
+  final String? signDescription;
   final List<QuizOption> options;
   final int correctOptionIndex;
   final String explanation;
@@ -27,6 +31,7 @@ class QuizQuestion {
     this.signCategory = 'BISINDO • 1 Tangan',
     this.gestureDirectionHint = 'Arah: Dagu ke Depan',
     this.visualAssetUrl,
+    this.signDescription,
     required this.options,
     required this.correctOptionIndex,
     required this.explanation,

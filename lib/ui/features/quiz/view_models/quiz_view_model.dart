@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:isyarat/data/models/sign_dto.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 
@@ -57,10 +58,55 @@ class QuizViewModel extends ChangeNotifier {
         vm._questions = const [];
       }
     }
+    // Isi gambar/deskripsi dari tabel signs kalau soal tidak punya
+    // gambar sendiri: tanpa ini, soal "Tebak Isyarat Ini" hanya
+    // menampilkan ikon tangan dan tidak bisa dijawab dari gambar.
+    // Gambar soal tetap diutamakan kalau ada di quiz_questions.
+    if (supabase != null && vm._questions.isNotEmpty) {
+      try {
+        final signs = await supabase.getSigns();
+        final byLabel = <String, SignDto>{};
+        for (final s in signs) {
+          byLabel[s.label.trim().toUpperCase()] = s;
+        }
+        vm._questions = vm._questions.map((q) {
+          final sign = byLabel[q.signWord.trim().toUpperCase()];
+          if (sign == null) return q;
+          final fallbackImage =
+              sign.gambarUrl.isEmpty ? null : sign.gambarUrl;
+          return QuizQuestion(
+            id: q.id,
+            prompt: q.prompt,
+            signWord: q.signWord,
+            signCategory: q.signCategory,
+            gestureDirectionHint: q.gestureDirectionHint,
+            visualAssetUrl: (q.visualAssetUrl == null ||
+                    q.visualAssetUrl!.isEmpty)
+                ? fallbackImage
+                : q.visualAssetUrl,
+            signDescription: _cleanDescription(sign.deskripsiGerakan),
+            options: q.options,
+            correctOptionIndex: q.correctOptionIndex,
+            explanation: q.explanation,
+            audioPronunciationDuration: q.audioPronunciationDuration,
+          );
+        }).toList();
+      } catch (_) {}
+    }
     vm._hasQuestions = vm._questions.isNotEmpty;
     vm._isLoading = false;
     vm.notifyListeners();
     return vm;
+  }
+
+  /// Deskripsi dari tabel signs: yang masih "Perlu validasi" bukan
+  /// deskripsi gerakan, jadi dianggap tidak ada (soal menampilkan
+  /// "Gambar & deskripsi belum tersedia" dengan jujur).
+  static String? _cleanDescription(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    if (t.toLowerCase().startsWith('perlu validasi')) return null;
+    return t;
   }
 
   /// Satu baris quiz_questions -> satu QuizQuestion.

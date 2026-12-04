@@ -159,17 +159,22 @@ class SupabaseService {
     ).hasMatch(value);
   }
 
+  /// UUID kosong untuk kuis harian: lesson_id di tabel quiz_results
+  /// bertipe UUID dan wajib diisi, sementara kuis harian memakai
+  /// lessonId 'daily_quiz_1' (bukan UUID). Hasil kuis harian tetap
+  /// dicatat dengan UUID ini (quiz_id menyimpan 'daily_quiz_1'
+  /// aslinya), supaya notifikasi "Kuis Pertama Selesai" dan lencana
+  /// juga muncul untuk kuis harian.
+  static const String _dailyQuizLessonId =
+      '00000000-0000-0000-0000-000000000000';
+
   Future<QuizResultDto> saveQuizResult(QuizResultDto result) async {
     final user = currentAuthUser;
-    // lesson_id di tabel quiz_results bertipe UUID dan wajib diisi.
-    // Kuis harian memakai lessonId 'daily_quiz_1' (bukan UUID), jadi
-    // hasilnya tidak bisa disimpan ke tabel ini. XP, streak, dan lencana
-    // tetap dicatat lewat recordStudyDay / awardBadge di pemanggil.
-    if (!_looksLikeUuid(result.lessonId)) {
-      return result;
-    }
+    final lessonId = _looksLikeUuid(result.lessonId)
+        ? result.lessonId
+        : _dailyQuizLessonId;
     final payload = {
-      'lesson_id': result.lessonId,
+      'lesson_id': lessonId,
       'skor': result.skor,
       'total_soal': result.totalSoal,
       'jawaban_benar': result.jawabanBenar,
@@ -277,35 +282,75 @@ class SupabaseService {
   /// Streak: +1 kalau belajar di hari berikutnya secara berturut-turut,
   /// tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada hari
   /// yang terlewat. Tanggal belajar terakhir disimpan di kolom progres.
+  ///
+  /// PENTING: setelah update, hasilnya DIBACA ULANG dan diperiksa.
+  /// Update PostgREST yang terhalang RLS berhasil tanpa error tapi
+  /// tidak mengubah baris apa pun — tanpa pemeriksaan ini kegagalan
+  /// itu tidak terlihat dan layar hasil tetap menampilkan "+50 XP"
+  /// seolah sudah tersimpan. Kalau nilai belum naik, update dicoba
+  /// sekali lagi dengan bacaan terbaru. 'saved' = 1 kalau XP di
+  /// database benar-benar sudah naik.
   Future<Map<String, int>> recordStudyDay({int xpToAdd = 0}) async {
     final user = currentAuthUser;
-    if (user == null) return {'xp': 0, 'level': 1, 'streak': 0};
+    if (user == null) return {'xp': 0, 'level': 1, 'streak': 0, 'saved': 0};
     await ensureProfile();
-    final profile = await getProfile();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    var xp = int.tryParse(profile?['xp']?.toString() ?? '0') ?? 0;
-    var streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
-    final progres = profile?['progres'] is Map
-        ? Map<String, dynamic>.from(profile!['progres'] as Map)
-        : <String, dynamic>{};
-    final lastStr = progres['last_study_date']?.toString();
-    final last = lastStr == null ? null : DateTime.tryParse(lastStr);
-    final lastDay = last == null ? null : DateTime(last.year, last.month, last.day);
-    if (lastDay == null || today.difference(lastDay).inDays > 1) {
-      streak = 1;
-    } else if (today.difference(lastDay).inDays == 1) {
-      streak = streak + 1;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final profile = await getProfile();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      var xp = int.tryParse(profile?['xp']?.toString() ?? '0') ?? 0;
+      var streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
+      final progres = profile?['progres'] is Map
+          ? Map<String, dynamic>.from(profile!['progres'] as Map)
+          : <String, dynamic>{};
+      final lastStr = progres['last_study_date']?.toString();
+      final last = lastStr == null ? null : DateTime.tryParse(lastStr);
+      final lastDay =
+          last == null ? null : DateTime(last.year, last.month, last.day);
+      if (lastDay == null || today.difference(lastDay).inDays > 1) {
+        streak = 1;
+      } else if (today.difference(lastDay).inDays == 1) {
+        streak = streak + 1;
+      }
+      xp = xp + xpToAdd;
+      progres['last_study_date'] = today.toIso8601String();
+      try {
+        await _client.from('profiles').update({
+          'xp': xp,
+          'level': levelForXp(xp),
+          'streak': streak,
+          'progres': progres,
+        }).eq('id', user.id);
+      } catch (_) {
+        break;
+      }
+      final after = await getProfile();
+      if (after == null) {
+        // Baca ulang gagal (misalnya jaringan putus sesaat): tulisnya
+        // kemungkinan sudah masuk, jangan tambah XP dua kali.
+        return {'xp': xp, 'level': levelForXp(xp), 'streak': streak, 'saved': 1};
+      }
+      final afterXp = int.tryParse(after['xp']?.toString() ?? '') ?? -1;
+      if (afterXp == xp) {
+        final afterStreak =
+            int.tryParse(after['streak']?.toString() ?? '') ?? streak;
+        return {
+          'xp': xp,
+          'level': levelForXp(xp),
+          'streak': afterStreak,
+          'saved': 1,
+        };
+      }
+      // Nilai di database belum berubah: ulangi sekali dengan bacaan
+      // terbaru (percobaan kedua membaca ulang di awal loop).
     }
-    xp = xp + xpToAdd;
-    progres['last_study_date'] = today.toIso8601String();
-    await _client.from('profiles').update({
-      'xp': xp,
-      'level': levelForXp(xp),
-      'streak': streak,
-      'progres': progres,
-    }).eq('id', user.id);
-    return {'xp': xp, 'level': levelForXp(xp), 'streak': streak};
+    final current = await getProfile();
+    return {
+      'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
+      'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
+      'streak': int.tryParse(current?['streak']?.toString() ?? '0') ?? 0,
+      'saved': 0,
+    };
   }
 
   // --- 6. Bank soal kuis (/quiz_questions) ---
@@ -371,28 +416,100 @@ class SupabaseService {
   }
 
   /// Beri lencana ke pengguna (sekali saja; kalau sudah punya, diam).
-  Future<void> awardBadge(String badgeName) async {
+  /// Mengembalikan true kalau lencana ini BARU didapat (belum pernah
+  /// ada sebelumnya), false kalau sudah pernah didapat atau gagal.
+  /// Pemanggil memakai nilai ini untuk menampilkan "Lencana terbuka"
+  /// dan notifikasi — hanya untuk yang baru, bukan yang sudah pernah.
+  Future<bool> awardBadge(String badgeName) async {
     final user = currentAuthUser;
-    if (user == null) return;
+    if (user == null) return false;
     try {
       final badge = await _client
           .from('badges')
           .select('id')
           .eq('nama', badgeName)
           .maybeSingle();
-      if (badge == null) return;
+      if (badge == null) return false;
       final existing = await _client
           .from('user_badges')
           .select('id')
           .eq('user_id', user.id)
           .eq('badge_id', (badge as Map)['id'].toString())
           .maybeSingle();
-      if (existing != null) return;
+      if (existing != null) return false;
       await _client.from('user_badges').insert({
         'user_id': user.id,
         'badge_id': (badge as Map)['id'].toString(),
       });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Beri semua lencana yang syaratnya sudah terpenuhi tapi belum
+  /// tercatat di user_badges (misalnya modul sudah 100% sebelum
+  /// perbaikan ini, atau kuis selesai sebelum lencananya ditulis).
+  /// Sekali saja per lencana — awardBadge sudah memeriksa dulu.
+  /// Mengembalikan nama lencana yang BARU didapat.
+  Future<List<String>> syncEarnedBadges() async {
+    final user = currentAuthUser;
+    if (user == null) return [];
+    final newly = <String>[];
+    try {
+      final results = await getQuizResults();
+      if (results.isNotEmpty) {
+        if (await awardBadge('Kuis Pertama')) newly.add('Kuis Pertama');
+        if (results.any((r) => r.totalSoal > 0 && r.skor >= r.totalSoal)) {
+          if (await awardBadge('Kuis Sempurna')) newly.add('Kuis Sempurna');
+        }
+      }
+      final progress = await getUserProgress();
+      final finishedLessons = progress.entries
+          .where((e) => e.value['selesai'] == true)
+          .map((e) => e.key)
+          .toList();
+      if (finishedLessons.isNotEmpty) {
+        if (await awardBadge('Modul Pertama Selesai')) {
+          newly.add('Modul Pertama Selesai');
+        }
+        // Lencana per modul yang sudah selesai.
+        try {
+          final lessons = await getLessons();
+          final kategoriById = <String, String>{
+            for (final l in lessons) l.id.toString(): l.kategori,
+          };
+          const badgeByKategori = {
+            'Abjad': 'Pelajar Abjad',
+            'Angka': 'Pelajar Angka',
+            'Percakapan': 'Penyapa Ramah',
+            'Sapaan': 'Penyapa Ramah',
+          };
+          final seenKategori = <String>{};
+          for (final id in finishedLessons) {
+            final badge = badgeByKategori[kategoriById[id]];
+            if (badge != null && seenKategori.add(badge)) {
+              if (await awardBadge(badge)) newly.add(badge);
+            }
+          }
+        } catch (_) {}
+      }
+      // Lencana streak (dari angka streak yang tersimpan di profil).
+      try {
+        final profile = await getProfile();
+        final streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
+        if (streak >= 30) {
+          if (await awardBadge('Streak 30 Hari')) newly.add('Streak 30 Hari');
+        }
+        if (streak >= 14) {
+          if (await awardBadge('Streak 14 Hari')) newly.add('Streak 14 Hari');
+        }
+        if (streak >= 7) {
+          if (await awardBadge('Streak 7 Hari')) newly.add('Streak 7 Hari');
+        }
+      } catch (_) {}
     } catch (_) {}
+    return newly;
   }
 
   // --- 8. Notifikasi (/notifications) ---

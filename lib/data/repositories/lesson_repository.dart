@@ -116,6 +116,14 @@ class LessonRepository {
     return uniqueLessons;
   }
 
+  /// Hapus progres modul yang di-cache di memori, supaya pemanggilan
+  /// getProgressForLesson berikutnya membaca ulang dari Supabase.
+  /// Dipanggil setelah kuis menyimpan progres baru — tanpa ini, kartu
+  /// modul tetap menampilkan persen lama sampai aplikasi dibuka ulang.
+  void invalidateProgress(String lessonId) {
+    _inMemoryProgress.remove(lessonId);
+  }
+
   Future<Lesson?> getLessonById(String id) async {
     final list = await getLessons();
     try {

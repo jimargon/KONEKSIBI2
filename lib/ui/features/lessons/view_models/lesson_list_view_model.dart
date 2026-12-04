@@ -1,11 +1,40 @@
 import 'package:flutter/material.dart';
 import '../../../../data/repositories/lesson_repository.dart';
+import '../../../../data/services/profile_sync.dart';
 import '../../../../domain/models/lesson.dart';
 
 class LessonListViewModel extends ChangeNotifier {
   final LessonRepository lessonRepository;
 
-  LessonListViewModel({required this.lessonRepository});
+  LessonListViewModel({required this.lessonRepository}) {
+    // Belajar hidup di IndexedStack dan tidak dibuat ulang saat pindah
+    // tab: dengarkan sinyal perubahan progres supaya persen modul dan
+    // streak dimuat ulang dari Supabase setelah kuis selesai.
+    ProfileSync.version.addListener(_onProfileChanged);
+  }
+
+  void _onProfileChanged() {
+    if (_isLoading) {
+      _pendingRefresh = true;
+      return;
+    }
+    fetchLessons();
+  }
+
+  bool _pendingRefresh = false;
+
+  @override
+  void dispose() {
+    ProfileSync.version.removeListener(_onProfileChanged);
+    super.dispose();
+  }
+
+  /// Streak dari Supabase (satu sumber kebenaran dengan Profil).
+  /// 0 dan belum dimuat di awal; dimuat bersama daftar pelajaran.
+  int _streakDays = 0;
+  bool _streakLoaded = false;
+  int get streakDays => _streakDays;
+  bool get streakLoaded => _streakLoaded;
 
   List<Lesson> _lessons = [];
   List<Lesson> get lessons => _lessons;
@@ -97,8 +126,22 @@ class LessonListViewModel extends ChangeNotifier {
         _progressMap[l.id] = await lessonRepository.getProgressForLesson(l);
       }
 
+      try {
+        final profile =
+            await lessonRepository.supabaseService?.getProfile();
+        if (profile != null) {
+          _streakDays =
+              int.tryParse(profile['streak']?.toString() ?? '0') ?? 0;
+          _streakLoaded = true;
+        }
+      } catch (_) {}
+
       _isLoading = false;
       notifyListeners();
+      if (_pendingRefresh) {
+        _pendingRefresh = false;
+        fetchLessons();
+      }
     } catch (e) {
       _isLoading = false;
       _errorMessage = 'Gagal memuat materi: ${e.toString()}';

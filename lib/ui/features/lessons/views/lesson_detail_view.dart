@@ -347,9 +347,38 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
 
+                          // Tombol kuis di atas gambar, supaya langsung
+                          // terlihat tanpa harus gulir sampai bawah
+                          // (tombol yang sama juga ada di bawah).
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.play_circle_outline, size: 18),
+                              label: const Text('Mulai Kuis Bab Ini'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.secondary,
+                                side: const BorderSide(color: AppColors.secondary),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              ),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => QuizView(
+                                      chapterTitle: widget.lesson.judul,
+                                      lessonId: widget.lesson.id,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
                           // Gesture Image Canvas (Menggunakan AspectRatio untuk visualisasi video/cermin)
                           AspectRatio(
-                            aspectRatio: 16 / 10,
+                            aspectRatio: 4 / 3,
                             child: Container(
                               width: double.infinity,
                               decoration: BoxDecoration(

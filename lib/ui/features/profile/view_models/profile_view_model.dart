@@ -5,6 +5,7 @@ import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/database_service.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/data/services/profile_sync.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/app_settings.dart';
 import 'package:isyarat/domain/models/user.dart';
@@ -30,7 +31,21 @@ class ProfileViewModel extends ChangeNotifier {
     this.lessonRepository,
     this.supabaseService,
   })  : _settings = const AppSettings() {
+    // Profil hidup di IndexedStack dan tidak dibuat ulang saat pindah
+    // tab: dengarkan sinyal perubahan progres (misalnya setelah kuis
+    // selesai) supaya angkanya langsung dimuat ulang dari Supabase.
+    ProfileSync.version.addListener(_onProfileChanged);
     _loadInitialState();
+  }
+
+  void _onProfileChanged() {
+    refreshStats();
+  }
+
+  @override
+  void dispose() {
+    ProfileSync.version.removeListener(_onProfileChanged);
+    super.dispose();
   }
 
   UserProfileStats get stats => _stats;
@@ -122,18 +137,39 @@ class ProfileViewModel extends ChangeNotifier {
     refreshStats();
   }
 
+  bool _isRefreshing = false;
+
   Future<void> refreshStats() async {
-    // 1. Profil dari database Supabase (tabel profiles): XP, level, streak.
-    // Akun baru di database: level 1, xp 0, streak 0.
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    try {
+      await _refreshStatsUnsafe();
+    } finally {
+      _isRefreshing = false;
+    }
+  }
+
+  Future<void> _refreshStatsUnsafe() async {
+    // 1. Profil + lencana dari database Supabase, diambil PARALEL.
+    //    Sebelumnya berurutan satu per satu sehingga Profil lama
+    //    dimuat; sekarang sekali jalan dan jauh lebih cepat.
     Map<String, dynamic>? supabaseProfile;
     Set<String> supabaseBadges = {};
+    List<Map<String, dynamic>> supabaseBadgeCatalog = [];
     if (supabaseService != null) {
-      supabaseProfile = await supabaseService!.getProfile();
-      supabaseBadges = await supabaseService!.getUserBadgeNames();
+      final fetched = await Future.wait([
+        supabaseService!.getProfile(),
+        supabaseService!.getUserBadgeNames(),
+        supabaseService!.getBadges(),
+      ]);
+      supabaseProfile = fetched[0] as Map<String, dynamic>?;
+      supabaseBadges = fetched[1] as Set<String>;
+      supabaseBadgeCatalog = fetched[2] as List<Map<String, dynamic>>;
     }
 
-    // 2. Kata yang dikuasai = jumlah isyarat di modul yang sudah selesai.
+    // 2. Kata yang dikuasai + statistik penguasaan modul.
     int? masteredCount;
+    Map<String, int> mastery = {};
     if (lessonRepository != null) {
       try {
         final lessons = await lessonRepository!.getLessons();
@@ -141,8 +177,26 @@ class ProfileViewModel extends ChangeNotifier {
             .where((l) => l.isCompleted)
             .fold<int>(0, (sum, l) => sum + l.signs.length);
       } catch (_) {}
+      try {
+        mastery = await lessonRepository!.getModuleMasteryStats();
+      } catch (_) {}
     }
 
+    // 3. Data lokal (SQLite) — cepat, untuk streak lokal, durasi
+    //    belajar mingguan, dan akurasi kamera.
+    int localStreak = _stats.streakDays;
+    int localMaxStreak = _stats.streakDays;
+    int localXp = _stats.totalXp;
+    int localLevel = _stats.level;
+    String localTier = _stats.tier;
+    String localHonorTitle = _stats.honorTitle;
+    double cameraAcc = _stats.cameraAccuracy;
+    int movementAcc = _stats.movementAccuracyPercentage;
+    String weeklyStudyDuration = _stats.weeklyStudyDuration;
+    String dailyTarget = _stats.dailyTarget;
+    bool dailyTargetMet = _stats.dailyTargetMet;
+    List<DailyActivityItem> weeklyActivityList = _stats.weeklyActivity;
+    List<Map<String, dynamic>> rawBadges = [];
     if (userRepository != null && currentUser != null) {
       final userId = currentUser!.id;
       final streakData = await userRepository!.getUserStreak(userId);
@@ -150,128 +204,131 @@ class ProfileViewModel extends ChangeNotifier {
       final xpLevelData =
           await userRepository!.getUserXpAndLevel(userId, fallbackXp: _stats.totalXp);
       final practiceStats = await userRepository!.getPracticeAccuracyStats(userId);
-      final cameraAcc =
-          (practiceStats['cameraAccuracy'] as num?)?.toDouble() ?? _stats.cameraAccuracy;
-      final movementAcc =
-          (practiceStats['movementAccuracyPercentage'] as int?) ?? _stats.movementAccuracyPercentage;
+      cameraAcc =
+          (practiceStats['cameraAccuracy'] as num?)?.toDouble() ?? cameraAcc;
+      movementAcc =
+          (practiceStats['movementAccuracyPercentage'] as int?) ?? movementAcc;
+      localStreak = streakData['currentStreak'] ?? localStreak;
+      localMaxStreak = streakData['maxStreak'] ?? localStreak;
+      localXp = xpLevelData['totalXp'] as int? ?? localXp;
+      localLevel = xpLevelData['level'] as int? ?? localLevel;
+      localTier = xpLevelData['tier'] as String? ?? localTier;
+      localHonorTitle =
+          xpLevelData['honorTitle'] as String? ?? localHonorTitle;
+      weeklyStudyDuration =
+          studyData['weeklyStudyDuration'] as String? ?? weeklyStudyDuration;
+      dailyTarget = studyData['dailyTarget'] as String? ?? dailyTarget;
+      dailyTargetMet =
+          studyData['dailyTargetMet'] as bool? ?? dailyTargetMet;
+      weeklyActivityList = (studyData['weeklyActivity'] as List?)
+              ?.map((e) => DailyActivityItem(
+                    dayLabel: e['dayLabel'] as String,
+                    percentage: (e['percentage'] as num).toDouble(),
+                    isToday: e['isToday'] as bool,
+                  ))
+              .toList() ??
+          weeklyActivityList;
+      rawBadges = await userRepository!.getUserBadges(userId);
+    }
 
-      String masteryLabel = 'Taraf Pemula';
-      if (_stats.bisindoMasteryPercentage >= 85 && cameraAcc >= 90.0) {
-        masteryLabel = 'Taraf Mahir';
-      } else if (_stats.bisindoMasteryPercentage >= 70) {
-        masteryLabel = 'Taraf Mahir Muda';
-      } else if (_stats.bisindoMasteryPercentage >= 50) {
-        masteryLabel = 'Taraf Madya';
-      } else {
-        masteryLabel = 'Taraf Pemula';
-      }
-
-      final streak = streakData['currentStreak'] ?? _stats.streakDays;
-      final maxStreak = streakData['maxStreak'] ?? streak;
-
-      final weeklyActivityList = (studyData['weeklyActivity'] as List?)
-          ?.map((e) => DailyActivityItem(
-                dayLabel: e['dayLabel'] as String,
-                percentage: (e['percentage'] as num).toDouble(),
-                isToday: e['isToday'] as bool,
+    // 4. Lencana: katalog + status buka dari SUPABASE adalah sumber
+    //    kebenaran (satu-satunya yang ditulis saat kuis selesai).
+    //    Sebelumnya daftar lencana dibaca dari SQLite lokal yang tidak
+    //    pernah dibuka oleh awardBadge, sehingga halaman lencana selalu
+    //    menampilkan 0/12 walau database sudah mencatat lencananya.
+    //    Fallback ke katalog lokal hanya kalau database tidak bisa
+    //    dijangkau (offline).
+    List<AchievementBadge> allBadgesList = _stats.allBadges;
+    if (supabaseBadgeCatalog.isNotEmpty) {
+      allBadgesList = supabaseBadgeCatalog.map((row) {
+        final title = row['nama']?.toString() ?? '';
+        final unlocked = supabaseBadges.contains(title);
+        final description = (row['deskripsi']?.toString().isNotEmpty == true)
+            ? row['deskripsi'].toString()
+            : (row['syarat']?.toString() ?? '');
+        return AchievementBadge(
+          id: row['id']?.toString() ?? title,
+          title: title,
+          description: description,
+          tier: 'Perunggu',
+          iconName: row['ikon']?.toString() ?? 'emoji_events',
+          isUnlocked: unlocked,
+          isDisplayed: unlocked,
+        );
+      }).toList();
+    } else if (rawBadges.isNotEmpty) {
+      allBadgesList = rawBadges
+          .map((b) => AchievementBadge(
+                id: b['badge_id'] as String,
+                title: b['title'] as String,
+                description: b['description'] as String? ?? '',
+                tier: b['tier'] as String? ?? 'Perunggu',
+                iconName: b['icon_name'] as String? ?? 'emoji_events',
+                isUnlocked: (b['is_unlocked'] == 1),
+                isDisplayed: (b['is_displayed'] == 1),
+                unlockedAt: b['unlocked_at'] as String?,
               ))
-          .toList() ??
-          _stats.weeklyActivity;
+          .toList();
+    }
+    final displayedBadges =
+        allBadgesList.where((b) => b.isUnlocked && b.isDisplayed).toList();
 
-      List<AchievementBadge> allBadgesList = _stats.allBadges;
-      List<AchievementBadge> displayedBadges = _stats.badges;
-      final rawBadges = await userRepository!.getUserBadges(userId);
-      if (rawBadges.isNotEmpty) {
-        allBadgesList = rawBadges
-            .map((b) => AchievementBadge(
-                  id: b['badge_id'] as String,
-                  title: b['title'] as String,
-                  description: b['description'] as String? ?? '',
-                  tier: b['tier'] as String? ?? 'Perunggu',
-                  iconName: b['icon_name'] as String? ?? 'emoji_events',
-                  isUnlocked: (b['is_unlocked'] == 1),
-                  isDisplayed: (b['is_displayed'] == 1),
-                  unlockedAt: b['unlocked_at'] as String?,
-                ))
-            .toList();
-        displayedBadges =
-            allBadgesList.where((b) => b.isUnlocked && b.isDisplayed).toList();
-      }
+    // 5. Angka yang ditampilkan: Supabase lebih diutamakan (satu sumber
+    //    kebenaran untuk XP, level, dan streak di semua layar).
+    final supabaseXp = supabaseProfile == null
+        ? null
+        : int.tryParse(supabaseProfile['xp']?.toString() ?? '');
+    final supabaseLevel = supabaseProfile == null
+        ? null
+        : int.tryParse(supabaseProfile['level']?.toString() ?? '');
+    final supabaseStreak = supabaseProfile == null
+        ? null
+        : int.tryParse(supabaseProfile['streak']?.toString() ?? '');
+    final shownStreak = supabaseStreak ?? localStreak;
+    final shownLevel = supabaseLevel ?? localLevel;
+    final bisindo = mastery['bisindoMasteryPercentage'] ??
+        _stats.bisindoMasteryPercentage;
+    final finger = mastery['fingerAlphabetPercentage'] ??
+        _stats.fingerAlphabetPercentage;
+    final daily = mastery['dailySignPercentage'] ??
+        _stats.dailySignPercentage;
+    final deaf = mastery['deafConversationPercentage'] ??
+        _stats.deafConversationPercentage;
 
-      // Angka dari Supabase lebih diutamakan daripada angka lokal.
-      final supabaseXp = supabaseProfile == null
-          ? null
-          : int.tryParse(supabaseProfile['xp']?.toString() ?? '');
-      final supabaseLevel = supabaseProfile == null
-          ? null
-          : int.tryParse(supabaseProfile['level']?.toString() ?? '');
-      final supabaseStreak = supabaseProfile == null
-          ? null
-          : int.tryParse(supabaseProfile['streak']?.toString() ?? '');
-      final shownStreak = supabaseStreak ?? streak;
-      final shownBadges = supabaseBadges.isNotEmpty
-          ? allBadgesList
-              .where((b) => supabaseBadges.contains(b.title))
-              .map((b) => b.copyWith(isUnlocked: true, isDisplayed: true))
-              .toList()
-          : displayedBadges;
-
-      _stats = _stats.copyWith(
-        masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
-        totalXp: supabaseXp ?? xpLevelData['totalXp'] as int? ?? _stats.totalXp,
-        level: supabaseLevel ?? xpLevelData['level'] as int? ?? _stats.level,
-        tier: xpLevelData['tier'] as String? ?? _stats.tier,
-        honorTitle: xpLevelData['honorTitle'] as String? ?? _stats.honorTitle,
-        cameraAccuracy: cameraAcc,
-        movementAccuracyPercentage: movementAcc,
-        masteryTierLabel: masteryLabel,
-        streakDays: shownStreak,
-        streakRecord: 'Rekor $maxStreak hr',
-        weeklyStudyDuration:
-            studyData['weeklyStudyDuration'] as String? ?? _stats.weeklyStudyDuration,
-        dailyTarget: studyData['dailyTarget'] as String? ?? _stats.dailyTarget,
-        dailyTargetMet: studyData['dailyTargetMet'] as bool? ?? _stats.dailyTargetMet,
-        weeklyActivity: weeklyActivityList,
-        streakBannerMotivation: shownStreak > 0
-            ? 'Luar biasa! Kamu konsisten $shownStreak hari berturut-turut. Pertahankan semangatmu!'
-            : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
-        allBadges: allBadgesList,
-        badges: shownBadges,
-      );
-    } else if (supabaseProfile != null) {
-      final supabaseXp =
-          int.tryParse(supabaseProfile['xp']?.toString() ?? '') ?? 0;
-      final supabaseLevel =
-          int.tryParse(supabaseProfile['level']?.toString() ?? '') ?? 1;
-      final supabaseStreak =
-          int.tryParse(supabaseProfile['streak']?.toString() ?? '') ?? 0;
-      _stats = _stats.copyWith(
-        masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
-        totalXp: supabaseXp,
-        level: supabaseLevel,
-        streakDays: supabaseStreak,
-        streakRecord: 'Rekor $supabaseStreak hr',
-        streakBannerMotivation: supabaseStreak > 0
-            ? 'Luar biasa! Kamu konsisten $supabaseStreak hari berturut-turut. Pertahankan semangatmu!'
-            : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
-      );
-    } else if (masteredCount != null) {
-      _stats = _stats.copyWith(masteredSignsCount: masteredCount);
+    String masteryLabel = 'Taraf Pemula';
+    if (bisindo >= 85 && cameraAcc >= 90.0) {
+      masteryLabel = 'Taraf Mahir';
+    } else if (bisindo >= 70) {
+      masteryLabel = 'Taraf Mahir Muda';
+    } else if (bisindo >= 50) {
+      masteryLabel = 'Taraf Madya';
     }
 
-    if (lessonRepository != null) {
-      final mastery = await lessonRepository!.getModuleMasteryStats();
-      _stats = _stats.copyWith(
-        bisindoMasteryPercentage:
-            mastery['bisindoMasteryPercentage'] ?? _stats.bisindoMasteryPercentage,
-        fingerAlphabetPercentage:
-            mastery['fingerAlphabetPercentage'] ?? _stats.fingerAlphabetPercentage,
-        dailySignPercentage:
-            mastery['dailySignPercentage'] ?? _stats.dailySignPercentage,
-        deafConversationPercentage:
-            mastery['deafConversationPercentage'] ?? _stats.deafConversationPercentage,
-      );
-    }
+    _stats = _stats.copyWith(
+      masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
+      totalXp: supabaseXp ?? localXp,
+      level: shownLevel,
+      tier: localTier,
+      honorTitle: localHonorTitle,
+      cameraAccuracy: cameraAcc,
+      movementAccuracyPercentage: movementAcc,
+      masteryTierLabel: masteryLabel,
+      streakDays: shownStreak,
+      streakRecord: 'Rekor ${supabaseStreak ?? localMaxStreak} hr',
+      weeklyStudyDuration: weeklyStudyDuration,
+      dailyTarget: dailyTarget,
+      dailyTargetMet: dailyTargetMet,
+      weeklyActivity: weeklyActivityList,
+      streakBannerMotivation: shownStreak > 0
+          ? 'Luar biasa! Kamu konsisten $shownStreak hari berturut-turut. Pertahankan semangatmu!'
+          : 'Mulai belajar hari ini untuk memulai streak pertamamu.',
+      allBadges: allBadgesList,
+      badges: displayedBadges,
+      bisindoMasteryPercentage: bisindo,
+      fingerAlphabetPercentage: finger,
+      dailySignPercentage: daily,
+      deafConversationPercentage: deaf,
+    );
 
     notifyListeners();
   }

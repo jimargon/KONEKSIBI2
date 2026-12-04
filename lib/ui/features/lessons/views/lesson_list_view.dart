@@ -39,11 +39,19 @@ class _LessonListViewState extends State<LessonListView> {
   }
 
   int _resolveStreak(BuildContext context) {
+    // Streak dari Supabase (satu sumber kebenaran dengan Profil).
+    // Sebelumnya memakai streak lokal SharedPreferences yang tidak
+    // pernah diperbarui oleh recordStudyDay, sehingga Beranda
+    // menampilkan 0 Hari walau Profil menampilkan 1 Hari.
+    try {
+      final vm = Provider.of<LessonListViewModel>(context, listen: false);
+      if (vm.streakLoaded) return vm.streakDays;
+    } catch (_) {}
     try {
       final storage = Provider.of<LocalStorageService>(context, listen: true);
       return storage.getDailyStreak();
     } catch (_) {
-      return 5;
+      return 0;
     }
   }
 
@@ -877,6 +885,35 @@ class _LessonListViewState extends State<LessonListView> {
                     valueColor: AlwaysStoppedAnimation<Color>(
                       isDone ? AppColors.tertiaryContainer : AppColors.primary,
                     ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Tombol kuis yang jelas di tiap kartu modul, supaya
+                // tidak hanya bisa dibuka lewat ikon kecil di halaman
+                // pelajaran (penguji sebelumnya tidak menemukannya).
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.play_circle_outline, size: 18),
+                    label: const Text('Mulai Kuis Bab Ini'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.secondary,
+                      side: const BorderSide(color: AppColors.secondary),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => QuizView(
+                            chapterTitle: lesson.judul,
+                            lessonId: lesson.id,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],

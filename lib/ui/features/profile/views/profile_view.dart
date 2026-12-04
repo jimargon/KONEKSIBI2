@@ -430,8 +430,15 @@ class _ProfileContent extends StatelessWidget {
   }
 
   Widget _buildQuickStatsGrid(BuildContext context, UserProfileStats stats) {
-    return GridView.count(
-      crossAxisCount: 2,
+    // Di layar lebar (web), grid 2 kolom membuat tiap kartu sangat lebar
+    // dan tinggi (rasio tetap) — isinya sedikit di atas dan bawah, tengahnya
+    // kotak putih kosong. Di layar lebar pakai 4 kolom supaya kartu tetap
+    // proporsional seperti di HP.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth > 640;
+        return GridView.count(
+      crossAxisCount: wide ? 4 : 2,
       crossAxisSpacing: AppSpacing.sm,
       mainAxisSpacing: AppSpacing.sm,
       shrinkWrap: true,
@@ -490,6 +497,8 @@ class _ProfileContent extends StatelessWidget {
           titleText: 'Presisi Gestur Kamera',
         ),
       ],
+        );
+      },
     );
   }
 
@@ -514,7 +523,10 @@ class _ProfileContent extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        // Rapat ke atas: sebelumnya spaceBetween mendorong nilai ke
+        // bawah kartu, jadi kartu yang tinggi (layar lebar) terlihat
+        // kosong di tengahnya.
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -544,6 +556,7 @@ class _ProfileContent extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -656,21 +669,32 @@ class _ProfileContent extends StatelessWidget {
                         color: AppColors.onSurfaceVariant,
                       ),
                     ),
+                    // Jangan tulis "Terpenuhi" kalau target belum tercapai:
+                    // sebelumnya label ini hardcode, jadi akun baru dengan
+                    // aktivitas 0 menit pun terlihat sudah memenuhi target.
+                    // stats.dailyTargetMet dihitung dari sesi belajar nyata
+                    // (false kalau tidak ada sesi hari ini).
                     Row(
                       children: [
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          decoration: BoxDecoration(
+                            color: stats.dailyTargetMet
+                                ? AppColors.primary
+                                : AppColors.outline,
                             shape: BoxShape.circle,
                           ),
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          'Terpenuhi',
+                          stats.dailyTargetMet
+                              ? 'Terpenuhi'
+                              : 'Belum Terpenuhi',
                           style: AppTypography.labelSm.copyWith(
-                            color: AppColors.primary,
+                            color: stats.dailyTargetMet
+                                ? AppColors.primary
+                                : AppColors.onSurfaceVariant,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

@@ -387,35 +387,13 @@ class DatabaseService {
   }
 
   /// Inisialisasi awal baseline waktu belajar di SQLite jika tabel study_sessions kosong
+  /// DULU fungsi ini mengisi 7 hari aktivitas belajar palsu (20, 25, 15,
+  /// 30, 25, 10, 5 menit) untuk akun baru, sehingga Profil menampilkan
+  /// aktivitas mingguan dan target yang bukan milik pengguna. Sekarang
+  /// fungsi ini tidak mengisi apa-apa: akun baru mulai dari 0 menit.
+  /// Pemanggilnya dibiarkan apa adanya supaya tidak ada yang rusak.
   Future<void> seedInitialStudySessionsIfEmpty(String userId, {int targetMinutes = 20}) async {
-    final db = await database;
-    final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM study_sessions WHERE user_id = ?', [userId]),
-    ) ?? 0;
-    if (count > 0) return;
-
-    final now = DateTime.now();
-    final int daysFromMonday = (now.weekday - 1);
-    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysFromMonday));
-
-    // Baseline aktivitas mingguan awal (Sen s.d. Min)
-    final dailyDurations = [20 * 60, 25 * 60, 15 * 60, 30 * 60, 25 * 60, 10 * 60, 5 * 60];
-    for (int i = 0; i < 7; i++) {
-      final dayDate = monday.add(Duration(days: i));
-      if (dayDate.isAfter(now)) continue;
-      final dateStr =
-          '${dayDate.year.toString().padLeft(4, '0')}-${dayDate.month.toString().padLeft(2, '0')}-${dayDate.day.toString().padLeft(2, '0')}';
-      final sec = dailyDurations[i];
-      final targetMet = sec >= (targetMinutes * 60) ? 1 : 0;
-      await db.insert('study_sessions', {
-        'user_id': userId,
-        'tanggal': dateStr,
-        'durasi_detik': sec,
-        'xp_diperoleh': (sec ~/ 60) * 10,
-        'target_harian_menit': targetMinutes,
-        'target_terpenuhi': targetMet,
-      });
-    }
+    return;
   }
 
   /// Mencatat waktu belajar pengguna ke tabel study_sessions dan memperbarui streak di tabel users
@@ -831,9 +809,11 @@ class DatabaseService {
     );
 
     if (rows.isEmpty) {
+      // Akun baru belum pernah latihan: akurasinya 0, bukan 91.4%.
+      // Nilai lama (91.4% / 91%) adalah angka contoh, bukan hasil nyata.
       return {
-        'cameraAccuracy': 91.4,
-        'movementAccuracyPercentage': 91,
+        'cameraAccuracy': 0.0,
+        'movementAccuracyPercentage': 0,
       };
     }
 
@@ -857,33 +837,13 @@ class DatabaseService {
     };
   }
 
-  /// Inisialisasi awal 5 riwayat latihan kamera jika tabel practice_history masih kosong
+  /// DULU fungsi ini mengisi 5 riwayat latihan palsu (akurasi 0.95, 0.92,
+  /// 0.88, 0.94, 0.88) untuk akun baru, sehingga Profil menampilkan
+  /// "Presisi Gestur Kamera" 91.4% padahal pengguna belum pernah latihan.
+  /// Sekarang fungsi ini tidak mengisi apa-apa: akun baru mulai dari 0.
+  /// Pemanggilnya dibiarkan apa adanya supaya tidak ada yang rusak.
   Future<void> seedInitialPracticeHistoryIfEmpty(String userId) async {
-    final db = await database;
-    final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM practice_history WHERE user_id = ?', [userId]),
-    ) ?? 0;
-    if (count > 0) return;
-
-    final baseline = [
-      {'akurasi': 0.95, 'sukses': 1},
-      {'akurasi': 0.92, 'sukses': 1},
-      {'akurasi': 0.88, 'sukses': 1},
-      {'akurasi': 0.94, 'sukses': 1},
-      {'akurasi': 0.88, 'sukses': 1},
-    ];
-
-    for (final b in baseline) {
-      await db.insert('practice_history', {
-        'user_id': userId,
-        'tipe': 'camera_gesture',
-        'sign_id': 'sign_a',
-        'akurasi': b['akurasi'],
-        'status_sukses': b['sukses'],
-        'xp_earned': 25,
-        'timestamp': DateTime.now().toIso8601String(),
-      });
-    }
+    return;
   }
 
   // --- Lencana Prestasi (Achievement Badges) ---

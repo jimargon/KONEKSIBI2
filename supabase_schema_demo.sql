@@ -3,7 +3,7 @@
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
 -- Versi lengkap: 12 tabel, 45 isyarat, 45+ pelajaran (3 modul),
--- 15 soal kuis, 16 lencana. Semua data aplikasi ada di database,
+-- 15 soal kuis, 12 lencana, 4 notifikasi. Semua data aplikasi ada di database,
 -- bukan lagi ditulis di dalam kode aplikasi.
 -- ==============================================================================
 --
@@ -51,6 +51,11 @@
 --    Kolom baru (level, xp, streak, progres) ditambahkan ke tabel lama
 --    tanpa menghapus kolom nama dan email yang sudah ada. Akun baru
 --    mulai dari level 1, xp 0, streak 0 — tidak ada lagi angka awal palsu.
+--    ATURAN STREAK (kata Azis): streak bertambah 1 kalau belajar di hari
+--    berikutnya secara berturut-turut. Kalau ada 1 hari yang terlewat
+--    tanpa belajar, streak kembali ke 0. Kolom streak default 0.
+--    Tidak ada trigger streak di file ini — aturannya dijalankan aplikasi
+--    saat pengguna menyelesaikan pelajaran/kuis hari itu.
 -- ==============================================================================
 create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
@@ -110,11 +115,19 @@ alter table public.lessons add column if not exists video_url text;
 -- 3. TABEL signs — tiap isyarat di Kamus dan di pelajaran
 --    Satu baris = satu isyarat (misal: 'A', '1', 'HALO').
 --    Kolom contoh_kalimat dan video_url ditambahkan ke tabel lama.
---    gambar_url masih wajib diisi (not null) di skema lama, jadi seed
---    di bawah memakai alamat file assets/images/signs/*.png seperti
---    pola yang sudah ada. Kalau foto aslinya belum ada, file gambar itu
---    memang belum ada — tulis "foto belum ada", jangan ganti dengan
---    gambar hasil generate AI.
+--    GAMBAR (gambar_url): untuk Abjad A-Z memakai 1 foto per huruf dari
+--    dataset publik rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-
+--    Detection-Dataset di GitHub (lisensi MIT, 520 foto A-Z, DOI
+--    10.1109/ICRAIE59459.2023.10468194). URL mentahnya sudah dicek satu
+--    per satu dari daftar file repo itu, bukan dikarang.
+--    Untuk Angka 0-9 dan 9 sapaan TIDAK ADA foto publik yang bisa
+--    dipakai sebagai URL langsung (dataset di atas hanya A-Z; video
+--    WL-BISINDO di Kaggle hanya bisa diunduh, tidak ada URL per video),
+--    jadi gambar_url-nya NULL. Kolom gambar_url dibuat boleh NULL
+--    (lihat ALTER di bawah) supaya baris itu tetap bisa disimpan.
+--    VIDEO (video_url): NULL untuk semua 45 isyarat — tidak ada URL
+--    video publik yang bisa diverifikasi untuk satu isyarat pun.
+--    Jangan isi gambar/video dengan hasil generate AI.
 -- ==============================================================================
 create table if not exists public.signs (
   id uuid default gen_random_uuid() primary key,
@@ -136,12 +149,18 @@ alter table public.signs add column if not exists tipe_tangan text;
 alter table public.signs add column if not exists arah_gerak text;
 alter table public.signs add column if not exists contoh_kalimat text;
 alter table public.signs add column if not exists video_url text;
+-- Supaya Angka dan Sapaan (yang belum ada foto publiknya) bisa disimpan
+-- dengan gambar_url NULL, bukan dipaksa isi alamat file yang tidak ada.
+alter table public.signs alter column gambar_url drop not null;
 
 -- ==============================================================================
 -- 4. TABEL quiz_results — hasil kuis tiap pengguna
 --    Kolom lesson_id tetap wajib (not null) seperti skema lama: isi dengan
 --    id lesson dari modul kuisnya. Kolom baru: quiz_id (nama kuis, misal
 --    'kuis-abjad'), jawaban_benar, dan jawaban_salah.
+--    ATURAN XP KUIS (kata Azis): jawaban benar = 10 XP. Kuis 5 soal,
+--    kalau 5/5 benar = 50 XP. XP ini yang menaikkan level (tiap 100 XP
+--    naik 1 level, lihat fungsi hitung_level_dari_xp di akhir file).
 -- ==============================================================================
 create table if not exists public.quiz_results (
   id uuid default gen_random_uuid() primary key,
@@ -228,7 +247,11 @@ create table if not exists public.user_badges (
 
 -- ==============================================================================
 -- 10. TABEL notifications — pemberitahuan di aplikasi (BARU)
---     Hanya untuk modul yang benar-benar ada (3 modul di bawah).
+--     Isinya 4 template notifikasi "pertama kali" dari database:
+--     selamat datang, pertama kali selesai kuis, pertama kali selesai
+--     modul, pertama kali kuis sempurna. Aplikasi menampilkan
+--     masing-masing notifikasi ini sekali, saat kejadiannya pertama
+--     kali terjadi untuk pengguna itu.
 --     Jangan pernah seed notifikasi "Modul Bab 4 Tersedia" — modul itu
 --     tidak ada di daftar Belajar.
 -- ==============================================================================
@@ -458,61 +481,61 @@ update public.lessons set judul = 'Angka Dasar (0 - 9)' where id = '22222222-222
 -- kolomnya dikosongkan (NULL), bukan dikarang.
 -- ==============================================================================
 insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
-  ('11111111-1111-1111-1111-111111111111', 'A', 'assets/images/signs/a.png', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'A', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/A.275ba73c-e263-11ed-b74a-001a7dda7115.jpg', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Kepalkan kedua tangan setinggi dada secara sejajar menghadap ke depan."},{"stepNumber":2,"title":"Bentuk Huruf A","description":"Satukan kedua ujung ibu jari (jempol) ke arah atas sehingga membentuk segitiga huruf A khas BISINDO."},{"stepNumber":3,"title":"Kerapian Gerak","description":"Pastikan jari-jemari lainnya tetap mengepal rapi dan posisi tangan tidak menutupi wajah."}]',
    'BISINDO umumnya menggunakan dua tangan untuk abjad A. Pastikan kedua ujung jempol bertemu presisi tanpa bergetar. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Depan Dada, Satukan Jempol ke Atas', null),
-  ('11111111-1111-1111-1111-111111111111', 'B', 'assets/images/signs/b.png', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'B', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/B.67e9aee7-e263-11ed-9892-001a7dda7115.jpg', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Tangan","description":"Angkat tangan dominan setinggi dada dengan telapak tangan menghadap ke depan."},{"stepNumber":2,"title":"Susunan Jari","description":"Rapatkan dan tegakkan empat jari (telunjuk hingga kelingking) lurus ke atas."},{"stepNumber":3,"title":"Tekuk Ibu Jari","description":"Tekuk ibu jari melintang di depan telapak tangan tanpa menutupi pangkal empat jari lainnya."}]',
    'Ibu jari ditekuk rapi di depan telapak tangan. Jaga keempat jari tetap lurus dan tidak renggang. Perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Tangan Tegak Menghadap Depan', null),
-  ('11111111-1111-1111-1111-111111111111', 'C', 'assets/images/signs/c.png', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'C', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/C.ab7445a5-e263-11ed-8fa1-001a7dda7115.jpg', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Tangan","description":"Posisikan tangan dominan di depan dada menghadap sedikit menyamping."},{"stepNumber":2,"title":"Membentuk Huruf C","description":"Lengkungkan keempat jari dan ibu jari saling berhadapan menyerupai huruf C."},{"stepNumber":3,"title":"Kelengkungan Presisi","description":"Pastikan celah lengkungan terlihat jelas oleh lawan bicara."}]',
    'Bentuk kurva harus cukup lebar sehingga menyerupai setengah lingkaran yang terbaca jelas. Perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Lengkungan Telapak Menghadap Depan', null),
-  ('11111111-1111-1111-1111-111111111111', 'D', 'assets/images/signs/d.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'D', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/D.00e54047-e264-11ed-8cd9-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
    '[]',
    'Referensi hanya punya panduan web satu tangan (telunjuk ke atas, jari lain mengepal, jempol masuk) — itu BUKAN patokan BISINDO dua tangan. Jangan pakai deskripsi ini sebagai patokan akhir.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'E', 'assets/images/signs/e.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'E', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/E.3284a907-e264-11ed-b2ff-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
    '[]',
    'Referensi: jari melengkung ke dalam, ujung jari menyentuh jempol, seperti kepalan longgar. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '1', 'assets/images/signs/1.png', 'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.', 'Angka',
+  ('22222222-2222-2222-2222-222222222222', '1', NULL, 'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.', 'Angka',
    '[{"stepNumber":1,"title":"Kepalkan Jari","description":"Kepalkan seluruh jari tangan dominan di depan dada."},{"stepNumber":2,"title":"Tegakkan Telunjuk","description":"Tegakkan satu jari telunjuk lurus ke atas dengan punggung tangan menghadap ke depan."},{"stepNumber":3,"title":"Kunci Jempol","description":"Pastikan ibu jari mengunci jari-jari lain yang tertekuk agar posisi tangan kokoh."}]',
    'Jangan miringkan telunjuk; posisikan tegak lurus agar tidak tertukar dengan angka atau isyarat lain. Perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Depan Dada Mengarah ke Atas', null),
-  ('22222222-2222-2222-2222-222222222222', '2', 'assets/images/signs/2.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
+  ('22222222-2222-2222-2222-222222222222', '2', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
    '[]',
    'Referensi: dua jari. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '3', 'assets/images/signs/3.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
+  ('22222222-2222-2222-2222-222222222222', '3', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
    '[]',
    'Referensi: tiga jari. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '4', 'assets/images/signs/4.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
+  ('22222222-2222-2222-2222-222222222222', '4', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
    '[]',
    'Referensi: empat jari. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '5', 'assets/images/signs/5.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
+  ('22222222-2222-2222-2222-222222222222', '5', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka',
    '[]',
    'Referensi: telapak terbuka. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'HALO', 'assets/images/signs/halo.png', 'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'HALO', NULL, 'Buka telapak tangan menghadap ke depan di dekat pelipis, lambaikan perlahan ke kanan.', 'Sapaan',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Angkat tangan dominan terbuka di samping pelipis atau dahi dengan telapak menghadap ke depan."},{"stepNumber":2,"title":"Lambaian Ramah","description":"Lambaikan telapak tangan ke sisi luar kanan perlahan 1-2 kali secara santai."},{"stepNumber":3,"title":"Ekspresi Kontak Mata","description":"Jaga kontak mata langsung dan tampilkan senyuman hangat menyapa."}]',
    'Gerakan lambaian tidak perlu terlalu lebar; cukup gerakan pergelangan tangan yang luwes disertai kontak mata ramah. Perlu validasi oleh guru Tuli / GERKATIN — posisi bahu dan pelipis beda, harus dicek.', 'Tangan Dominan', 'Samping Pelipis Melambai ke Kanan', null),
-  ('33333333-3333-3333-3333-333333333333', 'TERIMA KASIH', 'assets/images/signs/terima_kasih.png', 'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'TERIMA KASIH', NULL, 'Sentuhkan ujung jari tangan kanan ke dagu/bibir bawah, lalu gerakkan mendatar ke depan dengan ramah.', 'Sapaan',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Buka telapak tangan datar dengan jari-jari rapat menghadap ke dalam. Dekatkan ujung jari ke area dagu tanpa menekan keras."},{"stepNumber":2,"title":"Gerakan Mengayun","description":"Gerakkan telapak tangan ke arah depan bawah secara lembut dan rileks, mengarah ke hadapan lawan bicara."},{"stepNumber":3,"title":"Ekspresi Wajah & Sentuhan","description":"Sertakan senyuman ramah dan sedikit anggukan kepala santun. Ekspresi wajah adalah unsur gramatikal penting dalam BISINDO."}]',
    'Gunakan satu tangan dominan secara wajar dan rileks. Menggunakan dua tangan umumnya memberi penekanan formal yang jarang dipakai dalam obrolan sehari-hari. Perlu validasi oleh guru Tuli / GERKATIN.', 'Tangan Dominan', 'Depan Dagu Mengayun ke Depan Bawah', 'SAYA TERIMA KASIH KAMU BANTU'),
-  ('33333333-3333-3333-3333-333333333333', 'MAAF', 'assets/images/signs/maaf.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'MAAF', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Referensi: genggam tangan, letakkan di dada, putar perlahan. Status: belum terverifikasi, jangan pakai dulu. Perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'TOLONG', 'assets/images/signs/tolong.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'TOLONG', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SAMA-SAMA', 'assets/images/signs/sama_sama.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'SAMA-SAMA', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SELAMAT PAGI', 'assets/images/signs/selamat_pagi.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'SELAMAT PAGI', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SELAMAT SIANG', 'assets/images/signs/selamat_siang.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'SELAMAT SIANG', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SELAMAT SORE', 'assets/images/signs/selamat_sore.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'SELAMAT SORE', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SELAMAT MALAM', 'assets/images/signs/selamat_malam.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
+  ('33333333-3333-3333-3333-333333333333', 'SELAMAT MALAM', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
 on conflict (lesson_id, label) do update set
@@ -561,32 +584,32 @@ on conflict (modul, pertanyaan) do nothing;
 -- Baris lama (A, B, C, 1, HALO, TERIMA KASIH) TIDAK diubah di sini.
 -- ==============================================================================
 insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
-  ('11111111-1111-1111-1111-111111111111', 'F', 'assets/images/signs/f.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'G', 'assets/images/signs/g.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'H', 'assets/images/signs/h.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'I', 'assets/images/signs/i.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: kelingking ke atas, jari lain mengepal, jempol masuk.', 'Abjad', '[]', 'Huruf I memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'J', 'assets/images/signs/j.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: seperti I, tapi kelingking bergerak membentuk huruf J.', 'Abjad', '[]', 'Huruf J memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'K', 'assets/images/signs/k.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, telunjuk dan jari tengah ke atas bentuk V. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf K memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'L', 'assets/images/signs/l.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk ke atas, jempol ke samping, bentuk L.', 'Abjad', '[]', 'Huruf L memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'M', 'assets/images/signs/m.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: tiga jari (telunjuk, tengah, manis) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf M memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'N', 'assets/images/signs/n.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: dua jari (telunjuk, tengah) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf N memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'O', 'assets/images/signs/o.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: tangan membentuk huruf O.', 'Abjad', '[]', 'Huruf O memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'P', 'assets/images/signs/p.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti K, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf P memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Q', 'assets/images/signs/q.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti G, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Q memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'R', 'assets/images/signs/r.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah disilangkan.', 'Abjad', '[]', 'Huruf R memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'S', 'assets/images/signs/s.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, jempol di depan jari. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf S memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'T', 'assets/images/signs/t.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol diselipkan di antara telunjuk dan jari tengah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf T memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'U', 'assets/images/signs/u.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, rapat.', 'Abjad', '[]', 'Huruf U memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'V', 'assets/images/signs/v.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, membuka bentuk V.', 'Abjad', '[]', 'Huruf V memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'W', 'assets/images/signs/w.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk, tengah, manis ke atas, terpisah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf W memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'X', 'assets/images/signs/x.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk melengkung seperti kait. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf X memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Y', 'assets/images/signs/y.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan kelingking ke luar. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Y memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Z', 'assets/images/signs/z.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk menggambar huruf Z di udara.', 'Abjad', '[]', 'Huruf Z memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '0', 'assets/images/signs/0.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka', '[]', 'Angka 0 belum ada deskripsi yang terverifikasi di referensi. Jangan pakai dulu sampai dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '6', 'assets/images/signs/6.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): jempol + lima jari.', 'Angka', '[]', 'Angka 6 menurut referensi memakai jempol ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '7', 'assets/images/signs/7.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): dua jari satu tangan + lima jari tangan lain.', 'Angka', '[]', 'Angka 7 menurut referensi memakai dua tangan. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '8', 'assets/images/signs/8.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): tiga jari + lima jari.', 'Angka', '[]', 'Angka 8 menurut referensi memakai tiga jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('22222222-2222-2222-2222-222222222222', '9', 'assets/images/signs/9.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): empat jari + lima jari.', 'Angka', '[]', 'Angka 9 menurut referensi memakai empat jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
+  ('11111111-1111-1111-1111-111111111111', 'F', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/F/F.760cadbb-e264-11ed-91f3-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'G', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/G.b993d996-e264-11ed-99b9-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'H', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/H.0019bc03-e265-11ed-aab2-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'I', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/I.40a85663-e265-11ed-ac06-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: kelingking ke atas, jari lain mengepal, jempol masuk.', 'Abjad', '[]', 'Huruf I memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'J', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/J.84336eb2-e265-11ed-8e8d-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: seperti I, tapi kelingking bergerak membentuk huruf J.', 'Abjad', '[]', 'Huruf J memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'K', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/K/K.0075324e-e266-11ed-a1b7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, telunjuk dan jari tengah ke atas bentuk V. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf K memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'L', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/L/L.0b46a11b-e266-11ed-ae1e-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk ke atas, jempol ke samping, bentuk L.', 'Abjad', '[]', 'Huruf L memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'M', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/M/M.4ecf9957-e266-11ed-9574-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: tiga jari (telunjuk, tengah, manis) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf M memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'N', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/N/N.925a8bc0-e266-11ed-b6c7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: dua jari (telunjuk, tengah) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf N memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'O', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/O/O.02a8b818-e267-11ed-bb6c-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: tangan membentuk huruf O.', 'Abjad', '[]', 'Huruf O memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'P', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/P/P.196b317a-e267-11ed-8816-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti K, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf P memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Q', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Q/Q.5cf2a85c-e267-11ed-a4f7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti G, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Q memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'R', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/R/R.a07da026-e267-11ed-a0af-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah disilangkan.', 'Abjad', '[]', 'Huruf R memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'S', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/S/S.01e2824b-e268-11ed-a517-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, jempol di depan jari. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf S memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'T', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/T/T.279154d2-e268-11ed-b8c0-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol diselipkan di antara telunjuk dan jari tengah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf T memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'U', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/U/U.6b1b1376-e268-11ed-8092-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, rapat.', 'Abjad', '[]', 'Huruf U memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'V', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/V/V.aea4d6e3-e268-11ed-bca3-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, membuka bentuk V.', 'Abjad', '[]', 'Huruf V memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'W', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/W/W.011a0cad-e269-11ed-9adb-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk, tengah, manis ke atas, terpisah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf W memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'X', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/X/X.35b51f84-e269-11ed-9242-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk melengkung seperti kait. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf X memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Y', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Y/Y.793fbaa6-e269-11ed-94d6-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan kelingking ke luar. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Y memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Z', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Z/Z.bccb7da2-e269-11ed-9d0d-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk menggambar huruf Z di udara.', 'Abjad', '[]', 'Huruf Z memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '0', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka', '[]', 'Angka 0 belum ada deskripsi yang terverifikasi di referensi. Jangan pakai dulu sampai dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '6', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): jempol + lima jari.', 'Angka', '[]', 'Angka 6 menurut referensi memakai jempol ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '7', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): dua jari satu tangan + lima jari tangan lain.', 'Angka', '[]', 'Angka 7 menurut referensi memakai dua tangan. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '8', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): tiga jari + lima jari.', 'Angka', '[]', 'Angka 8 menurut referensi memakai tiga jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '9', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): empat jari + lima jari.', 'Angka', '[]', 'Angka 9 menurut referensi memakai empat jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
 on conflict (lesson_id, label) do nothing;
 
 -- ==============================================================================
@@ -611,41 +634,42 @@ insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban
 on conflict (modul, pertanyaan) do nothing;
 
 -- ==============================================================================
--- SEED — LENCANA (badges, 16 lencana)
--- 5 nama pertama sudah terlihat di aplikasi saat tes: Langkah Perdana,
--- Tangan Cepat, Kamera Master, Sahabat Tuli, Streak 14 Hari.
--- 11 sisanya diberi nama yang jelas dan sederhana, supaya syaratnya
--- mudah dicek dari data progres, kuis, dan streak di database.
+-- SEED — LENCANA (badges, 12 lencana)
+-- Hanya lencana yang syaratnya jelas dari namanya. Lencana yang syaratnya
+-- tidak jelas DIHAPUS (Tangan Cepat, Kamera Master, Sahabat Tuli,
+-- Pembaca Kamus, Penanda 10 Isyarat, Level 5).
+-- 9 lencana yang disisakan + 3 lencana "pertama kali" baru (Modul Pertama
+-- Selesai, Penerjemah Pertama, Bookmark Pertama). 4 lencana "pertama kali"
+-- di sini cocok dengan 4 notifikasi di bawah (selamat datang, pertama kali
+-- selesai kuis, pertama kali selesai modul, pertama kali kuis sempurna).
 -- Ikon diisi nama ikon sederhana (misal: 'star'), bukan file gambar.
 -- ==============================================================================
 insert into public.badges (nama, deskripsi, syarat, ikon) values
-  ('Langkah Perdana', 'Lencana pertama untuk pengguna baru.', 'Selesaikan pelajaran pertama.', 'star'),
-  ('Tangan Cepat', 'Lencana untuk belajar yang cepat.', 'Selesaikan satu modul dalam satu hari.', 'bolt'),
-  ('Kamera Master', 'Lencana untuk latihan kamera.', 'Selesaikan satu sesi Praktik Kamera AI.', 'camera'),
-  ('Sahabat Tuli', 'Lencana untuk teman belajar komunitas Tuli.', 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'heart'),
-  ('Streak 14 Hari', 'Lencana untuk belajar 14 hari berturut-turut.', 'Belajar 14 hari berturut-turut.', 'flame'),
+  ('Langkah Perdana', 'Lencana pertama kali daftar dan mulai belajar.', 'Daftar pertama kali dan selesaikan pelajaran pertama.', 'star'),
   ('Pelajar Abjad', 'Lencana untuk menyelesaikan modul Abjad.', 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'book'),
   ('Pelajar Angka', 'Lencana untuk menyelesaikan modul Angka.', 'Selesaikan modul Angka Dasar (0 - 9).', 'book'),
   ('Penyapa Ramah', 'Lencana untuk menyelesaikan modul Sapaan.', 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'smile'),
-  ('Kuis Pertama', 'Lencana untuk kuis pertama.', 'Selesaikan satu kuis.', 'check'),
-  ('Kuis Sempurna', 'Lencana untuk nilai kuis sempurna.', 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis.', 'trophy'),
+  ('Modul Pertama Selesai', 'Lencana pertama kali menyelesaikan satu modul.', 'Selesaikan satu modul pertama kali (modul mana saja).', 'flag'),
+  ('Kuis Pertama', 'Lencana pertama kali menyelesaikan satu kuis.', 'Selesaikan satu kuis pertama kali, walaupun ada jawaban yang salah.', 'check'),
+  ('Kuis Sempurna', 'Lencana pertama kali mendapat nilai kuis sempurna.', 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis, pertama kali.', 'trophy'),
+  ('Penerjemah Pertama', 'Lencana pertama kali memakai Penerjemah.', 'Pakai Penerjemah pertama kali (satu terjemahan selesai).', 'translate'),
+  ('Bookmark Pertama', 'Lencana pertama kali menyimpan isyarat ke bookmark.', 'Simpan satu isyarat pertama kali ke bookmark.', 'bookmark'),
   ('Streak 7 Hari', 'Lencana untuk belajar 7 hari berturut-turut.', 'Belajar 7 hari berturut-turut.', 'flame'),
-  ('Streak 30 Hari', 'Lencana untuk belajar 30 hari berturut-turut.', 'Belajar 30 hari berturut-turut.', 'flame'),
-  ('Pembaca Kamus', 'Lencana untuk rajin membuka Kamus.', 'Buka 10 entri Kamus yang berbeda.', 'search'),
-  ('Penerjemah Pertama', 'Lencana untuk terjemahan pertama.', 'Selesaikan satu terjemahan di Penerjemah.', 'translate'),
-  ('Penanda 10 Isyarat', 'Lencana untuk menyimpan 10 isyarat favorit.', 'Simpan 10 isyarat ke bookmark.', 'bookmark'),
-  ('Level 5', 'Lencana untuk mencapai level 5.', 'Capai level 5.', 'medal')
+  ('Streak 14 Hari', 'Lencana untuk belajar 14 hari berturut-turut.', 'Belajar 14 hari berturut-turut.', 'flame'),
+  ('Streak 30 Hari', 'Lencana untuk belajar 30 hari berturut-turut.', 'Belajar 30 hari berturut-turut.', 'flame')
 on conflict (nama) do nothing;
 
 -- ==============================================================================
--- SEED — NOTIFIKASI (notifications, 3 notifikasi)
--- Hanya untuk 3 modul yang benar-benar ada. TIDAK ADA notifikasi
--- "Modul Bab 4 Tersedia" — modul itu tidak ada di daftar Belajar.
+-- SEED — NOTIFIKASI (notifications, 4 notifikasi "pertama kali")
+-- 4 template notifikasi dari database, cocok dengan 4 lencana
+-- "pertama kali" di atas. TIDAK ADA notifikasi "Modul Bab 4 Tersedia"
+-- — modul itu tidak ada di daftar Belajar.
 -- ==============================================================================
 insert into public.notifications (judul, isi, modul, aktif) values
-  ('Modul Abjad BISINDO Dasar Tersedia', 'Modul Abjad BISINDO Dasar (A - Z) kini siap dipelajari.', 'Abjad BISINDO Dasar (A - Z)', true),
-  ('Modul Angka Dasar Tersedia', 'Modul Angka Dasar (0 - 9) kini siap dipelajari.', 'Angka Dasar (0 - 9)', true),
-  ('Modul Sapaan & Ungkapan Sehari-hari Tersedia', 'Modul Sapaan & Ungkapan Sehari-hari kini siap dipelajari.', 'Sapaan & Ungkapan Sehari-hari', true)
+  ('Selamat Datang di KONEKSIBI', 'Selamat datang di KONEKSIBI! Yuk mulai belajar Bahasa Isyarat BISINDO, mulai dari Abjad, Angka, dan Sapaan.', null, true),
+  ('Kuis Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan kuis pertamamu. Tidak apa-apa kalau ada jawaban yang salah, terus belajar ya.', null, true),
+  ('Modul Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan modul pertamamu. Lanjutkan ke modul berikutnya.', null, true),
+  ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true)
 on conflict do nothing;
 
 -- ==============================================================================
@@ -692,8 +716,8 @@ set level = public.hitung_level_dari_xp(xp);
 --   notifications, user_progress, user_settings.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
--- (5 Abjad, 5 Angka, 5 Sapaan), 16 lencana, 3 notifikasi
--- (hanya untuk 3 modul yang benar-benar ada).
+-- (5 Abjad, 5 Angka, 5 Sapaan), 12 lencana, 4 notifikasi
+-- (4 template notifikasi "pertama kali" dari database).
 -- Tabel quiz_results, translation_history, bookmarks, user_badges,
 -- dan user_progress masih kosong sampai ada pengguna yang daftar,
 -- mengerjakan kuis, menerjemahkan, atau menyimpan bookmark — itu normal.

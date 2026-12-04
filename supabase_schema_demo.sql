@@ -892,3 +892,53 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 -- yang sudah ada untuk memperbaikinya — kabari dulu, lalu perbaiki
 -- dengan ALTER TABLE ... ADD COLUMN IF NOT EXISTS seperti di file ini.
 -- ==============================================================================
+
+-- ==============================================================================
+-- PERBAIKAN RLS (5 Desember 2026) — JALANKAN ULANG BAGIAN INI DI SQL EDITOR
+-- Masalah: policy di atas dibuat dengan pengecekan "kalau belum ada"
+-- (IF NOT EXISTS). Kalau di isyarat_app sudah ada policy dengan NAMA YANG
+-- SAMA tapi isi yang salah (misalnya dari skema lama teman Azis), policy
+-- yang benar tidak pernah dibuat — dan penulisan ke database diam-diam
+-- ditolak (update mengembalikan sukses tapi 0 baris berubah). Itu salah
+-- satu penyebab XP kuis tidak tersimpan di ronde lalu.
+-- Perbaikan: HAPUS dulu policy lama untuk 4 tabel yang ditulis aplikasi
+-- (profiles, quiz_results, user_badges, user_progress), lalu BUAT ULANG
+-- tanpa pengecekan. Aman dijalankan ulang: DROP ... IF EXISTS tidak error
+-- kalau policy-nya memang belum ada.
+-- Catatan: tabel notifications hanya dibaca aplikasi (4 template), jadi
+-- tidak butuh policy insert. Tabel lessons/signs/quiz_questions/badges
+-- hanya dibaca aplikasi, isinya diubah lewat SQL Editor.
+-- ==============================================================================
+drop policy if exists "Pengguna dapat membaca profil sendiri" on public.profiles;
+drop policy if exists "Pengguna dapat memperbarui profil sendiri" on public.profiles;
+drop policy if exists "Pengguna dapat menambah profil sendiri" on public.profiles;
+create policy "Pengguna dapat membaca profil sendiri"
+  on public.profiles for select using (auth.uid() = id);
+create policy "Pengguna dapat memperbarui profil sendiri"
+  on public.profiles for update using (auth.uid() = id);
+create policy "Pengguna dapat menambah profil sendiri"
+  on public.profiles for insert with check (auth.uid() = id);
+
+drop policy if exists "Pengguna dapat membaca hasil kuis sendiri" on public.quiz_results;
+drop policy if exists "Pengguna dapat menyimpan hasil kuis sendiri" on public.quiz_results;
+create policy "Pengguna dapat membaca hasil kuis sendiri"
+  on public.quiz_results for select using (auth.uid() = user_id);
+create policy "Pengguna dapat menyimpan hasil kuis sendiri"
+  on public.quiz_results for insert with check (auth.uid() = user_id);
+
+drop policy if exists "Pengguna dapat membaca lencana sendiri" on public.user_badges;
+drop policy if exists "Pengguna dapat menyimpan lencana sendiri" on public.user_badges;
+create policy "Pengguna dapat membaca lencana sendiri"
+  on public.user_badges for select using (auth.uid() = user_id);
+create policy "Pengguna dapat menyimpan lencana sendiri"
+  on public.user_badges for insert with check (auth.uid() = user_id);
+
+drop policy if exists "Pengguna dapat membaca progres sendiri" on public.user_progress;
+drop policy if exists "Pengguna dapat menyimpan progres sendiri" on public.user_progress;
+drop policy if exists "Pengguna dapat memperbarui progres sendiri" on public.user_progress;
+create policy "Pengguna dapat membaca progres sendiri"
+  on public.user_progress for select using (auth.uid() = user_id);
+create policy "Pengguna dapat menyimpan progres sendiri"
+  on public.user_progress for insert with check (auth.uid() = user_id);
+create policy "Pengguna dapat memperbarui progres sendiri"
+  on public.user_progress for update using (auth.uid() = user_id);

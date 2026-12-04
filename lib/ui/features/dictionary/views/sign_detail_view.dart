@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -24,18 +25,53 @@ class SignDetailView extends StatefulWidget {
 }
 
 class _SignDetailViewState extends State<SignDetailView> {
+  VideoPlayerController? _videoController;
+  bool _videoReady = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<SignDetailViewModel>().init(widget.sign);
     });
+    _initVideo();
   }
 
-  /// Contoh kalimat di bawah hanya berlaku untuk TERIMA KASIH; jangan
-  /// tampilkan contoh kalimat isyarat lain yang belum ada sumbernya.
-  bool get _isTerimaKasih =>
-      widget.sign.label.toLowerCase().contains('terima kasih');
+  /// Video isyarat dari database (video_url, Supabase Storage).
+  /// Kalau tidak ada video, media menampilkan gambar; kalau gambar
+  /// juga tidak ada, tampil placeholder 'Gambar belum tersedia'.
+  Future<void> _initVideo() async {
+    final url = widget.sign.videoUrl;
+    if (url == null || url.isEmpty) return;
+    try {
+      final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+      await controller.initialize();
+      controller.setLooping(true);
+      controller.setVolume(0.0);
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _videoController = controller;
+        _videoReady = true;
+      });
+    } catch (_) {
+      // Video gagal dimuat: tampilkan gambar / placeholder saja.
+    }
+  }
+
+  String _formatDuration(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  void dispose() {
+    _videoController?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +194,6 @@ class _SignDetailViewState extends State<SignDetailView> {
                             children: [
                               _buildPillTag(widget.sign.kategori ?? 'Umum', Icons.diversity_3, AppColors.primary),
                               _buildPillTag('Tingkat: ${widget.sign.levelKesulitan ?? 'Pemula'}', Icons.workspace_premium, AppColors.secondary),
-                              _buildPillTag('Kamera AI Siap', Icons.camera_alt, AppColors.primaryDark),
                             ],
                           ),
                         ],
@@ -204,41 +239,16 @@ class _SignDetailViewState extends State<SignDetailView> {
                                   ),
                                 ),
 
-                                // Top overlay badges
+                                // Top overlay: hanya tombol cermin (tidak ada
+                                // lagi klaim 'Tutor Terverifikasi' yang belum
+                                // terbukti).
                                 Positioned(
                                   top: 10,
                                   left: 12,
                                   right: 12,
                                   child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(alpha: 0.65),
-                                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: const BoxDecoration(
-                                                color: AppColors.secondary,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              'Tutor Terverifikasi',
-                                              style: AppTypography.labelSm.copyWith(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
                                       ActionChip(
                                         avatar: const Icon(Icons.flip, size: 16, color: Colors.white),
                                         label: Text(
@@ -274,19 +284,46 @@ class _SignDetailViewState extends State<SignDetailView> {
                                                 viewModel.isPlaying ? Icons.pause : Icons.play_arrow,
                                                 color: Colors.white,
                                               ),
-                                              onPressed: () => viewModel.togglePlay(),
+                                              onPressed: _videoController == null
+                                                  ? () => viewModel.togglePlay()
+                                                  : () {
+                                                      viewModel.togglePlay();
+                                                      if (viewModel.isPlaying) {
+                                                        _videoController!.play();
+                                                      } else {
+                                                        _videoController!.pause();
+                                                      }
+                                                    },
                                             ),
-                                            Text(
-                                              '00:01 / 00:03',
-                                              style: AppTypography.labelSm.copyWith(color: Colors.white70),
-                                            ),
+                                            if (_videoController != null)
+                                              ValueListenableBuilder<VideoPlayerValue>(
+                                                valueListenable: _videoController!,
+                                                builder: (context, value, _) {
+                                                  return Text(
+                                                    '${_formatDuration(value.position)} / ${_formatDuration(value.duration)}',
+                                                    style: AppTypography.labelSm.copyWith(color: Colors.white70),
+                                                  );
+                                                },
+                                              )
+                                            else
+                                              Text(
+                                                '—',
+                                                style: AppTypography.labelSm.copyWith(color: Colors.white70),
+                                              ),
                                           ],
                                         ),
                                         Row(
                                           children: ['0.5x', '0.75x', '1.0x'].map((spd) {
                                             final isSelected = viewModel.speed == spd;
                                             return GestureDetector(
-                                              onTap: () => viewModel.setSpeed(spd),
+                                              onTap: () {
+                                                viewModel.setSpeed(spd);
+                                                final rate = double.tryParse(
+                                                      spd.replaceAll('x', ''),
+                                                    ) ??
+                                                    1.0;
+                                                _videoController?.setPlaybackSpeed(rate);
+                                              },
                                               child: Container(
                                                 margin: const EdgeInsets.only(left: 4),
                                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -313,44 +350,6 @@ class _SignDetailViewState extends State<SignDetailView> {
                             ),
                           ),
 
-                          // Perspective Selector
-                          Padding(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            child: Row(
-                              children: [
-                                Text(
-                                  'Sudut Pandang:',
-                                  style: AppTypography.labelMd.copyWith(color: AppColors.onSurfaceVariant),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Row(
-                                      children: ['Sudut Depan', 'Sudut Samping (45°)', 'POV Orang Pertama'].map((angle) {
-                                        final isSel = viewModel.perspective == angle;
-                                        return Padding(
-                                          padding: const EdgeInsets.only(right: 6),
-                                          child: ChoiceChip(
-                                            label: Text(angle),
-                                            selected: isSel,
-                                            selectedColor: AppColors.primary,
-                                            backgroundColor: AppColors.surfaceContainerLow,
-                                            labelStyle: AppTypography.labelSm.copyWith(
-                                              color: isSel ? AppColors.onPrimary : AppColors.onSurface,
-                                              fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                                            ),
-                                            shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
-                                            onSelected: (_) => viewModel.setPerspective(angle),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -417,8 +416,10 @@ class _SignDetailViewState extends State<SignDetailView> {
                     ..._buildMovementSteps(widget.sign),
                     const SizedBox(height: AppSpacing.md),
 
-                    // 5. Contextual Sentence Examples
-                    if (_isTerimaKasih)
+                    // 5. Contextual Sentence Examples — contoh kalimat
+                    // dari database untuk isyarat ini (contoh_kalimat).
+                    // Kalau belum ada, bagian ini tidak ditampilkan.
+                    if ((widget.sign.contohKalimat ?? '').isNotEmpty)
                       Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
@@ -452,18 +453,10 @@ class _SignDetailViewState extends State<SignDetailView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '“SAYA TERIMA KASIH KAMU BANTU”',
+                                  '“${widget.sign.contohKalimat}”',
                                   style: AppTypography.titleMd.copyWith(
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Artinya: “Terima kasih sudah membantuku.”',
-                                  style: AppTypography.bodyMd.copyWith(
-                                    fontStyle: FontStyle.italic,
-                                    color: AppColors.onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -479,38 +472,34 @@ class _SignDetailViewState extends State<SignDetailView> {
               ),
             ),
 
-            // Sticky Bottom Action Bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, -3),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: PrimaryButton(
-                      label: 'Latih di Kamera AI',
-                      icon: Icons.videocam,
-                      onPressed: widget.onOpenPracticeCamera ??
-                          () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Membuka modul deteksi kamera AI untuk isyarat ini...'),
-                              ),
-                            );
-                          },
+            // Sticky Bottom Action Bar — hanya tampil kalau ada aksi
+            // kamera latihan yang nyata. Sebelumnya tombol ini hanya
+            // menampilkan toast, padahal modulnya tidak dibuka.
+            if (widget.onOpenPracticeCamera != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 10,
+                      offset: const Offset(0, -3),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: PrimaryButton(
+                        label: 'Latih di Kamera AI',
+                        icon: Icons.videocam,
+                        onPressed: widget.onOpenPracticeCamera,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -545,6 +534,9 @@ class _SignDetailViewState extends State<SignDetailView> {
   /// lokal, URL http(s) dibuka dari jaringan. Kalau belum ada foto, tampil
   /// placeholder netral — bukan foto isyarat lain.
   Widget _buildSignMedia(Sign sign) {
+    if (_videoReady && _videoController != null) {
+      return VideoPlayer(_videoController!);
+    }
     if (sign.gambarUrl.isEmpty) return _buildMediaPlaceholder(sign);
     if (sign.gambarUrl.startsWith('assets/')) {
       return Image.asset(
@@ -690,11 +682,19 @@ class _SignDetailViewState extends State<SignDetailView> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Ilustrasi Gerak BISINDO: ${sign.label}',
+            'Gambar belum tersedia',
             style: AppTypography.bodyMd.copyWith(
               color: Colors.white70,
               fontWeight: FontWeight.w500,
             ),
+            textAlign: TextAlign.center,
+          ),
+          Text(
+            sign.label,
+            style: AppTypography.labelMd.copyWith(
+              color: Colors.white54,
+            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),

@@ -1177,6 +1177,41 @@ class _ProfileContent extends StatelessWidget {
         iconColor = const Color(0xFFD97706);
         iconBg = const Color(0xFFFEF3C7);
         break;
+      case 'star':
+        iconData = Icons.star;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'book':
+        iconData = Icons.book;
+        iconColor = AppColors.primary;
+        iconBg = AppColors.primaryContainer;
+        break;
+      case 'smile':
+        iconData = Icons.sentiment_satisfied_alt;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'check':
+        iconData = Icons.check_circle;
+        iconColor = AppColors.primary;
+        iconBg = AppColors.primaryContainer;
+        break;
+      case 'trophy':
+        iconData = Icons.emoji_events;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
+      case 'translate':
+        iconData = Icons.translate;
+        iconColor = AppColors.primary;
+        iconBg = AppColors.primaryContainer;
+        break;
+      case 'flame':
+        iconData = Icons.local_fire_department;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFEF3C7);
+        break;
       default:
         iconData = Icons.emoji_events;
         iconColor = AppColors.secondary;
@@ -1266,7 +1301,7 @@ class _ProfileContent extends StatelessWidget {
           _quickSettingTile(
             icon: Icons.download_for_offline_outlined,
             title: 'Kamus Offline',
-            subtitle: 'Tersimpan 120 MB di memori',
+            subtitle: 'Belum diunduh',
             trailing: TextButton(
               onPressed: () => _openSettings(context),
               child: const Text('Kelola'),
@@ -1278,7 +1313,9 @@ class _ProfileContent extends StatelessWidget {
           _quickSettingTile(
             icon: Icons.alarm,
             title: 'Pengingat Harian',
-            subtitle: 'Aktif • Pukul 19:30 WIB',
+            subtitle: vm.settings.dailyReminderEnabled
+                ? 'Aktif • Pukul 19:30 WIB'
+                : 'Tidak aktif',
             trailing: Switch(
               value: vm.settings.dailyReminderEnabled,
               activeThumbColor: AppColors.primary,
@@ -1325,25 +1362,9 @@ class _ProfileContent extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-
-          // 4. Pusat Bantuan & Komunitas
-          _quickSettingTile(
-            icon: Icons.forum_outlined,
-            title: 'Pusat Bantuan & Teman Tuli',
-            subtitle: 'Tanya tutor & ruang diskusi komunitas',
-            trailing: const Icon(Icons.chevron_right, color: AppColors.outline),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Membuka Pusat Bantuan Teman Tuli...'),
-                ),
-              );
-            },
-          ),
           const SizedBox(height: AppSpacing.md),
 
-          // 5. Logout Button
+          // 4. Logout Button
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(

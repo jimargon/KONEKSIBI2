@@ -288,7 +288,7 @@ class _DictionaryViewState extends State<DictionaryView> {
                         ),
                         TextButton(
                           onPressed: () {
-                            vm.setCategory('Populer');
+                            vm.setCategory('Semua');
                           },
                           child: const Text('Reset'),
                         ),
@@ -992,26 +992,32 @@ class _DictionaryViewState extends State<DictionaryView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // ASSUMPTION: T-16 'Video 3D' dan 'Deteksi AI' adalah badge kemampuan fitur (read-only), bukan tombol interaktif
+                  // Badge jujur sesuai data di database: 'Video' hanya
+                  // kalau isyarat ini punya video_url, 'Gambar' hanya
+                  // kalau punya gambar_url. Tidak ada lagi klaim
+                  // 'Video 3D' dan 'Deteksi AI' yang belum terbukti.
                   Flexible(
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _buildCapabilityBadge(
-                            icon: Icons.videocam_outlined,
-                            label: 'Video 3D',
-                            color: AppColors.primary,
-                            tooltip: 'Pratinjau visual gerak 3D di halaman Detail',
-                          ),
-                          const SizedBox(width: 4),
-                          _buildCapabilityBadge(
-                            icon: Icons.auto_awesome,
-                            label: 'Deteksi AI',
-                            color: AppColors.secondary,
-                            tooltip: 'Mendukung validasi kamera MediaPipe AI',
-                          ),
+                          if ((sign.videoUrl ?? '').isNotEmpty) ...[
+                            _buildCapabilityBadge(
+                              icon: Icons.videocam_outlined,
+                              label: 'Video',
+                              color: AppColors.primary,
+                              tooltip: 'Video isyarat tersedia di halaman Detail',
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          if (sign.gambarUrl.isNotEmpty)
+                            _buildCapabilityBadge(
+                              icon: Icons.image_outlined,
+                              label: 'Gambar',
+                              color: AppColors.secondary,
+                              tooltip: 'Gambar isyarat tersedia di halaman Detail',
+                            ),
                         ],
                       ),
                     ),

@@ -222,9 +222,9 @@ class _LessonListViewState extends State<LessonListView> {
                                       ? Icons.apps
                                       : cat == 'Dasar'
                                           ? Icons.text_fields
-                                          : cat == 'Harian'
-                                              ? Icons.forum_outlined
-                                              : Icons.sentiment_satisfied_alt,
+                                          : cat == 'Sapaan'
+                                              ? Icons.sentiment_satisfied_alt
+                                              : Icons.forum_outlined,
                                   size: 16,
                                   color: isSelected ? AppColors.onPrimary : AppColors.onSurfaceVariant,
                                 ),
@@ -376,8 +376,10 @@ class _LessonListViewState extends State<LessonListView> {
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,
                         ),
+                        // Jujur: 0 menit sebelum ada belajar hari ini.
+                        // Sebelumnya selalu tampil '12 / 15 Menit'.
                         children: const [
-                          TextSpan(text: '12 '),
+                          TextSpan(text: '0 '),
                           TextSpan(
                             text: '/ 15 Menit',
                             style: TextStyle(
@@ -394,7 +396,7 @@ class _LessonListViewState extends State<LessonListView> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: const LinearProgressIndicator(
-                    value: 0.8,
+                    value: 0.0,
                     minHeight: 8,
                     backgroundColor: AppColors.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
@@ -654,7 +656,7 @@ class _LessonListViewState extends State<LessonListView> {
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
-                  '+20 XP',
+                  '+10 XP',
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.secondary,
                     fontWeight: FontWeight.bold,
@@ -744,7 +746,7 @@ class _LessonListViewState extends State<LessonListView> {
   Widget _buildLessonCard(BuildContext context, Lesson lesson, [LessonListViewModel? vm]) {
     final progress = vm != null
         ? vm.getProgressForLesson(lesson)
-        : (lesson.isCompleted ? 1.0 : (lesson.urutan == 1 ? 0.8 : 0.45));
+        : (lesson.isCompleted ? 1.0 : 0.0);
     final isDone = lesson.isCompleted || progress >= 1.0;
 
     return Padding(

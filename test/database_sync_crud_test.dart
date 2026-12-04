@@ -348,11 +348,12 @@ void main() {
 
     test('6. Formula Deterministik XP, Leveling, Tier, dan Gelar Kehormatan', () async {
       // Deterministic formulas:
-      // Level = 1 + floor(xp / 350)
+      // Level = 1 + floor(xp / 100) — sama dengan fungsi
+      // hitung_level_dari_xp di database Supabase.
       expect(DatabaseService.calculateLevel(0), 1);
-      expect(DatabaseService.calculateLevel(349), 1);
-      expect(DatabaseService.calculateLevel(350), 2);
-      expect(DatabaseService.calculateLevel(4850), 14);
+      expect(DatabaseService.calculateLevel(99), 1);
+      expect(DatabaseService.calculateLevel(100), 2);
+      expect(DatabaseService.calculateLevel(4850), 49);
 
       // Tiers & Honor Titles:
       // Level 1-4: Tier I
@@ -378,9 +379,9 @@ void main() {
       // DB addXp
       final xpResult = await dbService.addXp('u_test', 1000, currentXp: 4850);
       expect(xpResult['totalXp'], 5850);
-      expect(xpResult['level'], 17); // 1 + floor(5850 / 350) = 17
-      expect(xpResult['tier'], 'Tier IV');
-      expect(xpResult['honorTitle'], 'Ahli Isyarat Terampil');
+      expect(xpResult['level'], 59); // 1 + floor(5850 / 100) = 59
+      expect(xpResult['tier'], 'Tier V');
+      expect(xpResult['honorTitle'], 'Mahaguru Isyarat Nusantara');
     });
 
     test('7. Riwayat Latihan Kamera, Akurasi, dan Presisi Gestur', () async {
@@ -410,27 +411,28 @@ void main() {
       expect(stats['movementAccuracyPercentage'], greaterThanOrEqualTo(90));
     });
 
-    test('8. Katalog 16 Lencana Prestasi, Visibilitas Toggle, & Unlock', () async {
-      // Inisialisasi katalog 16 lencana
+    test('8. Katalog 12 Lencana Prestasi, Visibilitas Toggle, & Unlock', () async {
+      // Inisialisasi katalog 12 lencana (sama dengan tabel badges
+      // di database Supabase). Semua terkunci di awal.
       await dbService.seedBadgesIfEmpty('u_test');
 
       final badges = await dbService.getUserBadges('u_test');
-      expect(badges.length, 16);
+      expect(badges.length, 12);
 
-      // Verifikasi status default: b1..b4 ditampilkan
+      // Verifikasi status default: tidak ada lencana yang dibuka
       final displayedBadges = badges.where((b) => b['is_displayed'] == 1 && b['is_unlocked'] == 1).toList();
-      expect(displayedBadges.length, 4);
+      expect(displayedBadges.length, 0);
 
-      // Toggle sembunyikan b1
-      await dbService.toggleBadgeVisibility('u_test', 'b1', false);
+      // Toggle tampilkan 'langkah-perdana'
+      await dbService.toggleBadgeVisibility('u_test', 'langkah-perdana', true);
       final afterToggle = await dbService.getUserBadges('u_test');
-      final b1 = afterToggle.firstWhere((b) => b['badge_id'] == 'b1');
-      expect(b1['is_displayed'], 0);
+      final b1 = afterToggle.firstWhere((b) => b['badge_id'] == 'langkah-perdana');
+      expect(b1['is_displayed'], 1);
 
-      // Unlock b6 (Kolektor Kata)
-      await dbService.unlockBadge('u_test', 'b6');
+      // Unlock 'bookmark-pertama' (Bookmark Pertama)
+      await dbService.unlockBadge('u_test', 'bookmark-pertama');
       final afterUnlock = await dbService.getUserBadges('u_test');
-      final b6 = afterUnlock.firstWhere((b) => b['badge_id'] == 'b6');
+      final b6 = afterUnlock.firstWhere((b) => b['badge_id'] == 'bookmark-pertama');
       expect(b6['is_unlocked'], 1);
       expect(b6['is_displayed'], 1);
       expect(b6['unlocked_at'], isNotNull);
@@ -456,7 +458,7 @@ void main() {
 
       // 4. Badges
       final badges = await dbService.getUserBadges('u_test');
-      expect(badges.length, 16);
+      expect(badges.length, 12);
 
       // 5. ProfileViewModel integrasi penuh
       final profileVm = ProfileViewModel(
@@ -469,10 +471,12 @@ void main() {
       await profileVm.refreshStats();
 
       expect(profileVm.displayName, 'Budi Santoso');
-      expect(profileVm.stats.allBadges.length, 16);
-      expect(profileVm.stats.badges.length, 4);
-      expect(profileVm.stats.totalXp, greaterThanOrEqualTo(4850));
-      expect(profileVm.stats.streakDays, 18);
+      expect(profileVm.stats.allBadges.length, 12);
+      expect(profileVm.stats.badges.length, 0);
+      // Akun baru mulai XP 0, level 1, streak 0 (bukan 4850 / 18).
+      expect(profileVm.stats.totalXp, 0);
+      expect(profileVm.stats.level, 1);
+      expect(profileVm.stats.streakDays, 0);
     });
   });
 }

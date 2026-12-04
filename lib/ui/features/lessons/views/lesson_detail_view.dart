@@ -8,6 +8,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../../dictionary/views/sign_detail_view.dart';
 import '../../quiz/views/quiz_view.dart';
 import '../view_models/lesson_detail_view_model.dart';
 
@@ -505,6 +506,59 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                               _buildPillTag('Level: ${currentSign?.levelKesulitan ?? "Pemula"}', Icons.verified_outlined, AppColors.primary),
                             ],
                           ),
+                          // Contoh kalimat dari database (per isyarat, bukan template).
+                          if ((currentSign?.contohKalimat ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(AppSpacing.sm),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Contoh Kalimat',
+                                    style: AppTypography.labelMd.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    currentSign!.contohKalimat!,
+                                    style: AppTypography.bodyMd.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          // Video isyarat (kalau ada di database) — dibuka
+                          // di halaman detail Kamus yang memutar video.
+                          if ((currentSign?.videoUrl ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.play_circle_outline, size: 18),
+                                label: const Text('Lihat Video Isyarat'),
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => SignDetailView(
+                                        sign: currentSign!,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -635,7 +689,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                   borderRadius: BorderRadius.circular(AppRadius.pill),
                                 ),
                                 child: Text(
-                                  '+20 XP',
+                                  '+10 XP',
                                   style: AppTypography.labelSm.copyWith(
                                     color: AppColors.onSecondary,
                                     fontWeight: FontWeight.bold,
@@ -784,33 +838,47 @@ class _LessonDetailViewState extends State<LessonDetailView> {
   /// Foto isyarat: 'assets/...' dari seed Supabase dibuka sebagai aset
   /// lokal, URL http(s) dibuka dari jaringan. Kalau belum ada foto, tampil
   /// ikon netral — bukan foto isyarat lain.
+  /// Placeholder kalau gambar belum tersedia di database (misalnya
+  /// Angka 0-9 dan 8 sapaan): teks yang jelas, bukan kotak biru kosong.
+  Widget _buildNoImagePlaceholder() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(
+          Icons.front_hand,
+          size: 72,
+          color: AppColors.primary,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Gambar belum tersedia',
+          style: AppTypography.bodyMd.copyWith(
+            color: AppColors.onSurfaceVariant,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
   Widget _buildSignImage(Sign sign) {
     if (sign.gambarUrl.isEmpty) {
-      return const Icon(
-        Icons.front_hand,
-        size: 72,
-        color: AppColors.primary,
-      );
+      return _buildNoImagePlaceholder();
     }
     if (sign.gambarUrl.startsWith('assets/')) {
       return Image.asset(
         sign.gambarUrl,
         fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) => const Icon(
-          Icons.front_hand,
-          size: 72,
-          color: AppColors.primary,
-        ),
+        errorBuilder: (context, error, stackTrace) =>
+            _buildNoImagePlaceholder(),
       );
     }
     return Image.network(
       sign.gambarUrl,
       fit: BoxFit.contain,
-      errorBuilder: (context, error, stackTrace) => const Icon(
-        Icons.front_hand,
-        size: 72,
-        color: AppColors.primary,
-      ),
+      errorBuilder: (context, error, stackTrace) =>
+          _buildNoImagePlaceholder(),
     );
   }
 

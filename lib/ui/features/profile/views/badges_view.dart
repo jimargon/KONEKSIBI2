@@ -54,6 +54,20 @@ class _BadgesViewState extends State<BadgesView> {
         return Icons.wb_sunny;
       case 'military_tech':
         return Icons.military_tech;
+      case 'star':
+        return Icons.star;
+      case 'book':
+        return Icons.book;
+      case 'smile':
+        return Icons.sentiment_satisfied_alt;
+      case 'check':
+        return Icons.check_circle;
+      case 'trophy':
+        return Icons.emoji_events;
+      case 'translate':
+        return Icons.translate;
+      case 'flame':
+        return Icons.local_fire_department;
       default:
         return Icons.emoji_events;
     }

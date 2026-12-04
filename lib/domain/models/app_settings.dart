@@ -31,8 +31,10 @@ class AppSettings {
     this.textSize = 'besar',
     this.dailyReminderEnabled = true,
     this.dailyReminderTime = '19:30 WIB',
-    this.modelStorageInfo = '142 MB',
-    this.cacheSizeInfo = '128 MB',
+    // Jujur: belum ada model offline di aplikasi (lihat assets/model/),
+    // jadi tidak ada 142 MB yang tersimpan; cache juga mulai dari 0.
+    this.modelStorageInfo = 'Belum ada',
+    this.cacheSizeInfo = '0 MB',
   });
 
   AppSettings copyWith({

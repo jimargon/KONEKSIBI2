@@ -19,7 +19,10 @@ class LessonListViewModel extends ChangeNotifier {
   String _selectedCategory = 'Semua';
   String get selectedCategory => _selectedCategory;
 
-  final List<String> categories = const ['Semua', 'Dasar', 'Harian', 'Ungkapan'];
+  // Hanya kategori yang benar-benar ada di database: modul Abjad dan
+  // Angka masuk 'Dasar', modul Sapaan masuk 'Sapaan'. Filter 'Harian'
+  // dan 'Ungkapan' dihapus karena tidak ada datanya (selalu 0 Topik).
+  final List<String> categories = const ['Semua', 'Dasar', 'Sapaan'];
 
   List<Lesson> get filteredLessons {
     final list = _selectedCategory == 'Semua'
@@ -29,7 +32,7 @@ class LessonListViewModel extends ChangeNotifier {
             final selected = _selectedCategory.toLowerCase();
             if (cat == selected) return true;
             if (selected == 'dasar' && (cat == 'abjad' || cat == 'angka')) return true;
-            if (selected == 'harian' && cat == 'ungkapan') return true;
+            if (selected == 'sapaan' && cat == 'percakapan') return true;
             return false;
           }).toList();
     final seenIds = <String>{};
@@ -64,14 +67,16 @@ class LessonListViewModel extends ChangeNotifier {
     if (_progressMap.containsKey(lesson.id)) {
       return _progressMap[lesson.id]!;
     }
-    return lesson.urutan == 1 ? 0.8 : (lesson.urutan == 2 ? 0.45 : 0.0);
+    // Jujur: 0 kalau belum ada progres tersimpan. Sebelumnya modul
+    // pertama selalu tampil 80% dan modul kedua 45%.
+    return 0.0;
   }
 
   double get activeLessonProgress {
     if (filteredLessons.isNotEmpty) {
       return getProgressForLesson(filteredLessons.first);
     }
-    return 0.65;
+    return 0.0;
   }
 
   Future<void> fetchLessons() async {

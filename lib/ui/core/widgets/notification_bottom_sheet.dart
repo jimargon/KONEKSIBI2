@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../data/services/local_storage_service.dart';
+import '../../../data/services/supabase_service.dart';
+import '../../features/lessons/views/lesson_list_view.dart';
+import '../../features/quiz/views/quiz_view.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
@@ -28,60 +31,93 @@ class NotificationBottomSheet extends StatefulWidget {
 
 class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
   List<_NotificationItem> _notifications = [];
-
-  int _resolveStreak() {
-    try {
-      final storage = Provider.of<LocalStorageService>(context, listen: false);
-      return storage.getDailyStreak();
-    } catch (_) {
-      return 5;
-    }
-  }
+  bool _isLoading = true;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_notifications.isEmpty) {
-      final streak = _resolveStreak();
-      _notifications = [
-        _NotificationItem(
-          id: '1',
-          title: 'Streak $streak Hari Berlanjut! 🔥',
-          message: 'Hebat! Anda konsisten berlatih isyarat $streak hari berturut-turut.',
-          time: 'Baru saja',
-          icon: Icons.local_fire_department,
-          iconColor: Colors.orange,
-          isUnread: true,
-        ),
-        _NotificationItem(
-          id: '2',
-          title: 'Modul Bab 4 Tersedia 📚',
-          message: 'Kosakata baru tema aktivitas sehari-hari kini siap dipelajari.',
-          time: '2 jam lalu',
-          icon: Icons.menu_book,
-          iconColor: AppColors.primary,
-          isUnread: true,
-        ),
-        _NotificationItem(
-          id: '3',
-          title: 'Tantangan Kuis Hari Ini 🎯',
-          message: 'Selesaikan 5 soal kuis dan raih bonus +20 XP ekstra.',
-          time: '5 jam lalu',
-          icon: Icons.quiz_outlined,
-          iconColor: AppColors.secondary,
-          isUnread: false,
-        ),
-      ];
-    }
+  void initState() {
+    super.initState();
+    _loadNotifications();
   }
 
-  void _clearAll() {
+  /// Notifikasi dibaca dari tabel notifications di Supabase (hanya yang
+  /// aktif). Isinya 4 template "pertama kali" — tidak ada lagi
+  /// 'Modul Bab 4 Tersedia' (modul itu tidak ada) dan tidak ada lagi
+  /// notifikasi streak / tantangan kuis palsu dengan bonus +20 XP.
+  /// Kalau database kosong atau offline, tampilkan keadaan kosong.
+  Future<void> _loadNotifications() async {
+    List<Map<String, dynamic>> rows = [];
+    try {
+      final supabase = Provider.of<SupabaseService>(context, listen: false);
+      rows = await supabase.getNotifications();
+    } catch (_) {}
+
+    Set<String> readIds = {};
+    try {
+      final storage = Provider.of<LocalStorageService>(context, listen: false);
+      readIds = storage.getReadNotificationIds();
+    } catch (_) {}
+
+    if (!mounted) return;
     setState(() {
-      _notifications.clear();
+      _notifications = rows.map((row) {
+        final id = row['id']?.toString() ?? '';
+        return _NotificationItem(
+          id: id,
+          title: row['judul']?.toString() ?? '',
+          message: row['isi']?.toString() ?? '',
+          time: '',
+          icon: _iconForTitle(row['judul']?.toString() ?? ''),
+          iconColor: AppColors.primary,
+          isUnread: !readIds.contains(id),
+        );
+      }).toList();
+      _isLoading = false;
     });
   }
 
-  void _markAllAsRead() {
+  IconData _iconForTitle(String title) {
+    final t = title.toLowerCase();
+    if (t.contains('kuis')) return Icons.quiz_outlined;
+    if (t.contains('modul')) return Icons.menu_book;
+    return Icons.notifications_active;
+  }
+
+  /// Ketuk baris notifikasi: tandai dibaca (tersimpan) lalu buka
+  /// hal yang dituju — kuis untuk notifikasi kuis, daftar Belajar
+  /// untuk notifikasi modul / selamat datang.
+  Future<void> _openNotification(_NotificationItem item) async {
+    try {
+      final storage = Provider.of<LocalStorageService>(context, listen: false);
+      await storage.markNotificationRead(item.id);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => item.isUnread = false);
+    Navigator.of(context).pop();
+    final title = item.title.toLowerCase();
+    if (title.contains('kuis')) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const QuizView(
+            chapterTitle: 'Tantangan Harian',
+            lessonId: 'daily_quiz_1',
+          ),
+        ),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LessonListView()),
+      );
+    }
+  }
+
+  Future<void> _markAllAsRead() async {
+    try {
+      final storage = Provider.of<LocalStorageService>(context, listen: false);
+      await storage.markAllNotificationsRead(
+        _notifications.map((n) => n.id),
+      );
+    } catch (_) {}
+    if (!mounted) return;
     setState(() {
       for (var item in _notifications) {
         item.isUnread = false;
@@ -134,31 +170,27 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
                   ],
                 ),
                 if (_notifications.isNotEmpty)
-                  Row(
-                    children: [
-                      TextButton(
-                        onPressed: _markAllAsRead,
-                        child: Text(
-                          'Tandai Dibaca',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                  TextButton(
+                    onPressed: _markAllAsRead,
+                    child: Text(
+                      'Tandai Dibaca',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        tooltip: 'Hapus Semua',
-                        onPressed: _clearAll,
-                      ),
-                    ],
+                    ),
                   ),
               ],
             ),
             const Divider(height: 16),
 
             // Notification List or Empty State
-            if (_notifications.isEmpty)
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_notifications.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 48),
                 child: Center(
@@ -206,68 +238,68 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final item = _notifications[index];
-                    return Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: item.isUnread
-                            ? AppColors.primaryContainer.withValues(alpha: 0.3)
-                            : AppColors.surfaceContainerLowest,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: item.isUnread
-                            ? Border.all(color: AppColors.primary.withValues(alpha: 0.25))
-                            : Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.5)),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: item.iconColor.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      onTap: () => _openNotification(item),
+                      child: Container(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: item.isUnread
+                              ? AppColors.primaryContainer.withValues(alpha: 0.3)
+                              : AppColors.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: item.isUnread
+                              ? Border.all(color: AppColors.primary.withValues(alpha: 0.25))
+                              : Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.5)),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: item.iconColor.withValues(alpha: 0.15),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(item.icon, color: item.iconColor, size: 20),
                             ),
-                            child: Icon(item.icon, color: item.iconColor, size: 20),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        item.title,
-                                        style: AppTypography.labelLg.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    style: AppTypography.labelLg.copyWith(
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                    Text(
-                                      item.time,
-                                      style: AppTypography.labelSm.copyWith(
-                                        color: AppColors.onSurfaceVariant,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  item.message,
-                                  style: AppTypography.bodyMd.copyWith(
-                                    color: AppColors.onSurfaceVariant,
-                                    fontSize: 13,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.message,
+                                    style: AppTypography.bodyMd.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                            if (item.isUnread)
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(top: 6, left: 4),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -299,4 +331,3 @@ class _NotificationItem {
     required this.isUnread,
   });
 }
-

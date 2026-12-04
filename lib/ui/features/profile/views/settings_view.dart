@@ -242,7 +242,7 @@ class _SettingsContent extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Model On-Device v2.4 (MediaPipe)',
+                            'Belum ada model offline',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.onSurfaceVariant,
                               fontWeight: FontWeight.normal,
@@ -500,7 +500,7 @@ class _SettingsContent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Overlay Tulang (MediaPipe)',
+                            'Overlay Tulang (Contoh)',
                             style: AppTypography.labelMd.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -508,7 +508,7 @@ class _SettingsContent extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Titik neon sendi tangan MediaPipe AI',
+                            'Kerangka tangan contoh, bukan deteksi kamera live',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.onSurfaceVariant,
                               fontWeight: FontWeight.normal,
@@ -549,39 +549,8 @@ class _SettingsContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // Tombol Uji Kalibrasi
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.view_in_ar, color: AppColors.primary),
-              // Label dibungkus Flexible + FittedBox (pola yang sama
-              // seperti PrimaryButton/SecondaryButton): teks 36 karakter
-              // ini lebih lebar dari kartu di layar sempit dan sebelumnya
-              // overflow karena tidak bisa mengecil. Warna/tema tidak diubah.
-              label: Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Uji & Kalibrasi Sensor Kamera Langsung',
-                    maxLines: 1,
-                  ),
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-              ),
-              onPressed: () {
-                _showFeedback(
-                  context,
-                  'Membuka mode kalibrasi sensor MediaPipe...',
-                  icon: Icons.view_in_ar,
-                );
-              },
-            ),
-          ),
+          // Tombol 'Uji & Kalibrasi Sensor Kamera' dihapus: tombol itu
+          // hanya menampilkan toast, padahal mode kalibrasinya tidak ada.
         ],
       ),
     );
@@ -1121,7 +1090,7 @@ class _SettingsContent extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            'Model MediaPipe On-Device (AI Lokal)',
+                            'Belum ada model offline terpasang',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.onSurfaceVariant,
                             ),
@@ -1145,7 +1114,7 @@ class _SettingsContent extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: const LinearProgressIndicator(
-                    value: 0.28,
+                    value: 0.0,
                     backgroundColor: AppColors.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       AppColors.primary,
@@ -1159,7 +1128,7 @@ class _SettingsContent extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Pembaruan: 2 hari lalu',
+                        'Pembaruan: —',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                           fontWeight: FontWeight.normal,
@@ -1184,8 +1153,8 @@ class _SettingsContent extends StatelessWidget {
                         onPressed: () {
                           _showFeedback(
                             context,
-                            'Model MediaPipe v2.4 sudah mutakhir',
-                            icon: Icons.cloud_done,
+                            'Belum ada model offline untuk diperbarui',
+                            icon: Icons.cloud_off,
                           );
                         },
                       ),

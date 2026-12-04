@@ -19,7 +19,7 @@ class DictionaryViewModel extends ChangeNotifier {
   String _searchQuery = '';
   String get searchQuery => _searchQuery;
 
-  String _selectedCategory = 'Populer';
+  String _selectedCategory = 'Semua';
   String get selectedCategory => _selectedCategory;
 
   String _selectedDialect = 'Semua BISINDO';
@@ -28,25 +28,27 @@ class DictionaryViewModel extends ChangeNotifier {
   String? _selectedLetter;
   String? get selectedLetter => _selectedLetter;
 
+  // Hanya 'Semua BISINDO': tab 'Dialek Jakarta' dan 'Varian Daerah'
+  // dihapus karena datanya tidak ada (isinya sama dengan Semua BISINDO
+  // atau kosong). Ditampilkan lagi kalau datanya sudah ada di database.
   final List<String> dialects = const [
     'Semua BISINDO',
-    'Dialek Jakarta',
-    'Varian Daerah',
   ];
 
+  // Hanya kategori yang benar-benar ada di database (kolom kategori
+  // tabel signs): Abjad, Angka, Sapaan. 'Populer', 'Keluarga',
+  // 'Makanan', 'Pekerjaan', 'Medis', 'Sekolah' dihapus karena kosong.
   final List<String> categories = const [
-    'Populer',
+    'Semua',
+    'Abjad',
+    'Angka',
     'Sapaan',
-    'Keluarga',
-    'Makanan',
-    'Pekerjaan',
-    'Medis',
-    'Sekolah',
   ];
 
+  // Alfabet lengkap A-Z (sebelumnya O, Q, V, X, Z tidak ada).
   final List<String> alphabets = const [
-    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
-    'K', 'L', 'M', 'N', 'P', 'R', 'S', 'T', 'U', 'W', 'Y',
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+    'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
   ];
 
   Map<String, String> _savedNotes = {};
@@ -72,22 +74,13 @@ class DictionaryViewModel extends ChangeNotifier {
       list = list
           .where((s) => s.label.toLowerCase().startsWith(_selectedLetter!.toLowerCase()))
           .toList();
-    } else if (_selectedCategory != 'Populer' && _selectedCategory != 'Semua') {
+    } else if (_selectedCategory != 'Semua') {
       list = list
           .where((s) => s.kategori?.toLowerCase() == _selectedCategory.toLowerCase())
           .toList();
     }
 
-    if (_selectedDialect == 'Dialek Jakarta') {
-      list = list
-          .where((s) => s.dialek == null || s.dialek == 'Dialek Jakarta' || s.dialek == 'Semua BISINDO')
-          .toList();
-    } else if (_selectedDialect == 'Varian Daerah') {
-      list = list
-          .where((s) => s.dialek == 'Varian Daerah' || s.dialek == 'Daerah')
-          .toList();
-    }
-
+    // Dialek: hanya 'Semua BISINDO' yang ada, jadi tidak ada filter lagi.
     return list;
   }
 

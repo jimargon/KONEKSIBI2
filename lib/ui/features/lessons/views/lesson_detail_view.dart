@@ -422,6 +422,32 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           ),
 
                           const SizedBox(height: AppSpacing.sm),
+                          // Status video: jujur kalau videonya belum ada
+                          // di database (misalnya HALO), jangan biarkan
+                          // pengguna mengira ada video yang bisa diputar.
+                          Row(
+                            children: [
+                              Icon(
+                                (currentSign?.videoUrl ?? '').isNotEmpty
+                                    ? Icons.videocam_outlined
+                                    : Icons.videocam_off_outlined,
+                                size: 16,
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  (currentSign?.videoUrl ?? '').isNotEmpty
+                                      ? 'Video isyarat tersedia'
+                                      : 'Video belum tersedia',
+                                  style: AppTypography.labelMd.copyWith(
+                                    color: AppColors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -839,46 +865,72 @@ class _LessonDetailViewState extends State<LessonDetailView> {
   /// lokal, URL http(s) dibuka dari jaringan. Kalau belum ada foto, tampil
   /// ikon netral — bukan foto isyarat lain.
   /// Placeholder kalau gambar belum tersedia di database (misalnya
-  /// Angka 0-9 dan 8 sapaan): teks yang jelas, bukan kotak biru kosong.
-  Widget _buildNoImagePlaceholder() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Icon(
-          Icons.front_hand,
-          size: 72,
-          color: AppColors.primary,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Gambar belum tersedia',
-          style: AppTypography.bodyMd.copyWith(
-            color: AppColors.onSurfaceVariant,
+  /// Angka 0-9 dan 8 sapaan): mengisi penuh area hero dengan teks yang
+  /// jelas ("Gambar belum tersedia" + status video), bukan kotak biru
+  /// kosong berisi ikon kecil tanpa teks.
+  Widget _buildNoImagePlaceholder(Sign sign) {
+    final hasVideo = (sign.videoUrl ?? '').isNotEmpty;
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      color: AppColors.surfaceContainerLow,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.front_hand,
+            size: 56,
+            color: AppColors.primary,
           ),
-          textAlign: TextAlign.center,
-        ),
-      ],
+          const SizedBox(height: 8),
+          Text(
+            'Gambar belum tersedia',
+            style: AppTypography.bodyMd.copyWith(
+              color: AppColors.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sign.label,
+            style: AppTypography.labelMd.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            hasVideo
+                ? 'Video tersedia — ketuk "Lihat Video Isyarat" di bawah'
+                : 'Video belum tersedia',
+            style: AppTypography.labelMd.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSignImage(Sign sign) {
     if (sign.gambarUrl.isEmpty) {
-      return _buildNoImagePlaceholder();
+      return _buildNoImagePlaceholder(sign);
     }
     if (sign.gambarUrl.startsWith('assets/')) {
       return Image.asset(
         sign.gambarUrl,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) =>
-            _buildNoImagePlaceholder(),
+            _buildNoImagePlaceholder(sign),
       );
     }
     return Image.network(
       sign.gambarUrl,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) =>
-          _buildNoImagePlaceholder(),
+          _buildNoImagePlaceholder(sign),
     );
   }
 

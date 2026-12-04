@@ -284,8 +284,14 @@ class _SignDetailViewState extends State<SignDetailView> {
                                                 viewModel.isPlaying ? Icons.pause : Icons.play_arrow,
                                                 color: Colors.white,
                                               ),
+                                              // Kalau tidak ada video (misalnya
+                                              // HALO: video_url NULL di database),
+                                              // tombol play dimatikan — jangan
+                                              // tampilkan player hitam yang
+                                              // ikonnya berubah jadi Pause tapi
+                                              // tidak memutar apa-apa.
                                               onPressed: _videoController == null
-                                                  ? () => viewModel.togglePlay()
+                                                  ? null
                                                   : () {
                                                       viewModel.togglePlay();
                                                       if (viewModel.isPlaying) {
@@ -307,7 +313,7 @@ class _SignDetailViewState extends State<SignDetailView> {
                                               )
                                             else
                                               Text(
-                                                '—',
+                                                'Video belum tersedia',
                                                 style: AppTypography.labelSm.copyWith(color: Colors.white70),
                                               ),
                                           ],
@@ -535,20 +541,27 @@ class _SignDetailViewState extends State<SignDetailView> {
   /// placeholder netral — bukan foto isyarat lain.
   Widget _buildSignMedia(Sign sign) {
     if (_videoReady && _videoController != null) {
-      return VideoPlayer(_videoController!);
+      // Contain dengan rasio asli video (4/3): seluruh frame terlihat
+      // supaya wajah penanda tidak terpotong di tepi player.
+      return Center(
+        child: AspectRatio(
+          aspectRatio: _videoController!.value.aspectRatio,
+          child: VideoPlayer(_videoController!),
+        ),
+      );
     }
     if (sign.gambarUrl.isEmpty) return _buildMediaPlaceholder(sign);
     if (sign.gambarUrl.startsWith('assets/')) {
       return Image.asset(
         sign.gambarUrl,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) =>
             _buildMediaPlaceholder(sign),
       );
     }
     return Image.network(
       sign.gambarUrl,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) =>
           _buildMediaPlaceholder(sign),
     );

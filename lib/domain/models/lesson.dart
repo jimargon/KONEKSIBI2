@@ -8,6 +8,7 @@ class Lesson {
   final List<Sign> signs;
   final int urutan;
   final bool isCompleted;
+  final String? deskripsi;
 
   const Lesson({
     required this.id,
@@ -16,6 +17,7 @@ class Lesson {
     required this.signs,
     required this.urutan,
     this.isCompleted = false,
+    this.deskripsi,
   });
 
   Lesson copyWith({
@@ -25,6 +27,7 @@ class Lesson {
     List<Sign>? signs,
     int? urutan,
     bool? isCompleted,
+    String? deskripsi,
   }) {
     return Lesson(
       id: id ?? this.id,
@@ -33,6 +36,7 @@ class Lesson {
       signs: signs ?? this.signs,
       urutan: urutan ?? this.urutan,
       isCompleted: isCompleted ?? this.isCompleted,
+      deskripsi: deskripsi ?? this.deskripsi,
     );
   }
 

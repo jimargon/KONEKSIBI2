@@ -74,11 +74,11 @@ class UserRepository {
     );
   }
 
-  int _inMemoryStreak = 18;
-  int _inMemoryMaxStreak = 24;
-  int _inMemoryWeeklySeconds = 3 * 3600 + 45 * 60; // 3j 45m
+  int _inMemoryStreak = 0;
+  int _inMemoryMaxStreak = 0;
+  int _inMemoryWeeklySeconds = 0;
   int _inMemoryTargetMinutes = 20;
-  bool _inMemoryTargetMet = true;
+  bool _inMemoryTargetMet = false;
 
   /// Mencatat durasi belajar pengguna
   Future<Map<String, dynamic>> recordStudyTime({
@@ -127,13 +127,13 @@ class UserRepository {
         'dailyTarget': 'Target: $_inMemoryTargetMinutes mnt/hari',
         'dailyTargetMet': _inMemoryTargetMet,
         'weeklyActivity': const [
-          {'dayLabel': 'Sen', 'percentage': 0.65, 'isToday': false},
-          {'dayLabel': 'Sel', 'percentage': 0.85, 'isToday': false},
-          {'dayLabel': 'Rab', 'percentage': 0.50, 'isToday': false},
-          {'dayLabel': 'Kam', 'percentage': 1.00, 'isToday': false},
-          {'dayLabel': 'Jum', 'percentage': 0.90, 'isToday': true},
-          {'dayLabel': 'Sab', 'percentage': 0.20, 'isToday': false},
-          {'dayLabel': 'Min', 'percentage': 0.15, 'isToday': false},
+          {'dayLabel': 'Sen', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Sel', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Rab', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Kam', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Jum', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Sab', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Min', 'percentage': 0.0, 'isToday': false},
         ],
       };
     }
@@ -152,10 +152,10 @@ class UserRepository {
     }
   }
 
-  int _inMemoryTotalXp = 4850;
-  int _inMemoryLevel = 14;
-  double _inMemoryCameraAccuracy = 91.4;
-  int _inMemoryMovementAccuracy = 91;
+  int _inMemoryTotalXp = 0;
+  int _inMemoryLevel = 1;
+  double _inMemoryCameraAccuracy = 0.0;
+  int _inMemoryMovementAccuracy = 0;
 
   /// Mencatat riwayat latihan isyarat kamera
   Future<void> recordPracticeHistory({
@@ -205,7 +205,7 @@ class UserRepository {
       _inMemoryLevel = res['level'] as int;
       return res;
     } catch (_) {
-      if (currentXp != null && _inMemoryTotalXp == 4850) {
+      if (currentXp != null && _inMemoryTotalXp == 0) {
         _inMemoryTotalXp = currentXp;
       }
       _inMemoryTotalXp += xpToAdd;
@@ -216,157 +216,27 @@ class UserRepository {
         'level': _inMemoryLevel,
         'tier': tierInfo['tier']!,
         'honorTitle': tierInfo['honorTitle']!,
-        'nextLevelXp': _inMemoryLevel * 350,
-        'currentLevelXp': _inMemoryTotalXp % 350,
+        'nextLevelXp': _inMemoryLevel * 100,
+        'currentLevelXp': _inMemoryTotalXp % 100,
       };
     }
   }
 
+  // Katalog lencana — sama dengan tabel badges di database Supabase.
+  // Semua terkunci di awal; lencana dibuka lewat database, bukan dari sini.
   List<Map<String, dynamic>> _inMemoryBadges = [
-    {
-      'badge_id': 'b1',
-      'title': 'Tangan Cepat',
-      'description': '10 gestur akurat tanpa jeda',
-      'tier': 'Emas',
-      'icon_name': 'speed',
-      'is_unlocked': 1,
-      'is_displayed': 1,
-    },
-    {
-      'badge_id': 'b2',
-      'title': 'Kamera Master',
-      'description': 'Akurasi >90% selama 7 hari',
-      'tier': 'Perak',
-      'icon_name': 'photo_camera',
-      'is_unlocked': 1,
-      'is_displayed': 1,
-    },
-    {
-      'badge_id': 'b3',
-      'title': 'Sahabat Tuli',
-      'description': 'Tuntas modul Budaya Tuli',
-      'tier': 'Emas',
-      'icon_name': 'diversity_1',
-      'is_unlocked': 1,
-      'is_displayed': 1,
-    },
-    {
-      'badge_id': 'b4',
-      'title': 'Streak 14 Hari',
-      'description': '2 pekan aktif berturut-turut',
-      'tier': 'Perunggu',
-      'icon_name': 'event_available',
-      'is_unlocked': 1,
-      'is_displayed': 1,
-    },
-    {
-      'badge_id': 'b5',
-      'title': 'Langkah Perdana',
-      'description': 'Selesaikan pelajaran isyarat pertamamu',
-      'tier': 'Perunggu',
-      'icon_name': 'flag',
-      'is_unlocked': 1,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b6',
-      'title': 'Kolektor Kata',
-      'description': 'Simpan 10 kosakata baru ke kamus',
-      'tier': 'Perunggu',
-      'icon_name': 'bookmark',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b7',
-      'title': 'Presisi Tinggi',
-      'description': 'Capai skor akurasi 98% dalam latihan gestur',
-      'tier': 'Perak',
-      'icon_name': 'verified',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b8',
-      'title': 'Alfabet Jari Tuntas',
-      'description': 'Kuasai seluruh huruf alfabet jari A-Z',
-      'tier': 'Perak',
-      'icon_name': 'spellcheck',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b9',
-      'title': 'Pejuang Konsisten',
-      'description': 'Capai streak belajar 30 hari tanpa putus',
-      'tier': 'Emas',
-      'icon_name': 'local_fire_department',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b10',
-      'title': 'Penjelajah Dialek',
-      'description': 'Pelajari isyarat varian dari 3 daerah berbeda',
-      'tier': 'Perak',
-      'icon_name': 'travel_explore',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b11',
-      'title': 'Juara Kuis',
-      'description': 'Raih nilai 100 di kuis evaluasi isyarat',
-      'tier': 'Perak',
-      'icon_name': 'school',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b12',
-      'title': 'Ketekunan Emas',
-      'description': 'Total durasi belajar mencapai lebih dari 10 jam',
-      'tier': 'Emas',
-      'icon_name': 'timer',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b13',
-      'title': 'Bintang Komunikasi',
-      'description': 'Kuasai seluruh modul Percakapan Sehari-hari',
-      'tier': 'Emas',
-      'icon_name': 'forum',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b14',
-      'title': 'Pembelajar Malam',
-      'description': 'Lakukan sesi latihan isyarat di atas jam 8 malam',
-      'tier': 'Perunggu',
-      'icon_name': 'dark_mode',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b15',
-      'title': 'Fokus Pagi',
-      'description': 'Lakukan sesi latihan isyarat sebelum jam 9 pagi',
-      'tier': 'Perunggu',
-      'icon_name': 'wb_sunny',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
-    {
-      'badge_id': 'b16',
-      'title': 'Mahaguru Isyarat',
-      'description': 'Buka level 20 dan capai gelar Mahaguru Nusantara',
-      'tier': 'Emas',
-      'icon_name': 'military_tech',
-      'is_unlocked': 0,
-      'is_displayed': 0,
-    },
+    {'badge_id': 'langkah-perdana', 'title': 'Langkah Perdana', 'description': 'Daftar pertama kali dan selesaikan pelajaran pertama.', 'tier': 'Perunggu', 'icon_name': 'star', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'pelajar-abjad', 'title': 'Pelajar Abjad', 'description': 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'pelajar-angka', 'title': 'Pelajar Angka', 'description': 'Selesaikan modul Angka Dasar (0 - 9).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'penyapa-ramah', 'title': 'Penyapa Ramah', 'description': 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'tier': 'Perunggu', 'icon_name': 'smile', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'modul-pertama', 'title': 'Modul Pertama Selesai', 'description': 'Selesaikan satu modul pertama kali (modul mana saja).', 'tier': 'Perunggu', 'icon_name': 'flag', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'kuis-pertama', 'title': 'Kuis Pertama', 'description': 'Selesaikan satu kuis pertama kali, walaupun ada jawaban yang salah.', 'tier': 'Perunggu', 'icon_name': 'check', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'kuis-sempurna', 'title': 'Kuis Sempurna', 'description': 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis, pertama kali.', 'tier': 'Perunggu', 'icon_name': 'trophy', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'penerjemah-pertama', 'title': 'Penerjemah Pertama', 'description': 'Pakai Penerjemah pertama kali (satu terjemahan selesai).', 'tier': 'Perunggu', 'icon_name': 'translate', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'bookmark-pertama', 'title': 'Bookmark Pertama', 'description': 'Simpan satu isyarat pertama kali ke bookmark.', 'tier': 'Perunggu', 'icon_name': 'bookmark', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'streak-7', 'title': 'Streak 7 Hari', 'description': 'Belajar 7 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'streak-14', 'title': 'Streak 14 Hari', 'description': 'Belajar 14 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
+    {'badge_id': 'streak-30', 'title': 'Streak 30 Hari', 'description': 'Belajar 30 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
   ];
 
   /// Mengambil daftar lencana prestasi pengguna
@@ -422,7 +292,7 @@ class UserRepository {
       _inMemoryLevel = res['level'] as int;
       return res;
     } catch (_) {
-      if (fallbackXp != null && _inMemoryTotalXp == 4850) {
+      if (fallbackXp != null && _inMemoryTotalXp == 0) {
         _inMemoryTotalXp = fallbackXp;
         _inMemoryLevel = DatabaseService.calculateLevel(fallbackXp);
       }
@@ -432,8 +302,8 @@ class UserRepository {
         'level': _inMemoryLevel,
         'tier': tierInfo['tier']!,
         'honorTitle': tierInfo['honorTitle']!,
-        'nextLevelXp': _inMemoryLevel * 350,
-        'currentLevelXp': _inMemoryTotalXp % 350,
+        'nextLevelXp': _inMemoryLevel * 100,
+        'currentLevelXp': _inMemoryTotalXp % 100,
       };
     }
   }

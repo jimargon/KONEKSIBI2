@@ -338,11 +338,11 @@ class DatabaseService {
             'email': user.email,
             'password_hash': user.passwordHash,
             'created_at': user.dibuatPada,
-            'total_xp': 4850,
-            'current_level': 14,
-            'current_tier': 'Tier III',
+            'total_xp': 0,
+            'current_level': 1,
+            'current_tier': 'Tier I',
             'current_streak': storage.getDailyStreak(),
-            'max_streak': storage.getDailyStreak() > 24 ? storage.getDailyStreak() : 24,
+            'max_streak': storage.getDailyStreak(),
             'last_active_date': DateTime.now().toIso8601String(),
           },
           conflictAlgorithm: ConflictAlgorithm.ignore,
@@ -685,9 +685,11 @@ class DatabaseService {
         (completedLessonIds.contains('lesson_harian_2') ? 1 : 0);
     final ungkapanCompleted = completedLessonIds.contains('lesson_ungkapan_1') ? 1 : 0;
 
-    final fingerAlphabetPercentage = abjadCompleted > 0 ? 100 : 96;
-    final dailySignPercentage = harianCompleted >= 2 ? 100 : (harianCompleted == 1 ? 82 : 60);
-    final deafConversationPercentage = ungkapanCompleted > 0 ? 100 : 65;
+    // Jujur: persentase 0 kalau modulnya belum selesai, 100 kalau sudah.
+    // Sebelumnya angka 96/82/65 ditampilkan walau belum ada yang selesai.
+    final fingerAlphabetPercentage = abjadCompleted > 0 ? 100 : 0;
+    final dailySignPercentage = harianCompleted >= 2 ? 100 : (harianCompleted == 1 ? 50 : 0);
+    final deafConversationPercentage = ungkapanCompleted > 0 ? 100 : 0;
 
     final bisindoMastery =
         ((fingerAlphabetPercentage + dailySignPercentage + deafConversationPercentage) / 3).round();
@@ -715,9 +717,10 @@ class DatabaseService {
     }
   }
 
-  /// Menghitung level deterministik dari total XP (1 level per 350 XP)
+  /// Menghitung level deterministik dari total XP (1 level per 100 XP).
+  /// Sama dengan fungsi hitung_level_dari_xp di database Supabase.
   static int calculateLevel(int totalXp) {
-    return 1 + (totalXp ~/ 350);
+    return 1 + (totalXp ~/ 100);
   }
 
   /// Menambah XP pengguna, menghitung level baru, dan memperbarui tier di SQLite
@@ -730,7 +733,7 @@ class DatabaseService {
       limit: 1,
     );
 
-    int base = currentXp ?? 4850;
+    int base = currentXp ?? 0;
     if (userRows.isNotEmpty) {
       final dbXp = (userRows.first['total_xp'] as int?);
       if (dbXp != null && dbXp > 0) {
@@ -758,8 +761,8 @@ class DatabaseService {
       'level': newLevel,
       'tier': tierInfo['tier']!,
       'honorTitle': tierInfo['honorTitle']!,
-      'nextLevelXp': newLevel * 350,
-      'currentLevelXp': newXp % 350,
+      'nextLevelXp': newLevel * 100,
+      'currentLevelXp': newXp % 100,
     };
   }
 
@@ -773,7 +776,7 @@ class DatabaseService {
       limit: 1,
     );
 
-    int totalXp = fallbackXp ?? 4850;
+    int totalXp = fallbackXp ?? 0;
     int level = calculateLevel(totalXp);
 
     if (userRows.isNotEmpty) {
@@ -792,8 +795,8 @@ class DatabaseService {
       'level': level,
       'tier': tierInfo['tier']!,
       'honorTitle': tierInfo['honorTitle']!,
-      'nextLevelXp': level * 350,
-      'currentLevelXp': totalXp % 350,
+      'nextLevelXp': level * 100,
+      'currentLevelXp': totalXp % 100,
     };
   }
 
@@ -895,7 +898,8 @@ class DatabaseService {
     } catch (_) {}
   }
 
-  /// Inisialisasi awal katalog 16 lencana prestasi pengguna jika belum ada
+  /// Inisialisasi awal katalog 12 lencana prestasi pengguna jika belum ada.
+  /// Sama dengan tabel badges di database Supabase. Semua terkunci di awal.
   Future<void> seedBadgesIfEmpty(String userId) async {
     final db = await database;
     await _ensureBadgesTable(db);
@@ -905,150 +909,18 @@ class DatabaseService {
     if (count > 0) return;
 
     final defaultCatalog = [
-      {
-        'badge_id': 'b1',
-        'title': 'Tangan Cepat',
-        'description': '10 gestur akurat tanpa jeda',
-        'tier': 'Emas',
-        'icon_name': 'speed',
-        'is_unlocked': 1,
-        'is_displayed': 1,
-      },
-      {
-        'badge_id': 'b2',
-        'title': 'Kamera Master',
-        'description': 'Akurasi >90% selama 7 hari',
-        'tier': 'Perak',
-        'icon_name': 'photo_camera',
-        'is_unlocked': 1,
-        'is_displayed': 1,
-      },
-      {
-        'badge_id': 'b3',
-        'title': 'Sahabat Tuli',
-        'description': 'Tuntas modul Budaya Tuli',
-        'tier': 'Emas',
-        'icon_name': 'diversity_1',
-        'is_unlocked': 1,
-        'is_displayed': 1,
-      },
-      {
-        'badge_id': 'b4',
-        'title': 'Streak 14 Hari',
-        'description': '2 pekan aktif berturut-turut',
-        'tier': 'Perunggu',
-        'icon_name': 'event_available',
-        'is_unlocked': 1,
-        'is_displayed': 1,
-      },
-      {
-        'badge_id': 'b5',
-        'title': 'Langkah Perdana',
-        'description': 'Selesaikan pelajaran isyarat pertamamu',
-        'tier': 'Perunggu',
-        'icon_name': 'flag',
-        'is_unlocked': 1,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b6',
-        'title': 'Kolektor Kata',
-        'description': 'Simpan 10 kosakata baru ke kamus',
-        'tier': 'Perunggu',
-        'icon_name': 'bookmark',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b7',
-        'title': 'Presisi Tinggi',
-        'description': 'Capai skor akurasi 98% dalam latihan gestur',
-        'tier': 'Perak',
-        'icon_name': 'verified',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b8',
-        'title': 'Alfabet Jari Tuntas',
-        'description': 'Kuasai seluruh huruf alfabet jari A-Z',
-        'tier': 'Perak',
-        'icon_name': 'spellcheck',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b9',
-        'title': 'Pejuang Konsisten',
-        'description': 'Capai streak belajar 30 hari tanpa putus',
-        'tier': 'Emas',
-        'icon_name': 'local_fire_department',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b10',
-        'title': 'Penjelajah Dialek',
-        'description': 'Pelajari isyarat varian dari 3 daerah berbeda',
-        'tier': 'Perak',
-        'icon_name': 'travel_explore',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b11',
-        'title': 'Juara Kuis',
-        'description': 'Raih nilai 100 di kuis evaluasi isyarat',
-        'tier': 'Perak',
-        'icon_name': 'school',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b12',
-        'title': 'Ketekunan Emas',
-        'description': 'Total durasi belajar mencapai lebih dari 10 jam',
-        'tier': 'Emas',
-        'icon_name': 'timer',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b13',
-        'title': 'Bintang Komunikasi',
-        'description': 'Kuasai seluruh modul Percakapan Sehari-hari',
-        'tier': 'Emas',
-        'icon_name': 'forum',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b14',
-        'title': 'Pembelajar Malam',
-        'description': 'Lakukan sesi latihan isyarat di atas jam 8 malam',
-        'tier': 'Perunggu',
-        'icon_name': 'dark_mode',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b15',
-        'title': 'Fokus Pagi',
-        'description': 'Lakukan sesi latihan isyarat sebelum jam 9 pagi',
-        'tier': 'Perunggu',
-        'icon_name': 'wb_sunny',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
-      {
-        'badge_id': 'b16',
-        'title': 'Mahaguru Isyarat',
-        'description': 'Buka level 20 dan capai gelar Mahaguru Nusantara',
-        'tier': 'Emas',
-        'icon_name': 'military_tech',
-        'is_unlocked': 0,
-        'is_displayed': 0,
-      },
+      {'badge_id': 'langkah-perdana', 'title': 'Langkah Perdana', 'description': 'Daftar pertama kali dan selesaikan pelajaran pertama.', 'tier': 'Perunggu', 'icon_name': 'star', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'pelajar-abjad', 'title': 'Pelajar Abjad', 'description': 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'pelajar-angka', 'title': 'Pelajar Angka', 'description': 'Selesaikan modul Angka Dasar (0 - 9).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'penyapa-ramah', 'title': 'Penyapa Ramah', 'description': 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'tier': 'Perunggu', 'icon_name': 'smile', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'modul-pertama', 'title': 'Modul Pertama Selesai', 'description': 'Selesaikan satu modul pertama kali (modul mana saja).', 'tier': 'Perunggu', 'icon_name': 'flag', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'kuis-pertama', 'title': 'Kuis Pertama', 'description': 'Selesaikan satu kuis pertama kali, walaupun ada jawaban yang salah.', 'tier': 'Perunggu', 'icon_name': 'check', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'kuis-sempurna', 'title': 'Kuis Sempurna', 'description': 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis, pertama kali.', 'tier': 'Perunggu', 'icon_name': 'trophy', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'penerjemah-pertama', 'title': 'Penerjemah Pertama', 'description': 'Pakai Penerjemah pertama kali (satu terjemahan selesai).', 'tier': 'Perunggu', 'icon_name': 'translate', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'bookmark-pertama', 'title': 'Bookmark Pertama', 'description': 'Simpan satu isyarat pertama kali ke bookmark.', 'tier': 'Perunggu', 'icon_name': 'bookmark', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'streak-7', 'title': 'Streak 7 Hari', 'description': 'Belajar 7 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'streak-14', 'title': 'Streak 14 Hari', 'description': 'Belajar 14 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
+      {'badge_id': 'streak-30', 'title': 'Streak 30 Hari', 'description': 'Belajar 30 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
     ];
 
     for (final b in defaultCatalog) {

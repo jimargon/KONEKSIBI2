@@ -6,6 +6,9 @@ class QuizResultDto {
   final int skor;
   final int totalSoal;
   final String waktu;
+  final int jawabanBenar;
+  final int jawabanSalah;
+  final String? quizId;
 
   const QuizResultDto({
     required this.id,
@@ -13,6 +16,9 @@ class QuizResultDto {
     required this.skor,
     required this.totalSoal,
     required this.waktu,
+    this.jawabanBenar = 0,
+    this.jawabanSalah = 0,
+    this.quizId,
   });
 
   factory QuizResultDto.fromJson(Map<String, dynamic> json) {
@@ -22,6 +28,11 @@ class QuizResultDto {
       skor: int.tryParse(json['skor']?.toString() ?? '0') ?? 0,
       totalSoal: int.tryParse(json['totalSoal']?.toString() ?? '0') ?? 0,
       waktu: json['waktu']?.toString() ?? DateTime.now().toIso8601String(),
+      jawabanBenar:
+          int.tryParse(json['jawabanBenar']?.toString() ?? json['jawaban_benar']?.toString() ?? '0') ?? 0,
+      jawabanSalah:
+          int.tryParse(json['jawabanSalah']?.toString() ?? json['jawaban_salah']?.toString() ?? '0') ?? 0,
+      quizId: json['quizId']?.toString() ?? json['quiz_id']?.toString(),
     );
   }
 
@@ -32,6 +43,9 @@ class QuizResultDto {
       'skor': skor,
       'totalSoal': totalSoal,
       'waktu': waktu,
+      'jawabanBenar': jawabanBenar,
+      'jawabanSalah': jawabanSalah,
+      if (quizId != null) 'quizId': quizId,
     };
   }
 

@@ -22,6 +22,8 @@ class SignDto {
   final String? tipeTangan;
   final String? tipeGerakan;
   final String? levelKesulitan;
+  final String? videoUrl;
+  final String? contohKalimat;
 
   const SignDto({
     required this.id,
@@ -36,6 +38,8 @@ class SignDto {
     this.tipeTangan,
     this.tipeGerakan,
     this.levelKesulitan,
+    this.videoUrl,
+    this.contohKalimat,
   });
 
   static String _pickString(Map<String, dynamic> json, List<String> keys) {
@@ -97,6 +101,9 @@ class SignDto {
       tipeGerakan: _pickNullableString(json, ['tipeGerakan', 'tipe_gerakan']),
       levelKesulitan:
           _pickNullableString(json, ['levelKesulitan', 'level_kesulitan']),
+      videoUrl: _pickNullableString(json, ['videoUrl', 'video_url']),
+      contohKalimat:
+          _pickNullableString(json, ['contohKalimat', 'contoh_kalimat']),
     );
   }
 
@@ -121,6 +128,8 @@ class SignDto {
       if (tipeTangan != null) 'tipeTangan': tipeTangan,
       if (tipeGerakan != null) 'tipeGerakan': tipeGerakan,
       if (levelKesulitan != null) 'levelKesulitan': levelKesulitan,
+      if (videoUrl != null) 'videoUrl': videoUrl,
+      if (contohKalimat != null) 'contohKalimat': contohKalimat,
     };
   }
 
@@ -138,6 +147,8 @@ class SignDto {
       tipeTangan: tipeTangan,
       tipeGerakan: tipeGerakan,
       levelKesulitan: levelKesulitan,
+      videoUrl: videoUrl,
+      contohKalimat: contohKalimat,
     );
   }
 
@@ -155,6 +166,8 @@ class SignDto {
       tipeTangan: sign.tipeTangan,
       tipeGerakan: sign.tipeGerakan,
       levelKesulitan: sign.levelKesulitan,
+      videoUrl: sign.videoUrl,
+      contohKalimat: sign.contohKalimat,
     );
   }
 }

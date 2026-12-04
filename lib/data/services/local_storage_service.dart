@@ -25,11 +25,30 @@ class LocalStorageService {
   // --- Streak Harian ---
 
   int getDailyStreak() {
-    return _prefs.getInt(_keyDailyStreak) ?? 18;
+    return _prefs.getInt(_keyDailyStreak) ?? 0;
   }
 
   Future<bool> setDailyStreak(int days) async {
     return await _prefs.setInt(_keyDailyStreak, days);
+  }
+
+  // --- Notifikasi yang sudah dibaca ---
+
+  static const String _keyReadNotifications = 'key_read_notifications';
+
+  Set<String> getReadNotificationIds() {
+    final list = _prefs.getStringList(_keyReadNotifications);
+    return list != null ? list.toSet() : <String>{};
+  }
+
+  Future<bool> markNotificationRead(String id) async {
+    final set = getReadNotificationIds()..add(id);
+    return await _prefs.setStringList(_keyReadNotifications, set.toList());
+  }
+
+  Future<bool> markAllNotificationsRead(Iterable<String> ids) async {
+    final set = getReadNotificationIds()..addAll(ids);
+    return await _prefs.setStringList(_keyReadNotifications, set.toList());
   }
 
   // --- Bookmark Kamus ---

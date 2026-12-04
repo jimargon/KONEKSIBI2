@@ -8,6 +8,7 @@ class LessonDto {
   final List<SignDto> signs;
   final int urutan;
   final bool? isCompleted;
+  final String? deskripsi;
 
   const LessonDto({
     required this.id,
@@ -16,6 +17,7 @@ class LessonDto {
     required this.signs,
     required this.urutan,
     this.isCompleted,
+    this.deskripsi,
   });
 
   factory LessonDto.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,7 @@ class LessonDto {
       signs: parsedSigns,
       urutan: int.tryParse(json['urutan']?.toString() ?? '0') ?? 0,
       isCompleted: json['isCompleted'] as bool?,
+      deskripsi: json['deskripsi']?.toString(),
     );
   }
 
@@ -46,6 +49,7 @@ class LessonDto {
       'signs': signs.map((s) => s.toJson()).toList(),
       'urutan': urutan,
       if (isCompleted != null) 'isCompleted': isCompleted,
+      if (deskripsi != null) 'deskripsi': deskripsi,
     };
   }
 
@@ -57,6 +61,7 @@ class LessonDto {
       signs: signs.map((s) => s.toDomain()).toList(),
       urutan: urutan,
       isCompleted: isCompleted ?? false,
+      deskripsi: deskripsi,
     );
   }
 
@@ -68,6 +73,7 @@ class LessonDto {
       signs: lesson.signs.map((s) => SignDto.fromDomain(s)).toList(),
       urutan: lesson.urutan,
       isCompleted: lesson.isCompleted,
+      deskripsi: lesson.deskripsi,
     );
   }
 }

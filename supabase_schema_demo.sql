@@ -2,6 +2,9 @@
 -- SKEMA DATABASE DEMO: KONEKSIBI (Kamus Isyarat BISINDO)
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
+-- Versi lengkap: 12 tabel, 45 isyarat, 45+ pelajaran (3 modul),
+-- 15 soal kuis, 16 lencana. Semua data aplikasi ada di database,
+-- bukan lagi ditulis di dalam kode aplikasi.
 -- ==============================================================================
 --
 -- CARA PAKAI (baca dulu, pelan-pelan):
@@ -9,8 +12,16 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek tabel profiles, lessons, signs,
---    quiz_results, quiz_questions, translation_history, dan bookmarks.
+-- 5. Buka "Table Editor" dan cek 12 tabel: profiles, lessons, signs,
+--    quiz_results, quiz_questions, translation_history, bookmarks,
+--    badges, user_badges, notifications, user_progress, user_settings.
+--
+-- FILE INI BELUM DIJALANKAN Azis (per 4 Desember 2026, malam).
+-- Jalankan file ini SEKALI saja di SQL Editor proyek isyarat_app,
+-- sesudah itu cek Table Editor. Tabel quiz_results,
+-- translation_history, bookmarks, user_badges, dan user_progress
+-- masih kosong sampai ada pengguna yang daftar, mengerjakan kuis,
+-- menerjemahkan, atau menyimpan bookmark — itu normal.
 --
 -- AMAN DIJALANKAN ULANG:
 -- File ini memakai CREATE TABLE IF NOT EXISTS dan ADD COLUMN IF NOT EXISTS,
@@ -190,6 +201,76 @@ create table if not exists public.bookmarks (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+
+-- ==============================================================================
+-- 8. TABEL badges — daftar lencana (BARU)
+--    Satu baris = satu lencana. Isinya dibaca semua pengguna yang login.
+--    Lencana hanya diberikan lewat database, bukan ditulis di kode aplikasi.
+-- ==============================================================================
+create table if not exists public.badges (
+  id uuid default gen_random_uuid() primary key,
+  nama text not null,
+  deskripsi text,
+  syarat text,
+  ikon text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- ==============================================================================
+-- 9. TABEL user_badges — lencana yang didapat tiap pengguna (BARU)
+-- ==============================================================================
+create table if not exists public.user_badges (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  badge_id uuid references public.badges(id) on delete cascade not null,
+  didapat_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- ==============================================================================
+-- 10. TABEL notifications — pemberitahuan di aplikasi (BARU)
+--     Hanya untuk modul yang benar-benar ada (3 modul di bawah).
+--     Jangan pernah seed notifikasi "Modul Bab 4 Tersedia" — modul itu
+--     tidak ada di daftar Belajar.
+-- ==============================================================================
+create table if not exists public.notifications (
+  id uuid default gen_random_uuid() primary key,
+  judul text not null,
+  isi text not null,
+  modul text,
+  aktif boolean not null default true,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- ==============================================================================
+-- 11. TABEL user_progress — progres belajar tiap pengguna (BARU)
+--     Satu baris = satu pengguna + satu modul. persen 0-100.
+-- ==============================================================================
+create table if not exists public.user_progress (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  lesson_id uuid references public.lessons(id) on delete cascade not null,
+  persen integer not null default 0,
+  selesai boolean not null default false,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- ==============================================================================
+-- 12. TABEL user_settings — pengaturan tiap pengguna (BARU)
+--     Satu baris = satu pengguna. Nilai default = pengaturan awal aplikasi.
+-- ==============================================================================
+create table if not exists public.user_settings (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  tangan_dominan text not null default 'Kanan',
+  kecepatan_putar numeric not null default 1.0,
+  tts boolean not null default true,
+  ukuran_teks text not null default 'Normal',
+  pengingat_harian boolean not null default true,
+  pengingat_jam time not null default '19:30',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
 -- ==============================================================================
 -- INDEKS ANTI-DUPLIKAT (aman dijalankan ulang)
 -- ==============================================================================
@@ -201,6 +282,14 @@ create unique index if not exists ux_quiz_questions_modul_pertanyaan
   on public.quiz_questions (modul, pertanyaan);
 create unique index if not exists ux_bookmarks_user_sign
   on public.bookmarks (user_id, sign_id);
+create unique index if not exists ux_badges_nama
+  on public.badges (nama);
+create unique index if not exists ux_user_badges_user_badge
+  on public.user_badges (user_id, badge_id);
+create unique index if not exists ux_user_progress_user_lesson
+  on public.user_progress (user_id, lesson_id);
+create unique index if not exists ux_user_settings_user
+  on public.user_settings (user_id);
 
 -- ==============================================================================
 -- KEAMANAN: Row Level Security (RLS)
@@ -221,6 +310,11 @@ alter table public.quiz_results enable row level security;
 alter table public.quiz_questions enable row level security;
 alter table public.translation_history enable row level security;
 alter table public.bookmarks enable row level security;
+alter table public.badges enable row level security;
+alter table public.user_badges enable row level security;
+alter table public.notifications enable row level security;
+alter table public.user_progress enable row level security;
+alter table public.user_settings enable row level security;
 
 do $$
 begin
@@ -286,16 +380,69 @@ begin
   end if;
 end $$;
 
+-- RLS untuk 5 tabel baru (blok kedua, supaya aman dijalankan ulang).
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'badges' and policyname = 'Lencana dapat dibaca semua pengguna login') then
+    create policy "Lencana dapat dibaca semua pengguna login"
+      on public.badges for select using (auth.role() = 'authenticated');
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and policyname = 'Notifikasi dapat dibaca semua pengguna login') then
+    create policy "Notifikasi dapat dibaca semua pengguna login"
+      on public.notifications for select using (auth.role() = 'authenticated');
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_badges' and policyname = 'Pengguna dapat membaca lencana sendiri') then
+    create policy "Pengguna dapat membaca lencana sendiri"
+      on public.user_badges for select using (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_badges' and policyname = 'Pengguna dapat menyimpan lencana sendiri') then
+    create policy "Pengguna dapat menyimpan lencana sendiri"
+      on public.user_badges for insert with check (auth.uid() = user_id);
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat membaca progres sendiri') then
+    create policy "Pengguna dapat membaca progres sendiri"
+      on public.user_progress for select using (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat menyimpan progres sendiri') then
+    create policy "Pengguna dapat menyimpan progres sendiri"
+      on public.user_progress for insert with check (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat memperbarui progres sendiri') then
+    create policy "Pengguna dapat memperbarui progres sendiri"
+      on public.user_progress for update using (auth.uid() = user_id);
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat membaca pengaturan sendiri') then
+    create policy "Pengguna dapat membaca pengaturan sendiri"
+      on public.user_settings for select using (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat menyimpan pengaturan sendiri') then
+    create policy "Pengguna dapat menyimpan pengaturan sendiri"
+      on public.user_settings for insert with check (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat memperbarui pengaturan sendiri') then
+    create policy "Pengguna dapat memperbarui pengaturan sendiri"
+      on public.user_settings for update using (auth.uid() = user_id);
+  end if;
+end $$;
+
 -- ==============================================================================
 -- SEED DATA AWAL — MODUL (lessons)
 -- 3 modul untuk demo, id tetap sama seperti di supabase_schema.sql yang lama
 -- supaya data signs yang sudah ada tetap terhubung.
 -- ==============================================================================
 insert into public.lessons (id, kategori, judul, urutan) values
-  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - E)', 1),
-  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka Dasar (1 - 5)', 2),
+  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - Z)', 1),
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka Dasar (0 - 9)', 2),
   ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3)
 on conflict (id) do nothing;
+
+-- Perluas judul modul lama ke cakupan penuh (A-Z dan 0-9). Aman dijalankan
+-- ulang; kalau judulnya sudah baru, update ini tidak mengubah apa-apa.
+update public.lessons set judul = 'Abjad BISINDO Dasar (A - Z)' where id = '11111111-1111-1111-1111-111111111111';
+update public.lessons set judul = 'Angka Dasar (0 - 9)' where id = '22222222-2222-2222-2222-222222222222';
 
 -- ==============================================================================
 -- SEED DATA AWAL — ISYARAT (signs)
@@ -398,14 +545,124 @@ insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Isyarat apa yang dibentuk dengan menyentuhkan ujung jari tangan kanan ke dagu lalu menggerakkan tangan mendatar ke depan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH: ujung jari menyentuh dagu, lalu tangan bergerak mendatar ke depan dengan ramah. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
 on conflict (modul, pertanyaan) do nothing;
 
+
+-- ==============================================================================
+-- SEED TAMBAHAN — ISYARAT BARU (26 isyarat, total jadi 45)
+-- Abjad F-Z (21), Angka 0, 6, 7, 8, 9 (5).
+-- Sumber deskripsi: docs/BISINDO_REFERENCE.md.
+-- Satu/dua tangan mengikuti referensi (Rohmah Ageng Mursita 2015).
+-- Deskripsi panduan web satu tangan BUKAN patokan BISINDO dua tangan,
+-- jadi untuk huruf dua tangan deskripsinya selalu diawali
+-- "Perlu validasi oleh guru Tuli / GERKATIN" dan dicatat sumber
+-- panduan web-nya. Untuk huruf satu tangan, deskripsi referensi
+-- ditulis apa adanya, tetap dengan status perlu validasi.
+-- JANGAN pakai deskripsi ini sebagai patokan akhir sebelum dicek
+-- ke pengajar Tuli / GERKATIN.
+-- Baris lama (A, B, C, 1, HALO, TERIMA KASIH) TIDAK diubah di sini.
+-- ==============================================================================
+insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
+  ('11111111-1111-1111-1111-111111111111', 'F', 'assets/images/signs/f.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'G', 'assets/images/signs/g.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'H', 'assets/images/signs/h.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'I', 'assets/images/signs/i.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: kelingking ke atas, jari lain mengepal, jempol masuk.', 'Abjad', '[]', 'Huruf I memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'J', 'assets/images/signs/j.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: seperti I, tapi kelingking bergerak membentuk huruf J.', 'Abjad', '[]', 'Huruf J memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'K', 'assets/images/signs/k.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, telunjuk dan jari tengah ke atas bentuk V. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf K memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'L', 'assets/images/signs/l.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk ke atas, jempol ke samping, bentuk L.', 'Abjad', '[]', 'Huruf L memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'M', 'assets/images/signs/m.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: tiga jari (telunjuk, tengah, manis) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf M memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'N', 'assets/images/signs/n.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: dua jari (telunjuk, tengah) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf N memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'O', 'assets/images/signs/o.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: tangan membentuk huruf O.', 'Abjad', '[]', 'Huruf O memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'P', 'assets/images/signs/p.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti K, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf P memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Q', 'assets/images/signs/q.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti G, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Q memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'R', 'assets/images/signs/r.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah disilangkan.', 'Abjad', '[]', 'Huruf R memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'S', 'assets/images/signs/s.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, jempol di depan jari. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf S memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'T', 'assets/images/signs/t.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol diselipkan di antara telunjuk dan jari tengah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf T memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'U', 'assets/images/signs/u.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, rapat.', 'Abjad', '[]', 'Huruf U memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'V', 'assets/images/signs/v.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, membuka bentuk V.', 'Abjad', '[]', 'Huruf V memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'W', 'assets/images/signs/w.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk, tengah, manis ke atas, terpisah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf W memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'X', 'assets/images/signs/x.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk melengkung seperti kait. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf X memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Y', 'assets/images/signs/y.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan kelingking ke luar. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Y memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Z', 'assets/images/signs/z.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk menggambar huruf Z di udara.', 'Abjad', '[]', 'Huruf Z memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '0', 'assets/images/signs/0.png', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka', '[]', 'Angka 0 belum ada deskripsi yang terverifikasi di referensi. Jangan pakai dulu sampai dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '6', 'assets/images/signs/6.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): jempol + lima jari.', 'Angka', '[]', 'Angka 6 menurut referensi memakai jempol ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '7', 'assets/images/signs/7.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): dua jari satu tangan + lima jari tangan lain.', 'Angka', '[]', 'Angka 7 menurut referensi memakai dua tangan. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '8', 'assets/images/signs/8.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): tiga jari + lima jari.', 'Angka', '[]', 'Angka 8 menurut referensi memakai tiga jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('22222222-2222-2222-2222-222222222222', '9', 'assets/images/signs/9.png', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): empat jari + lima jari.', 'Angka', '[]', 'Angka 9 menurut referensi memakai empat jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
+on conflict (lesson_id, label) do nothing;
+
+-- ==============================================================================
+-- SEED TAMBAHAN — SOAL KUIS (10 soal, total jadi 15)
+-- 5 soal Angka + 5 soal Sapaan. Soal Sapaan hanya memakai HALO dan
+-- TERIMA KASIH, karena dua isyarat itu yang deskripsinya ada di referensi.
+-- MAAF, TOLONG, SAMA-SAMA, dan SELAMAT PAGI/SIANG/SORE/MALAM tidak
+-- dijadikan soal — deskripsinya belum terverifikasi, jadi soalnya
+-- akan mengarang gerakan yang belum pasti benar.
+-- ==============================================================================
+insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan menegakkan jari telunjuk ke atas dan jari lainnya mengepal?', '["1", "2", "3", "5"]', '1', 'Angka 1: telunjuk tegak ke atas, jari lain mengepal. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan dua jari?', '["1", "2", "3", "5"]', '2', 'Angka 2: dua jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan telapak terbuka?', '["1", "3", "4", "5"]', '5', 'Angka 5: telapak terbuka, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan jempol ditambah lima jari?', '["5", "6", "7", "9"]', '6', 'Angka 6: jempol + lima jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
+  ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan empat jari ditambah lima jari?', '["6", "7", "8", "9"]', '9', 'Angka 9: empat jari + lima jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan membuka telapak tangan di dekat pelipis lalu melambaikan perlahan ke kanan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'HALO', 'HALO: tangan terbuka di dekat pelipis, lambaikan perlahan ke kanan dengan senyuman. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan menyentuhkan ujung jari tangan kanan ke dagu lalu menggerakkan tangan mendatar ke depan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH: ujung jari menyentuh dagu, lalu tangan bergerak mendatar ke depan dengan ramah. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk menyapa orang yang baru bertemu?', '["HALO", "TERIMA KASIH", "MAAF", "SAMA-SAMA"]', 'HALO', 'HALO adalah isyarat untuk menyapa. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk mengucapkan terima kasih setelah dibantu?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH adalah isyarat untuk mengucapkan terima kasih. Contoh kalimat di database: "SAYA TERIMA KASIH KAMU BANTU". Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Di mana posisi awal tangan untuk isyarat HALO?', '["Di dekat pelipis", "Di dekat dagu", "Di depan dada", "Di atas kepala"]', 'Di dekat pelipis', 'HALO: tangan terbuka di dekat pelipis, lalu dilambaikan perlahan ke kanan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
+on conflict (modul, pertanyaan) do nothing;
+
+-- ==============================================================================
+-- SEED — LENCANA (badges, 16 lencana)
+-- 5 nama pertama sudah terlihat di aplikasi saat tes: Langkah Perdana,
+-- Tangan Cepat, Kamera Master, Sahabat Tuli, Streak 14 Hari.
+-- 11 sisanya diberi nama yang jelas dan sederhana, supaya syaratnya
+-- mudah dicek dari data progres, kuis, dan streak di database.
+-- Ikon diisi nama ikon sederhana (misal: 'star'), bukan file gambar.
+-- ==============================================================================
+insert into public.badges (nama, deskripsi, syarat, ikon) values
+  ('Langkah Perdana', 'Lencana pertama untuk pengguna baru.', 'Selesaikan pelajaran pertama.', 'star'),
+  ('Tangan Cepat', 'Lencana untuk belajar yang cepat.', 'Selesaikan satu modul dalam satu hari.', 'bolt'),
+  ('Kamera Master', 'Lencana untuk latihan kamera.', 'Selesaikan satu sesi Praktik Kamera AI.', 'camera'),
+  ('Sahabat Tuli', 'Lencana untuk teman belajar komunitas Tuli.', 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'heart'),
+  ('Streak 14 Hari', 'Lencana untuk belajar 14 hari berturut-turut.', 'Belajar 14 hari berturut-turut.', 'flame'),
+  ('Pelajar Abjad', 'Lencana untuk menyelesaikan modul Abjad.', 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'book'),
+  ('Pelajar Angka', 'Lencana untuk menyelesaikan modul Angka.', 'Selesaikan modul Angka Dasar (0 - 9).', 'book'),
+  ('Penyapa Ramah', 'Lencana untuk menyelesaikan modul Sapaan.', 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'smile'),
+  ('Kuis Pertama', 'Lencana untuk kuis pertama.', 'Selesaikan satu kuis.', 'check'),
+  ('Kuis Sempurna', 'Lencana untuk nilai kuis sempurna.', 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis.', 'trophy'),
+  ('Streak 7 Hari', 'Lencana untuk belajar 7 hari berturut-turut.', 'Belajar 7 hari berturut-turut.', 'flame'),
+  ('Streak 30 Hari', 'Lencana untuk belajar 30 hari berturut-turut.', 'Belajar 30 hari berturut-turut.', 'flame'),
+  ('Pembaca Kamus', 'Lencana untuk rajin membuka Kamus.', 'Buka 10 entri Kamus yang berbeda.', 'search'),
+  ('Penerjemah Pertama', 'Lencana untuk terjemahan pertama.', 'Selesaikan satu terjemahan di Penerjemah.', 'translate'),
+  ('Penanda 10 Isyarat', 'Lencana untuk menyimpan 10 isyarat favorit.', 'Simpan 10 isyarat ke bookmark.', 'bookmark'),
+  ('Level 5', 'Lencana untuk mencapai level 5.', 'Capai level 5.', 'medal')
+on conflict (nama) do nothing;
+
+-- ==============================================================================
+-- SEED — NOTIFIKASI (notifications, 3 notifikasi)
+-- Hanya untuk 3 modul yang benar-benar ada. TIDAK ADA notifikasi
+-- "Modul Bab 4 Tersedia" — modul itu tidak ada di daftar Belajar.
+-- ==============================================================================
+insert into public.notifications (judul, isi, modul, aktif) values
+  ('Modul Abjad BISINDO Dasar Tersedia', 'Modul Abjad BISINDO Dasar (A - Z) kini siap dipelajari.', 'Abjad BISINDO Dasar (A - Z)', true),
+  ('Modul Angka Dasar Tersedia', 'Modul Angka Dasar (0 - 9) kini siap dipelajari.', 'Angka Dasar (0 - 9)', true),
+  ('Modul Sapaan & Ungkapan Sehari-hari Tersedia', 'Modul Sapaan & Ungkapan Sehari-hari kini siap dipelajari.', 'Sapaan & Ungkapan Sehari-hari', true)
+on conflict do nothing;
+
 -- ==============================================================================
 -- SELESAI.
--- Cek di Table Editor proyek isyarat_app:
+-- Cek di Table Editor proyek isyarat_app (12 tabel):
 --   profiles, lessons, signs, quiz_results, quiz_questions,
---   translation_history, bookmarks.
--- Tabel quiz_results, translation_history, dan bookmarks masih kosong
--- sampai ada pengguna yang daftar, mengerjakan kuis, menerjemahkan,
--- atau menyimpan bookmark — itu normal.
+--   translation_history, bookmarks, badges, user_badges,
+--   notifications, user_progress, user_settings.
+-- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
+-- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
+-- (5 Abjad, 5 Angka, 5 Sapaan), 16 lencana, 3 notifikasi
+-- (hanya untuk 3 modul yang benar-benar ada).
+-- Tabel quiz_results, translation_history, bookmarks, user_badges,
+-- dan user_progress masih kosong sampai ada pengguna yang daftar,
+-- mengerjakan kuis, menerjemahkan, atau menyimpan bookmark — itu normal.
+-- File ini BELUM dijalankan Azis. Jalankan SEKALI di SQL Editor
+-- proyek isyarat_app, lalu cek Table Editor.
 -- Kalau ada error saat Run, baca pesan errornya: biasanya karena tabel
 -- lama di isyarat_app punya kolom yang beda nama. Jangan hapus tabel
 -- yang sudah ada untuk memperbaikinya — kabari dulu, lalu perbaiki

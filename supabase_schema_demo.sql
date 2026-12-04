@@ -16,9 +16,11 @@
 --    quiz_results, quiz_questions, translation_history, bookmarks,
 --    badges, user_badges, notifications, user_progress, user_settings.
 --
--- FILE INI BELUM DIJALANKAN Azis (per 4 Desember 2026, malam).
--- Jalankan file ini SEKALI saja di SQL Editor proyek isyarat_app,
--- sesudah itu cek Table Editor. Tabel quiz_results,
+-- FILE INI SUDAH DIJALANKAN Azis (4 Desember 2026, malam, hasil:
+-- "Success. No rows returned"). Kalau file ini dijalankan ulang,
+-- isinya aman (lihat AMAN DIJALANKAN ULANG di bawah). Atau jalankan
+-- HANYA bagian UPDATE LINK STORAGE di akhir file, supaya link lama
+-- diganti jadi link Supabase Storage. Tabel quiz_results,
 -- translation_history, bookmarks, user_badges, dan user_progress
 -- masih kosong sampai ada pengguna yang daftar, mengerjakan kuis,
 -- menerjemahkan, atau menyimpan bookmark — itu normal.
@@ -118,8 +120,10 @@ alter table public.lessons add column if not exists video_url text;
 --    GAMBAR (gambar_url): untuk Abjad A-Z memakai 1 foto per huruf dari
 --    dataset publik rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-
 --    Detection-Dataset di GitHub (lisensi MIT, 520 foto A-Z, DOI
---    10.1109/ICRAIE59459.2023.10468194). URL mentahnya sudah dicek satu
---    per satu dari daftar file repo itu, bukan dikarang.
+--    10.1109/ICRAIE59459.2023.10468194). Foto-foto itu SUDAH DIUNGGAH
+--    ke Supabase Storage bucket "signs" (publik) di proyek isyarat_app,
+--    jadi gambar_url di bawah ini memakai URL Storage, bukan lagi URL
+--    mentah GitHub. Contoh: .../signs/images/A.jpg
 --    Untuk Angka 0-9 dan 8 sapaan (HALO, MAAF, TOLONG, SAMA-SAMA,
 --    SELAMAT PAGI/SIANG/SORE/MALAM) TIDAK ADA foto publik yang bisa
 --    dipakai sebagai URL langsung (dataset di atas hanya A-Z), jadi
@@ -131,17 +135,19 @@ alter table public.lessons add column if not exists video_url text;
 --    VIDEO (video_url): ADA untuk 27 isyarat — 26 huruf A-Z + TERIMA
 --    KASIH, dari Wikimedia Commons (video .webm, lisensi CC BY-SA 4.0,
 --    pembuat angphotorion, sudah dicek: HEAD 200 OK, video/webm).
---    Lihat bagian VIDEO ISYARAT di akhir file. Video untuk Angka 0-9
---    dan 8 sapaan lainnya tetap NULL — sudah dicari, tidak ada video
---    publik dengan URL langsung (Kaggle dan Roboflow hanya bisa
---    diunduh, perlu login/API key). Jangan isi gambar/video dengan
---    hasil generate AI.
+--    Video-video itu SUDAH DIUNGGAH ke Supabase Storage bucket "signs"
+--    (publik) di proyek isyarat_app, jadi video_url di bawah ini memakai
+--    URL Storage, bukan lagi URL Wikimedia Commons. Lihat bagian VIDEO
+--    ISYARAT di akhir file. Video untuk Angka 0-9 dan 8 sapaan lainnya
+--    tetap NULL — sudah dicari, tidak ada video publik dengan URL
+--    langsung (Kaggle dan Roboflow hanya bisa diunduh, perlu login/API
+--    key). Jangan isi gambar/video dengan hasil generate AI.
 --    CATATAN PENTING: foto/video itu sendiri TIDAK disimpan sebagai
 --    file di dalam tabel database — tabel hanya menyimpan URL-nya.
---    File aslinya tetap ada di sumber publiknya (GitHub untuk foto
---    A-Z, Wikimedia Commons untuk video). Kalau nanti file itu
---    diunggah ke Supabase Storage, ganti URL di bawah dengan URL
---    Storage-nya.
+--    File aslinya sekarang ada di Supabase Storage bucket "signs"
+--    (publik) di proyek isyarat_app, dan URL Storage itulah yang
+--    dipakai di bawah ini. Sumber aslinya tetap GitHub (foto A-Z)
+--    dan Wikimedia Commons (video).
 -- ==============================================================================
 create table if not exists public.signs (
   id uuid default gen_random_uuid() primary key,
@@ -495,19 +501,19 @@ update public.lessons set judul = 'Angka Dasar (0 - 9)' where id = '22222222-222
 -- kolomnya dikosongkan (NULL), bukan dikarang.
 -- ==============================================================================
 insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
-  ('11111111-1111-1111-1111-111111111111', 'A', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/A.275ba73c-e263-11ed-b74a-001a7dda7115.jpg', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'A', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/A.jpg', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Kepalkan kedua tangan setinggi dada secara sejajar menghadap ke depan."},{"stepNumber":2,"title":"Bentuk Huruf A","description":"Satukan kedua ujung ibu jari (jempol) ke arah atas sehingga membentuk segitiga huruf A khas BISINDO."},{"stepNumber":3,"title":"Kerapian Gerak","description":"Pastikan jari-jemari lainnya tetap mengepal rapi dan posisi tangan tidak menutupi wajah."}]',
    'BISINDO umumnya menggunakan dua tangan untuk abjad A. Pastikan kedua ujung jempol bertemu presisi tanpa bergetar. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Depan Dada, Satukan Jempol ke Atas', null),
-  ('11111111-1111-1111-1111-111111111111', 'B', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/B.67e9aee7-e263-11ed-9892-001a7dda7115.jpg', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'B', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/B.jpg', 'Buka empat jari tangan kanan ke atas, tekuk jempol menyentuh telapak tangan.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Tangan","description":"Angkat tangan dominan setinggi dada dengan telapak tangan menghadap ke depan."},{"stepNumber":2,"title":"Susunan Jari","description":"Rapatkan dan tegakkan empat jari (telunjuk hingga kelingking) lurus ke atas."},{"stepNumber":3,"title":"Tekuk Ibu Jari","description":"Tekuk ibu jari melintang di depan telapak tangan tanpa menutupi pangkal empat jari lainnya."}]',
    'Ibu jari ditekuk rapi di depan telapak tangan. Jaga keempat jari tetap lurus dan tidak renggang. Perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Tangan Tegak Menghadap Depan', null),
-  ('11111111-1111-1111-1111-111111111111', 'C', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/C.ab7445a5-e263-11ed-8fa1-001a7dda7115.jpg', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'C', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/C.jpg', 'Lengkungkan telapak tangan kanan menyerupai huruf C ke arah depan.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Tangan","description":"Posisikan tangan dominan di depan dada menghadap sedikit menyamping."},{"stepNumber":2,"title":"Membentuk Huruf C","description":"Lengkungkan keempat jari dan ibu jari saling berhadapan menyerupai huruf C."},{"stepNumber":3,"title":"Kelengkungan Presisi","description":"Pastikan celah lengkungan terlihat jelas oleh lawan bicara."}]',
    'Bentuk kurva harus cukup lebar sehingga menyerupai setengah lingkaran yang terbaca jelas. Perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan (Dominan)', 'Lengkungan Telapak Menghadap Depan', null),
-  ('11111111-1111-1111-1111-111111111111', 'D', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/D.00e54047-e264-11ed-8cd9-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'D', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/D.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
    '[]',
    'Referensi hanya punya panduan web satu tangan (telunjuk ke atas, jari lain mengepal, jempol masuk) — itu BUKAN patokan BISINDO dua tangan. Jangan pakai deskripsi ini sebagai patokan akhir.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'E', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/E.3284a907-e264-11ed-b2ff-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
+  ('11111111-1111-1111-1111-111111111111', 'E', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/E.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Abjad',
    '[]',
    'Referensi: jari melengkung ke dalam, ujung jari menyentuh jempol, seperti kepalan longgar. Status: perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '1', NULL, 'Tegakkan jari telunjuk ke atas dengan jari lainnya mengepal.', 'Angka',
@@ -598,27 +604,27 @@ on conflict (modul, pertanyaan) do nothing;
 -- Baris lama (A, B, C, 1, HALO, TERIMA KASIH) TIDAK diubah di sini.
 -- ==============================================================================
 insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
-  ('11111111-1111-1111-1111-111111111111', 'F', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/F/F.760cadbb-e264-11ed-91f3-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'G', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/G.b993d996-e264-11ed-99b9-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'H', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/H.0019bc03-e265-11ed-aab2-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'I', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/I.40a85663-e265-11ed-ac06-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: kelingking ke atas, jari lain mengepal, jempol masuk.', 'Abjad', '[]', 'Huruf I memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'J', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/train/J.84336eb2-e265-11ed-8e8d-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: seperti I, tapi kelingking bergerak membentuk huruf J.', 'Abjad', '[]', 'Huruf J memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'K', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/K/K.0075324e-e266-11ed-a1b7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, telunjuk dan jari tengah ke atas bentuk V. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf K memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'L', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/L/L.0b46a11b-e266-11ed-ae1e-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk ke atas, jempol ke samping, bentuk L.', 'Abjad', '[]', 'Huruf L memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'M', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/M/M.4ecf9957-e266-11ed-9574-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: tiga jari (telunjuk, tengah, manis) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf M memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'N', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/N/N.925a8bc0-e266-11ed-b6c7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: dua jari (telunjuk, tengah) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf N memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'O', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/O/O.02a8b818-e267-11ed-bb6c-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: tangan membentuk huruf O.', 'Abjad', '[]', 'Huruf O memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'P', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/P/P.196b317a-e267-11ed-8816-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti K, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf P memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Q', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Q/Q.5cf2a85c-e267-11ed-a4f7-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti G, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Q memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'R', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/R/R.a07da026-e267-11ed-a0af-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah disilangkan.', 'Abjad', '[]', 'Huruf R memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'S', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/S/S.01e2824b-e268-11ed-a517-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, jempol di depan jari. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf S memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'T', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/T/T.279154d2-e268-11ed-b8c0-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol diselipkan di antara telunjuk dan jari tengah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf T memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'U', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/U/U.6b1b1376-e268-11ed-8092-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, rapat.', 'Abjad', '[]', 'Huruf U memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'V', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/V/V.aea4d6e3-e268-11ed-bca3-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, membuka bentuk V.', 'Abjad', '[]', 'Huruf V memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'W', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/W/W.011a0cad-e269-11ed-9adb-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk, tengah, manis ke atas, terpisah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf W memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'X', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/X/X.35b51f84-e269-11ed-9242-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk melengkung seperti kait. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf X memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Y', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Y/Y.793fbaa6-e269-11ed-94d6-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan kelingking ke luar. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Y memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('11111111-1111-1111-1111-111111111111', 'Z', 'https://raw.githubusercontent.com/rhiosutoyo/Indonesian-Sign-Language-BISINDO-Hand-Sign-Detection-Dataset/master/collectedimages/Z/Z.bccb7da2-e269-11ed-9d0d-001a7dda7115.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk menggambar huruf Z di udara.', 'Abjad', '[]', 'Huruf Z memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'F', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/F.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'G', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/G.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'H', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/H.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'I', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/I.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: kelingking ke atas, jari lain mengepal, jempol masuk.', 'Abjad', '[]', 'Huruf I memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'J', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/J.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: seperti I, tapi kelingking bergerak membentuk huruf J.', 'Abjad', '[]', 'Huruf J memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'K', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/K.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, telunjuk dan jari tengah ke atas bentuk V. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf K memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'L', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/L.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk ke atas, jempol ke samping, bentuk L.', 'Abjad', '[]', 'Huruf L memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'M', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/M.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: tiga jari (telunjuk, tengah, manis) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf M memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'N', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/N.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: dua jari (telunjuk, tengah) ke atas, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf N memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'O', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/O.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: tangan membentuk huruf O.', 'Abjad', '[]', 'Huruf O memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'P', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/P.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti K, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf P memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Q', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Q.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: seperti G, tapi tangan mengarah ke bawah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Q memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'R', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/R.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah disilangkan.', 'Abjad', '[]', 'Huruf R memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'S', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/S.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: kepal, jempol di depan jari. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf S memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'T', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/T.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol diselipkan di antara telunjuk dan jari tengah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf T memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'U', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/U.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, rapat.', 'Abjad', '[]', 'Huruf U memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'V', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/V.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk dan jari tengah ke atas, membuka bentuk V.', 'Abjad', '[]', 'Huruf V memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'W', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/W.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk, tengah, manis ke atas, terpisah. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf W memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'X', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/X.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk melengkung seperti kait. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf X memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Y', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Y.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan kelingking ke luar. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf Y memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
+  ('11111111-1111-1111-1111-111111111111', 'Z', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Z.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi: telunjuk menggambar huruf Z di udara.', 'Abjad', '[]', 'Huruf Z memakai satu tangan menurut referensi. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Satu Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '0', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Angka', '[]', 'Angka 0 belum ada deskripsi yang terverifikasi di referensi. Jangan pakai dulu sampai dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '6', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): jempol + lima jari.', 'Angka', '[]', 'Angka 6 menurut referensi memakai jempol ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '7', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): dua jari satu tangan + lima jari tangan lain.', 'Angka', '[]', 'Angka 7 menurut referensi memakai dua tangan. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
@@ -694,16 +700,16 @@ on conflict do nothing;
 --    Isyarat Indonesia" dan "Visualisasi kata terima kasih dalam Bahasa
 --    Isyarat Indonesia" — jadi ini video isyarat BISINDO yang benar,
 --    bukan SIBI dan bukan ASL.
---    Semua 27 URL di bawah diambil dari API Wikimedia Commons
+--    Semua 27 video di bawah ini SUMBERNYA dari Wikimedia Commons
 --    (imageinfo: mime video/webm, ukuran 350-627 KB per video) dan
 --    3 di antaranya dicek lagi dengan HEAD request: 200 OK,
---    video/webm (A, Z, dan Terima kasih). URL-nya URL langsung
---    (upload.wikimedia.org), bukan halaman web, jadi bisa langsung
---    diputar aplikasi dari kolom video_url ini.
+--    video/webm (A, Z, dan Terima kasih). Tapi URL-nya di bawah ini
+--    SUDAH DIGANTI jadi URL Supabase Storage bucket "signs" (publik),
+--    karena 27 video itu sudah diunggah ke Storage. Jadi aplikasi
+--    memutar video dari Storage, bukan lagi dari Wikimedia Commons.
 --    Foto/video itu sendiri TIDAK disimpan sebagai file di dalam tabel
---    database — tabel hanya menyimpan URL-nya. File aslinya tetap
---    ada di Wikimedia Commons; kalau nanti diunggah ke Supabase
---    Storage, ganti URL di bawah dengan URL Storage-nya.
+--    database — tabel hanya menyimpan URL-nya. File aslinya sekarang
+--    ada di Supabase Storage bucket "signs" di proyek isyarat_app.
 --    Yang ADA videonya: 26 huruf A-Z + TERIMA KASIH (27 video).
 --    Yang TIDAK ADA video publiknya (sudah dicari 4 Des 2026):
 --    Angka 0-9, HALO, MAAF, TOLONG, SAMA-SAMA, SELAMAT PAGI,
@@ -737,34 +743,34 @@ on conflict do nothing;
 --    UPDATE ini mengisi lagi gambar_url TERIMA KASIH setiap kali
 --    file dijalankan.
 -- ==============================================================================
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/0e/A_dalam_BISINDO.webm' where label = 'A';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/1/12/B_dalam_BISINDO.webm' where label = 'B';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/8/84/C_dalam_BISINDO.webm' where label = 'C';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/f/fc/D_dalam_BISINDO.webm' where label = 'D';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/3c/E_dalam_BISINDO.webm' where label = 'E';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/e/e7/F_dalam_BISINDO.webm' where label = 'F';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/2b/G_dalam_BISINDO.webm' where label = 'G';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5d/H_dalam_BISINDO.webm' where label = 'H';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/d/d2/I_dalam_BISINDO.webm' where label = 'I';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/4/44/J_dalam_BISINDO.webm' where label = 'J';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/f/f4/K_dalam_BISINDO.webm' where label = 'K';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/b/ba/L_dalam_BISINDO.webm' where label = 'L';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/22/M_dalam_BISINDO.webm' where label = 'M';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/7/75/N_dalam_BISINDO.webm' where label = 'N';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/33/O_dalam_BISINDO.webm' where label = 'O';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/20/P_dalam_BISINDO.webm' where label = 'P';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5a/Q_dalam_BISINDO.webm' where label = 'Q';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/30/R_dalam_BISINDO.webm' where label = 'R';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/7/73/S_dalam_BISINDO.webm' where label = 'S';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/e/e4/T_dalam_BISINDO.webm' where label = 'T';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/04/U_dalam_BISINDO.webm' where label = 'U';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/02/V_dalam_BISINDO.webm' where label = 'V';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/a/a5/W_dalam_BISINDO.webm' where label = 'W';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/a/a4/X_dalam_BISINDO.webm' where label = 'X';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/3a/Y_dalam_BISINDO.webm' where label = 'Y';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5a/Z_dalam_BISINDO.webm' where label = 'Z';
-update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/1/18/Terima_kasih_dalam_BISINDO.webm' where label = 'TERIMA KASIH';
-update public.signs set gambar_url = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Terima_kasih_dalam_BISINDO.webm/330px-Terima_kasih_dalam_BISINDO.webm.jpg' where label = 'TERIMA KASIH';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where label = 'A';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where label = 'B';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where label = 'C';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where label = 'D';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where label = 'E';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where label = 'F';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where label = 'G';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where label = 'H';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where label = 'I';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where label = 'J';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where label = 'K';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where label = 'L';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where label = 'M';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where label = 'N';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where label = 'O';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where label = 'P';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where label = 'Q';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where label = 'R';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where label = 'S';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where label = 'T';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where label = 'U';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where label = 'V';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where label = 'W';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where label = 'X';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where label = 'Y';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where label = 'Z';
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA KASIH.webm' where label = 'TERIMA KASIH';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg' where label = 'TERIMA KASIH';
 
 -- ==============================================================================
 -- ATURAN NAIK LEVEL OTOMATIS — tiap 100 XP naik 1 level
@@ -803,6 +809,56 @@ update public.profiles
 set level = public.hitung_level_dari_xp(xp);
 
 -- ==============================================================================
+-- UPDATE LINK STORAGE — ganti link gambar/video lama jadi link Supabase Storage
+--
+-- CARA PAKAI BAGIAN INI (baca dulu, pelan-pelan):
+-- Azis SUDAH menjalankan file ini sekali di SQL Editor proyek isyarat_app
+-- (hasil: "Success. No rows returned"). Waktu itu, gambar_url dan video_url
+-- di tabel signs masih memakai link luar: foto A-Z dari GitHub dan video
+-- dari Wikimedia Commons. Sesudah itu, 54 file media (27 gambar + 27 video)
+-- SUDAH DIUNGGAH ke Supabase Storage bucket "signs" (publik) di proyek
+-- isyarat_app, jadi sekarang link-nya diganti jadi link Storage supaya semua
+-- foto dan video itu benar-benar ada di database Azis sendiri.
+--
+-- Kalau file ini dijalankan ULANG dari awal, bagian ini ikut jalan dan link-nya
+-- ikut terganti — itu sudah cukup. Tapi kalau tidak mau menjalankan seluruh
+-- file lagi, jalankan HANYA bagian ini saja di SQL Editor (salin dari baris
+-- "-- UPDATE LINK STORAGE" ini sampai sebelum "-- SELESAI."), lalu klik Run.
+-- Perintah UPDATE di bawah ini aman dijalankan ulang: hanya mengganti
+-- gambar_url dan video_url untuk 27 isyarat yang punya gambar/video, tidak
+-- menghapus baris apa pun. Isyarat yang gambar/video-nya masih NULL
+-- (Angka 0-9 dan 8 sapaan lain) TIDAK disentuh di sini, tetap NULL.
+-- Nama kolom yang dipakai di sini adalah "label" — itu nama kolom isyarat
+-- di tabel signs di file ini, bukan tebakan.
+-- ==============================================================================
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/A.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where label = 'A';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/B.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where label = 'B';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/C.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where label = 'C';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/D.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where label = 'D';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/E.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where label = 'E';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/F.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where label = 'F';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/G.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where label = 'G';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/H.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where label = 'H';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/I.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where label = 'I';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/J.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where label = 'J';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/K.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where label = 'K';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/L.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where label = 'L';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/M.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where label = 'M';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/N.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where label = 'N';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/O.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where label = 'O';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/P.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where label = 'P';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Q.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where label = 'Q';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/R.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where label = 'R';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/S.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where label = 'S';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/T.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where label = 'T';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/U.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where label = 'U';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/V.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where label = 'V';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/W.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where label = 'W';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/X.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where label = 'X';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Y.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where label = 'Y';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Z.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where label = 'Z';
+update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
+-- ==============================================================================
 -- SELESAI.
 -- Cek di Table Editor proyek isyarat_app (12 tabel):
 --   profiles, lessons, signs, quiz_results, quiz_questions,
@@ -815,8 +871,9 @@ set level = public.hitung_level_dari_xp(xp);
 -- Tabel quiz_results, translation_history, bookmarks, user_badges,
 -- dan user_progress masih kosong sampai ada pengguna yang daftar,
 -- mengerjakan kuis, menerjemahkan, atau menyimpan bookmark — itu normal.
--- File ini BELUM dijalankan Azis. Jalankan SEKALI di SQL Editor
--- proyek isyarat_app, lalu cek Table Editor.
+-- File ini SUDAH dijalankan Azis (4 Desember 2026). Kalau dijalankan
+-- ulang, isinya aman. Atau jalankan HANYA bagian UPDATE LINK STORAGE
+-- di akhir file, supaya link lama diganti jadi link Storage.
 -- Kalau ada error saat Run, baca pesan errornya: biasanya karena tabel
 -- lama di isyarat_app punya kolom yang beda nama. Jangan hapus tabel
 -- yang sudah ada untuk memperbaikinya — kabari dulu, lalu perbaiki

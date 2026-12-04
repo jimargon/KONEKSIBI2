@@ -120,14 +120,28 @@ alter table public.lessons add column if not exists video_url text;
 --    Detection-Dataset di GitHub (lisensi MIT, 520 foto A-Z, DOI
 --    10.1109/ICRAIE59459.2023.10468194). URL mentahnya sudah dicek satu
 --    per satu dari daftar file repo itu, bukan dikarang.
---    Untuk Angka 0-9 dan 9 sapaan TIDAK ADA foto publik yang bisa
---    dipakai sebagai URL langsung (dataset di atas hanya A-Z; video
---    WL-BISINDO di Kaggle hanya bisa diunduh, tidak ada URL per video),
---    jadi gambar_url-nya NULL. Kolom gambar_url dibuat boleh NULL
---    (lihat ALTER di bawah) supaya baris itu tetap bisa disimpan.
---    VIDEO (video_url): NULL untuk semua 45 isyarat — tidak ada URL
---    video publik yang bisa diverifikasi untuk satu isyarat pun.
---    Jangan isi gambar/video dengan hasil generate AI.
+--    Untuk Angka 0-9 dan 8 sapaan (HALO, MAAF, TOLONG, SAMA-SAMA,
+--    SELAMAT PAGI/SIANG/SORE/MALAM) TIDAK ADA foto publik yang bisa
+--    dipakai sebagai URL langsung (dataset di atas hanya A-Z), jadi
+--    gambar_url-nya NULL. Satu sapaan sudah ada gambarnya: TERIMA
+--    KASIH memakai 1 frame dari videonya di Wikimedia Commons (lihat
+--    bagian VIDEO ISYARAT di akhir file). Kolom gambar_url dibuat
+--    boleh NULL (lihat ALTER di bawah) supaya baris itu tetap bisa
+--    disimpan.
+--    VIDEO (video_url): ADA untuk 27 isyarat — 26 huruf A-Z + TERIMA
+--    KASIH, dari Wikimedia Commons (video .webm, lisensi CC BY-SA 4.0,
+--    pembuat angphotorion, sudah dicek: HEAD 200 OK, video/webm).
+--    Lihat bagian VIDEO ISYARAT di akhir file. Video untuk Angka 0-9
+--    dan 8 sapaan lainnya tetap NULL — sudah dicari, tidak ada video
+--    publik dengan URL langsung (Kaggle dan Roboflow hanya bisa
+--    diunduh, perlu login/API key). Jangan isi gambar/video dengan
+--    hasil generate AI.
+--    CATATAN PENTING: foto/video itu sendiri TIDAK disimpan sebagai
+--    file di dalam tabel database — tabel hanya menyimpan URL-nya.
+--    File aslinya tetap ada di sumber publiknya (GitHub untuk foto
+--    A-Z, Wikimedia Commons untuk video). Kalau nanti file itu
+--    diunggah ke Supabase Storage, ganti URL di bawah dengan URL
+--    Storage-nya.
 -- ==============================================================================
 create table if not exists public.signs (
   id uuid default gen_random_uuid() primary key,
@@ -671,6 +685,86 @@ insert into public.notifications (judul, isi, modul, aktif) values
   ('Modul Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan modul pertamamu. Lanjutkan ke modul berikutnya.', null, true),
   ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true)
 on conflict do nothing;
+
+-- ==============================================================================
+-- VIDEO ISYARAT (video_url) — dari Wikimedia Commons
+--    Sumber: Wikimedia Commons, file "<huruf> dalam BISINDO.webm" dan
+--    "Terima kasih dalam BISINDO.webm", pembuat angphotorion, lisensi
+--    CC BY-SA 4.0. Deskripsi file di Commons: "Abjad A dalam Bahasa
+--    Isyarat Indonesia" dan "Visualisasi kata terima kasih dalam Bahasa
+--    Isyarat Indonesia" — jadi ini video isyarat BISINDO yang benar,
+--    bukan SIBI dan bukan ASL.
+--    Semua 27 URL di bawah diambil dari API Wikimedia Commons
+--    (imageinfo: mime video/webm, ukuran 350-627 KB per video) dan
+--    3 di antaranya dicek lagi dengan HEAD request: 200 OK,
+--    video/webm (A, Z, dan Terima kasih). URL-nya URL langsung
+--    (upload.wikimedia.org), bukan halaman web, jadi bisa langsung
+--    diputar aplikasi dari kolom video_url ini.
+--    Foto/video itu sendiri TIDAK disimpan sebagai file di dalam tabel
+--    database — tabel hanya menyimpan URL-nya. File aslinya tetap
+--    ada di Wikimedia Commons; kalau nanti diunggah ke Supabase
+--    Storage, ganti URL di bawah dengan URL Storage-nya.
+--    Yang ADA videonya: 26 huruf A-Z + TERIMA KASIH (27 video).
+--    Yang TIDAK ADA video publiknya (sudah dicari 4 Des 2026):
+--    Angka 0-9, HALO, MAAF, TOLONG, SAMA-SAMA, SELAMAT PAGI,
+--    SELAMAT SIANG, SELAMAT SORE, SELAMAT MALAM. Sumber yang sudah
+--    dicari dan TIDAK bisa dipakai sebagai URL langsung:
+--    - Dataset Kaggle BISINDO Jawa Barat (ihsanfadil/deteksi-
+--      bisindo-jabar, 13.927 gambar, angka 1-9 + kata tanya + hari
+--      + keluarga, kerja sama GERKATIN Bogor) — hanya bisa diunduh,
+--      perlu login Kaggle, tidak ada URL per gambar.
+--    - Dataset WL-BISINDO di Kaggle (glennleonali/wl-bisindo, 1.600
+--      video, 32 isyarat, termasuk Maaf, Terima kasih, Pagi, Siang,
+--      Sore, Malam) — hanya bisa diunduh (2,16 GB), tidak ada URL
+--      per video. Hugging Face sigawari/wl-bisindo-10class hanya
+--      berisi file .npy (landmark), tidak ada video/gambar.
+--    - Dataset Roboflow (BISINDO Number, 203-300 gambar angka;
+--      BISINDO Sign Language, 1.350-8.743 gambar) — perlu API key,
+--      tidak ada URL gambar langsung.
+--    - Instagram @ber.isyarat (angka 1-10) — Reel, tidak ada URL
+--      gambar langsung. Situs GERKATIN — tidak ada pustaka media
+--      isyarat. Mendeley BISINDO Alphabet — hanya A-Z.
+--    Jadi video_url isyarat-isyarat itu tetap NULL. Jangan isi
+--    dengan URL karangan, screenshot Instagram/YouTube, atau video
+--    hasil generate AI.
+--    GAMBAR TERIMA KASIH: gambar_url TERIMA KASIH diisi dengan 1
+--    frame (gambar diam, 330px JPG) dari video Wikimedia Commons
+--    di atas — itu frame asli dari video isyarat TERIMA KASIH,
+--    bukan gambar hasil AI. Huruf A-Z tetap memakai foto dataset
+--    rhiosutoyo sebagai gambar_url.
+--    UPDATE di bawah ini diletakkan SESUDAH semua seed signs, dan
+--    aman dijalankan ulang: seed tidak menyentuh video_url, dan
+--    UPDATE ini mengisi lagi gambar_url TERIMA KASIH setiap kali
+--    file dijalankan.
+-- ==============================================================================
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/0e/A_dalam_BISINDO.webm' where label = 'A';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/1/12/B_dalam_BISINDO.webm' where label = 'B';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/8/84/C_dalam_BISINDO.webm' where label = 'C';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/f/fc/D_dalam_BISINDO.webm' where label = 'D';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/3c/E_dalam_BISINDO.webm' where label = 'E';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/e/e7/F_dalam_BISINDO.webm' where label = 'F';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/2b/G_dalam_BISINDO.webm' where label = 'G';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5d/H_dalam_BISINDO.webm' where label = 'H';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/d/d2/I_dalam_BISINDO.webm' where label = 'I';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/4/44/J_dalam_BISINDO.webm' where label = 'J';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/f/f4/K_dalam_BISINDO.webm' where label = 'K';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/b/ba/L_dalam_BISINDO.webm' where label = 'L';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/22/M_dalam_BISINDO.webm' where label = 'M';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/7/75/N_dalam_BISINDO.webm' where label = 'N';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/33/O_dalam_BISINDO.webm' where label = 'O';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/2/20/P_dalam_BISINDO.webm' where label = 'P';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5a/Q_dalam_BISINDO.webm' where label = 'Q';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/30/R_dalam_BISINDO.webm' where label = 'R';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/7/73/S_dalam_BISINDO.webm' where label = 'S';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/e/e4/T_dalam_BISINDO.webm' where label = 'T';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/04/U_dalam_BISINDO.webm' where label = 'U';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/0/02/V_dalam_BISINDO.webm' where label = 'V';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/a/a5/W_dalam_BISINDO.webm' where label = 'W';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/a/a4/X_dalam_BISINDO.webm' where label = 'X';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/3/3a/Y_dalam_BISINDO.webm' where label = 'Y';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/5/5a/Z_dalam_BISINDO.webm' where label = 'Z';
+update public.signs set video_url = 'https://upload.wikimedia.org/wikipedia/commons/1/18/Terima_kasih_dalam_BISINDO.webm' where label = 'TERIMA KASIH';
+update public.signs set gambar_url = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Terima_kasih_dalam_BISINDO.webm/330px-Terima_kasih_dalam_BISINDO.webm.jpg' where label = 'TERIMA KASIH';
 
 -- ==============================================================================
 -- ATURAN NAIK LEVEL OTOMATIS — tiap 100 XP naik 1 level

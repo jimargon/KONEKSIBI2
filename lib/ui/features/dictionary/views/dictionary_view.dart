@@ -784,6 +784,12 @@ class _DictionaryViewState extends State<DictionaryView> {
                         ],
                       ),
                     ),
+
+                    // Jarak bawah: tombol "Cari Lewat Kamera" melayang di
+                    // atas daftar (Positioned bottom 16). Tanpa jarak ini,
+                    // entri terakhir daftar (misalnya "1") tertutup tombol.
+                    // 96 = tinggi tombol (~56) + jarak bawah 16 + sisa.
+                    const SizedBox(height: 96),
                   ],
                 ),
               ),

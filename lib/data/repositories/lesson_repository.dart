@@ -31,7 +31,23 @@ class LessonRepository {
   /// guru Tuli / GERKATIN sebelum dijadikan patokan akhir.
 
   Future<List<Lesson>> getLessons() async {
-    final completedIds = storage.getCompletedLessonIds();
+    // Modul yang selesai di database (user_progress.selesai) juga
+    // dihitung selesai, supaya persen penguasaan di Profil dan kartu
+    // modul ikut naik setelah kuis 5/5 — bukan cuma yang selesai
+    // lewat tombol "Tandai Selesai" di perangkat ini.
+    final supabaseDone = <String>{};
+    if (supabaseService != null) {
+      try {
+        final progressMap = await supabaseService!.getUserProgress();
+        progressMap.forEach((lessonId, row) {
+          if (row['selesai'] == true) supabaseDone.add(lessonId);
+        });
+      } catch (_) {}
+    }
+    final completedIds = {
+      ...storage.getCompletedLessonIds(),
+      ...supabaseDone,
+    };
     List<LessonDto> dtos = [];
 
     // 1. Coba ambil dari Supabase

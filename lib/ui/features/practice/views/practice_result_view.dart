@@ -237,7 +237,7 @@ class _PracticeResultContent extends StatelessWidget {
                                   iconColor: AppColors.secondary,
                                   iconBg: AppColors.secondaryContainer.withValues(alpha: 0.2),
                                   value: '${eval.streakDays} Hari',
-                                  label: '+1 Streak',
+                                  label: 'Streak',
                                   valueColor: AppColors.secondary,
                                 ),
                               ),

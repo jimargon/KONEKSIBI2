@@ -106,6 +106,33 @@ class _QuizContent extends StatelessWidget {
           vm.correctCount == vm.questions.length) {
         await supabase.awardBadge('Kuis Sempurna');
       }
+
+      // Progres modul: nilai kuis ini jadi persen modulnya
+      // (jawaban benar / total soal). Hanya untuk kuis modul
+      // (lessonId berupa UUID); kuis harian tidak punya modul.
+      // Nilai lama yang lebih tinggi tidak diturunkan.
+      if (lessonId.contains('-') && vm.questions.isNotEmpty) {
+        final scorePercent =
+            ((vm.correctCount / vm.questions.length) * 100).round();
+        final existing = await supabase.getUserProgress();
+        final oldRow = existing[lessonId];
+        final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
+        final alreadyDone = oldRow?['selesai'] == true;
+        final newPercent =
+            scorePercent > oldPercent ? scorePercent : oldPercent;
+        await supabase.saveUserProgress(
+          lessonId: lessonId,
+          persen: newPercent,
+          selesai: alreadyDone || newPercent >= 100,
+        );
+        if (newPercent >= 100) {
+          await supabase.awardBadge('Modul Pertama Selesai');
+          try {
+            final storage = context.read<LocalStorageService>();
+            await storage.markLessonCompleted(lessonId);
+          } catch (_) {}
+        }
+      }
     } catch (_) {}
 
     try {

@@ -117,9 +117,15 @@ class _TranslatorContentState extends State<_TranslatorContent>
         // banner di dalam kolom bisa ditutup (X) oleh pengguna.
         if (mounted) {
           setState(() {
-            _cameraPermissionMessage =
+            const newMessage =
                 'Izin kamera ditolak secara permanen. Silakan aktifkan izin manual dari Pengaturan.';
-            _bannerDismissed = false;
+            // Banner hanya muncul lagi kalau pesannya BERUBAH: sebelumnya
+            // setiap gagal init mengatur _bannerDismissed = false,
+            // sehingga banner muncul lagi walau pengguna sudah menutupnya.
+            if (_cameraPermissionMessage != newMessage) {
+              _cameraPermissionMessage = newMessage;
+              _bannerDismissed = false;
+            }
           });
           context.read<TranslatorViewModel>().onCameraError(
             'Izin kamera ditolak secara permanen.',
@@ -128,9 +134,14 @@ class _TranslatorContentState extends State<_TranslatorContent>
       } else {
         if (mounted) {
           setState(() {
-            _cameraPermissionMessage =
+            const newMessage =
                 'Izin kamera dibutuhkan untuk memakai Penerjemah.';
-            _bannerDismissed = false;
+            // Sama seperti di atas: jangan tampilkan ulang banner yang
+            // sudah ditutup kalau pesannya sama.
+            if (_cameraPermissionMessage != newMessage) {
+              _cameraPermissionMessage = newMessage;
+              _bannerDismissed = false;
+            }
           });
           context.read<TranslatorViewModel>().onCameraError(
             'Izin kamera dibutuhkan untuk memakai Penerjemah.',
@@ -526,6 +537,26 @@ class _TranslatorContentState extends State<_TranslatorContent>
                       onError: vm.onCameraError,
                     ),
 
+                    // Kerangka tangan CONTOH (simulasi), bukan hasil baca
+                    // kamera asli: GestureDetectionService selalu jalan
+                    // dalam mode simulasi (_processFrameSimulation membuat
+                    // 21 landmark dari rumus) di mode Online maupun
+                    // Offline, jadi kerangka ini tampil walau kamera
+                    // belum live. Jangan diklaim sebagai deteksi live.
+                    // IgnorePointer: CustomPaint tanpa child menelan semua
+                    // ketukan di areanya — sebelumnya ia dilukis DI ATAS
+                    // banner dan menutupi tombol X, sehingga X terlihat
+                    // tapi tidak bisa diketuk. Banner sendiri sekarang
+                    // juga dilukis setelah lapisan ini.
+                    IgnorePointer(
+                      child: CustomPaint(
+                        painter: HandSkeletonPainter(
+                          skeletonData: camera.currentSkeleton,
+                          isMatched: camera.isGestureMatched,
+                        ),
+                      ),
+                    ),
+
                     if (_cameraPermissionMessage != null &&
                         _cameraController == null &&
                         !_bannerDismissed)
@@ -613,19 +644,6 @@ class _TranslatorContentState extends State<_TranslatorContent>
                           ),
                         ),
                       ),
-
-                    // Kerangka tangan CONTOH (simulasi), bukan hasil baca
-                    // kamera asli: GestureDetectionService selalu jalan
-                    // dalam mode simulasi (_processFrameSimulation membuat
-                    // 21 landmark dari rumus) di mode Online maupun
-                    // Offline, jadi kerangka ini tampil walau kamera
-                    // belum live. Jangan diklaim sebagai deteksi live.
-                    CustomPaint(
-                      painter: HandSkeletonPainter(
-                        skeletonData: camera.currentSkeleton,
-                        isMatched: camera.isGestureMatched,
-                      ),
-                    ),
 
                     // Top Viewfinder Badges
                     Positioned(

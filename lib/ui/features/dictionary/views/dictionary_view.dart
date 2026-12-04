@@ -785,36 +785,32 @@ class _DictionaryViewState extends State<DictionaryView> {
                       ),
                     ),
 
-                    // Jarak bawah: tombol "Cari Lewat Kamera" melayang di
-                    // atas daftar (Positioned bottom 16). Tanpa jarak ini,
-                    // entri terakhir daftar (misalnya "1") tertutup tombol.
-                    // 96 = tinggi tombol (~56) + jarak bawah 16 + sisa.
-                    const SizedBox(height: 96),
+                    // Tombol masuk ke ALUR gulir daftar (bukan lagi
+                    // Positioned melayang): sebelumnya tombol oranye
+                    // menutupi entri "1", "B", "D", "K" dan banner saat
+                    // daftar digeser, karena hanya entri terakhir yang
+                    // dilindungi jarak bawah.
+                    const SizedBox(height: 8),
+                    Center(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.photo_camera_front, size: 20),
+                        label: const Text('Cari Lewat Kamera (Gestur ke Kata)'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.secondary,
+                          foregroundColor: AppColors.onSecondary,
+                          elevation: 6,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
+                        ),
+                        onPressed: widget.onOpenGestureSearch,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
 
-            // Floating Sticky Search by Gesture Camera Pill
-            Positioned(
-              bottom: 16,
-              left: 20,
-              right: 20,
-              child: Center(
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.photo_camera_front, size: 20),
-                  label: const Text('Cari Lewat Kamera (Gestur ke Kata)'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.secondary,
-                    foregroundColor: AppColors.onSecondary,
-                    elevation: 6,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
-                  ),
-                  onPressed: widget.onOpenGestureSearch,
-                ),
-              ),
-            ),
           ],
         ),
       ),

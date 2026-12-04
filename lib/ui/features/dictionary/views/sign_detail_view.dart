@@ -223,8 +223,15 @@ class _SignDetailViewState extends State<SignDetailView> {
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
+                                // Rasio viewport mengikuti media yang tampil:
+                                // video 16:9 memakai rasio aslinya supaya
+                                // seluruh frame terlihat tanpa terpotong,
+                                // foto 4:3 (640x480) memakai 4/3.
                                 AspectRatio(
-                                  aspectRatio: 4 / 3,
+                                  aspectRatio: _videoReady &&
+                                          _videoController != null
+                                      ? _videoController!.value.aspectRatio
+                                      : 4 / 3,
                                   child: Container(
                                     color: Colors.black87,
                                     child: Transform(

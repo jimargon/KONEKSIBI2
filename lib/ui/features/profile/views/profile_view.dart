@@ -321,8 +321,12 @@ class _ProfileContent extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 2),
+                          // Tampilkan email akun yang sebenarnya, bukan
+                          // handle buatan dari getter handleText
+                          // (dulu: '@muse.test2.koneksibi.id' — awalan
+                          // email + '.id' buatan, bukan alamat email).
                           Text(
-                            vm.handleText,
+                            vm.emailText,
                             style: AppTypography.labelMd.copyWith(
                               color: AppColors.onSurfaceVariant,
                             ),

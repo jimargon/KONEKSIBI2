@@ -59,14 +59,11 @@ class ProfileViewModel extends ChangeNotifier {
   String get emailText =>
       currentUser?.email.isNotEmpty == true ? currentUser!.email : '—';
 
-  String get handleText {
-    if (currentUser?.email.isNotEmpty == true) {
-      final prefix = currentUser!.email.split('@').first;
-      return '@$prefix.id';
-    }
-    return _stats.handle;
-  }
-
+  // handleText DIHAPUS (ronde 4, item 9): getter ini membuat handle
+  // palsu dari email ('@$prefix.id', misalnya
+  // '@muse.test2.koneksibi.id') dan Profil menampilkannya sebagai
+  // pengganti email. Email asli sudah ada di getter emailText di
+  // atas dan dipakai langsung oleh profile_view.dart sekarang.
   static const List<String> _namaBulan = [
     'Januari',
     'Februari',
@@ -110,7 +107,6 @@ class ProfileViewModel extends ChangeNotifier {
       level: 1,
       honorTitle: tierInfo['honorTitle'] ?? _stats.honorTitle,
       tier: tierInfo['tier'] ?? _stats.tier,
-      handle: handleText,
       joinDateText: formattedJoinDate,
       totalXp: 0,
       weekRank: 'Level 1',

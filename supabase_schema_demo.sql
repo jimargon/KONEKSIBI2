@@ -782,7 +782,15 @@ update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/st
 update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where label = 'X';
 update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where label = 'Y';
 update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where label = 'Z';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA KASIH.webm' where label = 'TERIMA KASIH';
+-- PERBAIKAN RONDE 4 (item 4): sebelumnya tertulis 'TERIMA KASIH.webm'
+-- (pakai spasi), padahal nama file asli di bucket Storage signs/videos/
+-- adalah 'TERIMA_KASIH.webm' (garis bawah) — dibuktikan dari file yang
+-- diunggah. URL pakai spasi tidak pernah bisa dimuat pemutar video,
+-- jadi video TERIMA KASIH di detail Kamus diam di gambar diam.
+-- Sekarang diselaraskan dengan nama objek asli (dan dengan bagian
+-- UPDATE LINK STORAGE di bawah, yang sudah pakai garis bawah), supaya
+-- menjalankan ulang file ini tidak membalikkannya lagi.
+update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg' where label = 'TERIMA KASIH';
 
 -- ==============================================================================
@@ -942,3 +950,87 @@ create policy "Pengguna dapat menyimpan progres sendiri"
   on public.user_progress for insert with check (auth.uid() = user_id);
 create policy "Pengguna dapat memperbarui progres sendiri"
   on public.user_progress for update using (auth.uid() = user_id);
+
+-- ==============================================================================
+-- PERBAIKAN RONDE 4 (6 Desember 2026) — hasil retest ronde 3.
+-- Bagian ini HARUS ikut dijalankan (jalankan ulang seluruh file ini di
+-- SQL Editor proyek isyarat_app). Isinya fungsi RPC tambah_xp (item 1:
+-- layar hasil kuis lambat ~15 detik). Dua hal lain sudah beres di file
+-- ini tanpa tambahan di sini:
+--   * Batas unik (user_id, badge_id) di user_badges SUDAH ADA di bagian
+--     INDEKS ANTI-DUPLIKAT di atas (ux_user_badges_user_badge) — upsert
+--     "beri lencana sekali saja" di aplikasi memakainya.
+--   * Perbaikan URL video TERIMA KASIH (item 4) sudah di atas, di baris
+--     video_url TERIMA KASIH (spasi -> garis bawah).
+-- Aman dijalankan ulang: create or replace, grant yang sama.
+-- ==============================================================================
+
+-- -----------------------------------------------------------------------------
+-- Fungsi RPC tambah_xp(p_xp) — tambah XP + streak secara atomik.
+--    Sebelumnya aplikasi menghitung XP lewat loop baca-update-verifikasi-
+--    ulangi (sampai 7 kali bolak-balik ke database), itu salah satu
+--    penyebab layar hasil kuis menunggu ~15 detik. Sekarang satu
+--    panggilan RPC melakukan semuanya di dalam database:
+--      * baca XP + streak + tanggal belajar terakhir pengguna,
+--      * streak +1 kalau belajar di hari berikutnya berturut-turut,
+--        tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada
+--        hari yang terlewat,
+--      * XP ditambah, level dihitung ulang (1 + floor(xp/100)),
+--      * tanggal belajar terakhir disimpan di kolom progres.
+--    Mengembalikan satu baris: xp, level, streak (yang baru).
+--    security definer: fungsi berjalan dengan hak pemilik supaya baca
+--    + tulis terjadi dalam satu transaksi; tetap hanya menyentuh
+--    baris milik pengguna yang memanggil (auth.uid()).
+-- -----------------------------------------------------------------------------
+create or replace function public.tambah_xp(p_xp integer)
+returns table (xp integer, level integer, streak integer)
+language plpgsql
+security definer
+as $$
+declare
+  v_xp integer;
+  v_streak integer;
+  v_last date;
+  v_today date := current_date;
+begin
+  select p.xp, p.streak,
+         (p.progres ->> 'last_study_date')::date
+    into v_xp, v_streak, v_last
+    from public.profiles p
+   where p.id = auth.uid();
+
+  if not found then
+    -- Profil belum ada (akun baru yang baris profilnya belum sempat
+    -- dibuat): buat dulu, lalu tambah XP di atas nilai awal.
+    insert into public.profiles (id, xp, level, streak, progres)
+    values (auth.uid(), 0, 1, 0, '{}'::jsonb)
+    on conflict (id) do nothing;
+    v_xp := 0;
+    v_streak := 0;
+    v_last := null;
+  end if;
+
+  if v_last is null or v_today - v_last > 1 then
+    v_streak := 1;
+  elsif v_today - v_last = 1 then
+    v_streak := v_streak + 1;
+  end if;
+  v_xp := v_xp + p_xp;
+
+  update public.profiles
+     set xp = v_xp,
+         level = public.hitung_level_dari_xp(v_xp),
+         streak = v_streak,
+         progres = jsonb_set(
+           coalesce(progres, '{}'::jsonb),
+           '{last_study_date}',
+           to_jsonb(v_today::text)
+         )
+   where id = auth.uid();
+
+  return query
+    select v_xp, public.hitung_level_dari_xp(v_xp), v_streak;
+end;
+$$;
+
+grant execute on function public.tambah_xp(integer) to authenticated;

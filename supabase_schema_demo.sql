@@ -702,7 +702,20 @@ insert into public.notifications (judul, isi, modul, aktif) values
   ('Selamat Datang di KONEKSIBI', 'Selamat datang di KONEKSIBI! Yuk mulai belajar Bahasa Isyarat BISINDO, mulai dari Abjad, Angka, dan Sapaan.', null, true),
   ('Kuis Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan kuis pertamamu. Tidak apa-apa kalau ada jawaban yang salah, terus belajar ya.', null, true),
   ('Modul Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan modul pertamamu. Lanjutkan ke modul berikutnya.', null, true),
-  ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true)
+  ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true),
+  -- Template per lencana (ditambah 6 Des 2026, ronde 6) — aplikasi hanya
+  -- menampilkan template ini kalau lencananya sudah didapat (sekali untuk
+  -- tiap prestasi, tanpa duplikat — judul unik). Jalankan ulang file ini
+  -- di SQL Editor supaya template baru ini masuk ke tabel notifications.
+  ('Pelajar Abjad', 'Selamat! Lencana "Pelajar Abjad" terbuka — kamu sudah menyelesaikan modul Abjad.', null, true),
+  ('Pelajar Angka', 'Selamat! Lencana "Pelajar Angka" terbuka — kamu sudah menyelesaikan modul Angka.', null, true),
+  ('Penyapa Ramah', 'Selamat! Lencana "Penyapa Ramah" terbuka — kamu sudah menyelesaikan modul Sapaan.', null, true),
+  ('Langkah Perdana', 'Selamat! Lencana "Langkah Perdana" terbuka — kamu sudah mulai belajar.', null, true),
+  ('Bookmark Pertama', 'Selamat! Lencana "Bookmark Pertama" terbuka — kamu sudah menyimpan isyarat pertamamu.', null, true),
+  ('Penerjemah Pertama', 'Selamat! Lencana "Penerjemah Pertama" terbuka — kamu sudah memakai Penerjemah.', null, true),
+  ('Streak 7 Hari', 'Hebat! Kamu sudah belajar 7 hari berturut-turut.', null, true),
+  ('Streak 14 Hari', 'Hebat! Kamu sudah belajar 14 hari berturut-turut.', null, true),
+  ('Streak 30 Hari', 'Luar biasa! Kamu sudah belajar 30 hari berturut-turut.', null, true)
 on conflict (judul) do nothing;
 
 -- ==============================================================================

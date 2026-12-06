@@ -45,8 +45,18 @@ class _TranslatorContentState extends State<_TranslatorContent>
   bool _isCameraInitializing = false;
   String? _cameraPermissionMessage;
   // Banner izin kamera bisa ditutup (X) supaya tidak menutupi tombol
-  // di bawahnya pada layar kecil. Direset kalau pesan izin berubah.
+  // di bawahnya pada layar kecil. Penutupan ini MELEKAT selama
+  // halaman ini hidup: alur izin yang jalan ulang (misalnya saat
+  // aplikasi kembali aktif) TIDAK boleh membukanya lagi — sebelumnya
+  // pesan izin yang berubah (ditolak -> ditolak permanen) me-reset
+  // penanda ini sehingga banner muncul lagi walau sudah ditutup.
+  // Hanya tombol "Aktifkan Izin Kamera" yang boleh membukanya lagi.
   bool _bannerDismissed = false;
+  // Penghitung untuk memaksa LiveCameraFeed dipasang ulang saat
+  // pengguna mencoba lagi: platform view web hanya memanggil
+  // getUserMedia di initState, jadi tanpa remount, kamera tidak
+  // akan dicoba lagi walau izin sudah diubah di browser.
+  int _cameraFeedKey = 0;
   bool _isFrontCamera = true;
 
   @override
@@ -119,13 +129,11 @@ class _TranslatorContentState extends State<_TranslatorContent>
           setState(() {
             const newMessage =
                 'Izin kamera ditolak secara permanen. Silakan aktifkan izin manual dari Pengaturan.';
-            // Banner hanya muncul lagi kalau pesannya BERUBAH: sebelumnya
-            // setiap gagal init mengatur _bannerDismissed = false,
-            // sehingga banner muncul lagi walau pengguna sudah menutupnya.
-            if (_cameraPermissionMessage != newMessage) {
-              _cameraPermissionMessage = newMessage;
-              _bannerDismissed = false;
-            }
+            // Pesan boleh diperbarui, tapi penutupan banner MELEKAT:
+            // jangan buka lagi banner yang sudah ditutup pengguna hanya
+            // karena pesannya berubah (misalnya alur izin jalan ulang
+            // dan status berubah dari ditolak menjadi ditolak permanen).
+            _cameraPermissionMessage = newMessage;
           });
           context.read<TranslatorViewModel>().onCameraError(
             'Izin kamera ditolak secara permanen.',
@@ -136,12 +144,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
           setState(() {
             const newMessage =
                 'Izin kamera dibutuhkan untuk memakai Penerjemah.';
-            // Sama seperti di atas: jangan tampilkan ulang banner yang
-            // sudah ditutup kalau pesannya sama.
-            if (_cameraPermissionMessage != newMessage) {
-              _cameraPermissionMessage = newMessage;
-              _bannerDismissed = false;
-            }
+            // Sama seperti di atas: penutupan banner melekat, pesan
+            // hanya diperbarui tanpa membuka lagi banner yang ditutup.
+            _cameraPermissionMessage = newMessage;
           });
           context.read<TranslatorViewModel>().onCameraError(
             'Izin kamera dibutuhkan untuk memakai Penerjemah.',
@@ -155,6 +160,20 @@ class _TranslatorContentState extends State<_TranslatorContent>
     } finally {
       _isCameraInitializing = false;
     }
+  }
+
+  /// Coba lagi izin kamera dari tombol "Aktifkan Izin Kamera" di
+  /// banner: satu-satunya jalan yang boleh membuka lagi banner yang
+  /// sudah ditutup. Feed dipasang ulang (key baru) supaya platform
+  /// view web memanggil getUserMedia lagi.
+  Future<void> _retryCameraPermission() async {
+    if (mounted) {
+      setState(() {
+        _bannerDismissed = false;
+        _cameraFeedKey++;
+      });
+    }
+    await _requestPermissionAndInitCamera();
   }
 
   Future<void> _toggleCamera() async {
@@ -530,27 +549,17 @@ class _TranslatorContentState extends State<_TranslatorContent>
                   children: [
                     // Live camera hardware feed (web & mobile)
                     LiveCameraFeed(
-                      key: const ValueKey('translator_live_camera_feed'),
+                      key: ValueKey(
+                          'translator_live_camera_feed_$_cameraFeedKey'),
                       controller: _cameraController,
                       isFrontCamera: camera.isFrontCamera,
                       onCameraReady: vm.onCameraReady,
                       onError: vm.onCameraError,
-                      // Satu penanda penutupan untuk KEDUA kartu error
-                      // (banner di halaman ini + kartu di dalam feed):
-                      // X di salah satunya menutup keduanya. 'Izinkan
-                      // Kamera' membuka lagi penandanya supaya kartu
-                      // bisa muncul kembali kalau kamera gagal lagi.
-                      errorDismissed: _bannerDismissed,
-                      onDismissError: () {
-                        if (mounted) {
-                          setState(() => _bannerDismissed = true);
-                        }
-                      },
-                      onRetryError: () {
-                        if (mounted) {
-                          setState(() => _bannerDismissed = false);
-                        }
-                      },
+                      // Feed TIDAK menampilkan kartu errornya sendiri:
+                      // banner di halaman ini jadi SATU-SATUNYA kartu
+                      // error kamera, supaya satu ketukan X menutup
+                      // semuanya dan tidak ada kartu kedua di belakangnya.
+                      showErrorCard: false,
                     ),
 
                     // Kerangka tangan CONTOH (simulasi), bukan hasil baca
@@ -653,7 +662,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                                         BorderRadius.circular(AppRadius.md),
                                   ),
                                 ),
-                                onPressed: _requestPermissionAndInitCamera,
+                                onPressed: _retryCameraPermission,
                                 child: const Text('Aktifkan Izin Kamera'),
                               ),
                             ],

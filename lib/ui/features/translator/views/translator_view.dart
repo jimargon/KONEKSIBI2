@@ -535,6 +535,22 @@ class _TranslatorContentState extends State<_TranslatorContent>
                       isFrontCamera: camera.isFrontCamera,
                       onCameraReady: vm.onCameraReady,
                       onError: vm.onCameraError,
+                      // Satu penanda penutupan untuk KEDUA kartu error
+                      // (banner di halaman ini + kartu di dalam feed):
+                      // X di salah satunya menutup keduanya. 'Izinkan
+                      // Kamera' membuka lagi penandanya supaya kartu
+                      // bisa muncul kembali kalau kamera gagal lagi.
+                      errorDismissed: _bannerDismissed,
+                      onDismissError: () {
+                        if (mounted) {
+                          setState(() => _bannerDismissed = true);
+                        }
+                      },
+                      onRetryError: () {
+                        if (mounted) {
+                          setState(() => _bannerDismissed = false);
+                        }
+                      },
                     ),
 
                     // Kerangka tangan CONTOH (simulasi), bukan hasil baca

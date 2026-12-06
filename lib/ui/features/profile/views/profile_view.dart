@@ -1107,7 +1107,12 @@ class _ProfileContent extends StatelessWidget {
                 crossAxisCount: 2,
                 crossAxisSpacing: AppSpacing.sm,
                 mainAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 1.45,
+                // Sel dibuat lebih tinggi (dulu 1.45): judul lencana
+                // sempat tidak terlihat di kartu grid pada lebar web —
+                // isi kartu lebih tinggi dari selnya sehingga teks di
+                // bawah terpotong, sementara di halaman "Lihat Semua"
+                // nama yang sama tampil normal.
+                childAspectRatio: 1.15,
               ),
               itemBuilder: (ctx, index) {
                 final badge = stats.badges[index];
@@ -1252,9 +1257,13 @@ class _ProfileContent extends StatelessWidget {
         color: AppColors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
+      // Jangan pakai spaceBetween: kalau isi lebih tinggi dari sel,
+      // teks di bawah (judul + deskripsi) terdorong ke tepi bawah
+      // dan terpotong. Isi disusun dari atas dengan jarak tetap,
+      // supaya judul lencana selalu terlihat.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1284,6 +1293,7 @@ class _ProfileContent extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.sm),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1292,16 +1302,17 @@ class _ProfileContent extends StatelessWidget {
                 style: AppTypography.labelLg.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
+              const SizedBox(height: 2),
               Text(
                 badge.description,
                 style: AppTypography.labelSm.copyWith(
                   color: AppColors.onSurfaceVariant,
                   fontWeight: FontWeight.normal,
                 ),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ],

@@ -80,7 +80,7 @@ class _ComponentPreviewViewState extends State<ComponentPreviewView> {
             runSpacing: AppSpacing.xs,
             children: const [
               OverlayBadgeChip(label: '100% BISINDO Alami', dotColor: AppColors.secondaryContainer),
-              OverlayBadgeChip(label: 'Deteksi Cepat AI', dotColor: AppColors.primary),
+              OverlayBadgeChip(label: 'Latihan Kamera', dotColor: AppColors.primary),
               OverlayBadgeChip(label: 'Ruang Ramah Inklusi', dotColor: AppColors.secondary),
             ],
           ),

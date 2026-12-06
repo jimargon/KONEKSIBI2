@@ -508,7 +508,7 @@ class _AuthViewState extends State<AuthView> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Aplikasi memproses gestur kamera secara 100% lokal & offline demi privasi penuh Anda.',
+                        'Video dari kamera tidak dikirim ke server mana pun dan tidak disimpan.',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),

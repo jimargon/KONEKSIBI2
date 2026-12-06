@@ -30,16 +30,19 @@ class OnboardingViewModel extends ChangeNotifier {
     OnboardingSlideData(
       title: 'Belajar Bahasa Isyarat Lebih Mudah & Mandiri',
       description:
-          'Kenali abjad, angka, dan percakapan sehari-hari melalui kamera AI real-time tanpa butuh koneksi internet.',
+          'Kenali abjad, angka, dan percakapan sehari-hari lewat pelajaran, Kamus, dan kuis interaktif.',
       badgeText: '100% BISINDO Alami',
       imageUrl:
           'https://lh3.googleusercontent.com/aida-public/AB6AXuBdmLPorRF4zW4s3XxcaPrCFC_H41D7RnREChtbBakGLJlHAXXHfbXvpKpCtBjgMuDvGZ1O1tcoSrH4qYmjnoS1H9H6VqLw5GsoCiReMq5Y6PST6oEOYXP2EWTAiV93hzzlGBTNjemQRyNV41xSdYAkgwirnSQ_v-JKj-Gu5Q3GYFeXHD7dNk-X0mOfsfbMgapynA-xXWiB-FYMOtjczem3gld0p7iAWZSK_5ePihEE',
     ),
     OnboardingSlideData(
-      title: 'Kamera Cerdas Real-Time dengan Privasi Utuh',
+      // Jujur: deteksi kamera real-time belum berjalan (belum ada model
+      // terpasang), jadi slide ini tidak lagi menjanjikan "koreksi
+      // seketika" dan "terjemahan instan".
+      title: 'Latihan Posisi Tangan dengan Kamera',
       description:
-          'Arahkan kamera ke gerakan tangan Anda. Dapatkan koreksi seketika dan terjemahan instan ke teks & suara.',
-      badgeText: 'Deteksi Cepat AI',
+          'Arahkan kamera ke gerakan tangan Anda untuk berlatih posisi tangan dengan panduan di layar. Video tidak disimpan atau dikirim ke mana pun.',
+      badgeText: 'Latihan Kamera',
       imageUrl:
           'https://lh3.googleusercontent.com/aida-public/AB6AXuB2NW4DwXUyaN6fQYriiyUN1Zf7Bhi4-6Cmm-qwdNJVDv5qrnX5zY1YUfOeN9F_ojDOdWpabmSyCIPbXNinVeK8OChq8dhffREYKrBRdzkfdENVaraUp7K7xxs5D-7n-pN-fcisqMkuijOHz_2xTkJGKp7o_1UBLu9gAYHbYkBb00cfaI7XFo34nf5VRqPaH8RzafgiBzUI91DMJdJjfGBffwAnmy0kgevGSUOkop7k',
     ),

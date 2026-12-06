@@ -4,13 +4,16 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 
-/// Badge chip penanda offline & privasi (sesuai Stitch Onboarding)
+/// Badge chip penanda privasi kamera (sesuai Stitch Onboarding)
 class OfflinePrivacyBadge extends StatelessWidget {
   final String label;
 
   const OfflinePrivacyBadge({
     super.key,
-    this.label = '100% Offline & Menjaga Privasi Kamera Anda',
+    // Jujur: video kamera memang tidak dikirim ke mana pun, tapi klaim
+    // "100% Offline" salah — aplikasi butuh internet untuk masuk, kuis,
+    // dan menyimpan progres ke Supabase.
+    this.label = 'Kamera Anda Tetap Pribadi',
   });
 
   @override

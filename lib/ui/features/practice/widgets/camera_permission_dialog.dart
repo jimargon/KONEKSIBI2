@@ -7,7 +7,8 @@ import 'package:isyarat/ui/core/widgets/primary_button.dart';
 import 'package:isyarat/ui/core/widgets/secondary_button.dart';
 
 /// Dialog Bottom Sheet Izin Kamera & Privasi (Stitch Screen 1777f6337daa4181acb626108359b3eb).
-/// Menjamin transparansi privasi 100% on-device AI tanpa data video keluar ke internet.
+/// Menjelaskan izin kamera dan privasi dengan jujur: belum ada model deteksi
+/// yang terpasang, video tidak dikirim ke mana pun dan tidak disimpan.
 class CameraPermissionDialog extends StatelessWidget {
   final VoidCallback onGrantPermission;
   final VoidCallback? onDismiss;
@@ -135,7 +136,7 @@ class CameraPermissionDialog extends StatelessWidget {
                               const Icon(Icons.verified_user, size: 16, color: AppColors.primary),
                               const SizedBox(width: 6),
                               Text(
-                                'Privasi Terjaga 100% On-Device',
+                                'Privasi Kamera Terjaga',
                                 style: AppTypography.labelMd.copyWith(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.bold,
@@ -223,12 +224,17 @@ class CameraPermissionDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
 
+                  // Jujur: belum ada model isyarat yang terpasang, jadi
+                  // kamera belum bisa membaca gerakan tangan. Sebelumnya
+                  // ketiga kartu ini mengklaim pemrosesan lokal 100%,
+                  // pembacaan koordinat gestur real-time, dan pengenalan
+                  // tangan kiri/kanan — padahal deteksi belum berjalan.
                   _buildTrustCard(
                     icon: Icons.security,
                     iconBg: AppColors.primaryFixed,
                     iconColor: AppColors.primaryDark,
-                    title: '100% Pemrosesan Lokal (On-Device)',
-                    desc: 'Seluruh kalkulasi titik sendi tangan dianalisis langsung di chip ponsel Anda. Tidak ada data frame video yang diunggah ke internet atau server cloud kami.',
+                    title: 'Pemrosesan Lokal Belum Tersedia',
+                    desc: 'Belum ada model isyarat yang terpasang, jadi kamera belum bisa membaca gerakan tangan. Video dari kamera tidak dikirim ke server mana pun.',
                   ),
                   const SizedBox(height: 8),
                   _buildTrustCard(
@@ -236,15 +242,15 @@ class CameraPermissionDialog extends StatelessWidget {
                     iconBg: AppColors.secondaryFixed,
                     iconColor: AppColors.onSecondaryFixed,
                     title: 'Tidak Ada Rekaman Disimpan',
-                    desc: 'Kamera murni membaca koordinat gestur real-time, lalu membuang frame secara otomatis dalam hitungan milidetik tanpa menulis ke penyimpanan ponsel.',
+                    desc: 'Kamera hanya menampilkan gambar untuk latihan posisi tangan. Tidak ada video atau foto yang disimpan di perangkat ini.',
                   ),
                   const SizedBox(height: 8),
                   _buildTrustCard(
                     icon: Icons.front_hand,
                     iconBg: AppColors.surfaceContainerHigh,
                     iconColor: AppColors.primary,
-                    title: 'Deteksi Ramah Cahaya & Tangan Kidal',
-                    desc: 'Optimal untuk Teman Tuli maupun Teman Dengar. Mampu mengenali tangan kiri dan kanan secara simultan meski di bawah pencahayaan redup.',
+                    title: 'Deteksi Isyarat Belum Tersedia',
+                    desc: 'Pengenalan isyarat otomatis belum bisa berjalan karena belum ada model yang terpasang. Latihan posisi tangan tetap bisa dilakukan dengan panduan di layar.',
                   ),
 
                   const SizedBox(height: AppSpacing.lg),
@@ -364,7 +370,7 @@ class CameraPermissionDialog extends StatelessWidget {
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Data gestur diproses murni di perangkat Anda sesuai standar privasi on-device.'),
+                          content: Text('Video dari kamera tidak dikirim ke server mana pun dan tidak disimpan.'),
                         ),
                       );
                     },

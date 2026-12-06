@@ -264,7 +264,10 @@ class _SettingsContent extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
-                  '100% Offline',
+                  // Jujur: belum ada model offline terpasang — sebelumnya
+                  // pill ini menulis "100% Offline" di samping status
+                  // "Belum ada model offline".
+                  'Belum ada model',
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.primaryDark,
                     fontWeight: FontWeight.bold,
@@ -1229,7 +1232,11 @@ class _SettingsContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
 
-          // 100% Pemrosesan Lokal di Perangkat Banner
+          // Pemrosesan lokal Banner — jujur: belum ada model terpasang,
+          // jadi deteksi gerakan tangan belum bisa berjalan. Sebelumnya
+          // banner ini mengklaim "100% Pemrosesan Lokal" dan "diproses
+          // secara real-time di chipset ponsel Anda" padahal tidak ada
+          // model dan ini aplikasi web desktop, bukan HP.
           Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
@@ -1258,14 +1265,14 @@ class _SettingsContent extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '100% Pemrosesan Lokal di Perangkat',
+                        'Pemrosesan Lokal Belum Tersedia',
                         style: AppTypography.labelLg.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Semua analisis gerakan tangan diproses secara real-time di chipset ponsel Anda. Rekaman video tidak pernah disimpan, direkam, atau dikirimkan ke server cloud mana pun demi menjaga privasi penuh Anda.',
+                        'Belum ada model isyarat yang terpasang di perangkat ini, jadi deteksi gerakan tangan belum bisa berjalan. Video dari kamera tidak disimpan atau dikirim ke server mana pun.',
                         style: AppTypography.bodyMd.copyWith(
                           color: AppColors.onSurfaceVariant,
                           fontSize: 12,

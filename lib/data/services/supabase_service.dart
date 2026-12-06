@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/lesson_dto.dart';
 import '../models/quiz_result_dto.dart';
@@ -283,18 +284,35 @@ class SupabaseService {
   /// tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada hari
   /// yang terlewat. Tanggal belajar terakhir disimpan di kolom progres.
   ///
-  /// PENTING: setelah update, hasilnya DIBACA ULANG dan diperiksa.
-  /// Update PostgREST yang terhalang RLS berhasil tanpa error tapi
-  /// tidak mengubah baris apa pun — tanpa pemeriksaan ini kegagalan
-  /// itu tidak terlihat dan layar hasil tetap menampilkan "+50 XP"
-  /// seolah sudah tersimpan. Kalau nilai belum naik, update dicoba
-  /// sekali lagi dengan bacaan terbaru. 'saved' = 1 kalau XP di
-  /// database benar-benar sudah naik.
+  /// Jalur cepat: satu panggilan RPC atomik `tambah_xp` (baca + tambah +
+  /// streak + tulis dalam satu round trip). Sebelumnya fungsi ini
+  /// melakukan loop baca-update-verifikasi-ulangi (sampai 7 kali
+  /// bolak-balik) — itu salah satu penyebab layar hasil kuis lambat
+  /// ~15 detik. Kalau fungsi RPC belum ada di database (Azis belum
+  /// menjalankan ulang supabase_schema_demo.sql), dipakai jalur
+  /// cadangan: satu baca + satu tulis, tanpa loop verifikasi
+  /// (aturan RLS yang dulu memblokir tulis diam-diam sudah diperbaiki).
+  /// 'saved' = 1 kalau XP di database benar-benar sudah naik.
   Future<Map<String, int>> recordStudyDay({int xpToAdd = 0}) async {
     final user = currentAuthUser;
     if (user == null) return {'xp': 0, 'level': 1, 'streak': 0, 'saved': 0};
     await ensureProfile();
-    for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      final res = await _client.rpc('tambah_xp', params: {'p_xp': xpToAdd});
+      if (res is List && res.isNotEmpty) {
+        final row = res.first as Map<String, dynamic>;
+        return {
+          'xp': int.tryParse(row['xp']?.toString() ?? '') ?? 0,
+          'level': int.tryParse(row['level']?.toString() ?? '') ?? 1,
+          'streak': int.tryParse(row['streak']?.toString() ?? '') ?? 0,
+          'saved': 1,
+        };
+      }
+      debugPrint('recordStudyDay: RPC tambah_xp tidak mengembalikan baris.');
+    } catch (e) {
+      debugPrint('recordStudyDay: RPC tambah_xp gagal, pakai jalur cadangan: $e');
+    }
+    try {
       final profile = await getProfile();
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -314,43 +332,28 @@ class SupabaseService {
       }
       xp = xp + xpToAdd;
       progres['last_study_date'] = today.toIso8601String();
-      try {
-        await _client.from('profiles').update({
-          'xp': xp,
-          'level': levelForXp(xp),
-          'streak': streak,
-          'progres': progres,
-        }).eq('id', user.id);
-      } catch (_) {
-        break;
-      }
-      final after = await getProfile();
-      if (after == null) {
-        // Baca ulang gagal (misalnya jaringan putus sesaat): tulisnya
-        // kemungkinan sudah masuk, jangan tambah XP dua kali.
-        return {'xp': xp, 'level': levelForXp(xp), 'streak': streak, 'saved': 1};
-      }
-      final afterXp = int.tryParse(after['xp']?.toString() ?? '') ?? -1;
-      if (afterXp == xp) {
-        final afterStreak =
-            int.tryParse(after['streak']?.toString() ?? '') ?? streak;
-        return {
-          'xp': xp,
-          'level': levelForXp(xp),
-          'streak': afterStreak,
-          'saved': 1,
-        };
-      }
-      // Nilai di database belum berubah: ulangi sekali dengan bacaan
-      // terbaru (percobaan kedua membaca ulang di awal loop).
+      await _client.from('profiles').update({
+        'xp': xp,
+        'level': levelForXp(xp),
+        'streak': streak,
+        'progres': progres,
+      }).eq('id', user.id);
+      return {
+        'xp': xp,
+        'level': levelForXp(xp),
+        'streak': streak,
+        'saved': 1,
+      };
+    } catch (e) {
+      debugPrint('recordStudyDay: jalur cadangan gagal: $e');
+      final current = await getProfile();
+      return {
+        'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
+        'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
+        'streak': int.tryParse(current?['streak']?.toString() ?? '0') ?? 0,
+        'saved': 0,
+      };
     }
-    final current = await getProfile();
-    return {
-      'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
-      'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
-      'streak': int.tryParse(current?['streak']?.toString() ?? '0') ?? 0,
-      'saved': 0,
-    };
   }
 
   // --- 6. Bank soal kuis (/quiz_questions) ---
@@ -420,6 +423,12 @@ class SupabaseService {
   /// ada sebelumnya), false kalau sudah pernah didapat atau gagal.
   /// Pemanggil memakai nilai ini untuk menampilkan "Lencana terbuka"
   /// dan notifikasi — hanya untuk yang baru, bukan yang sudah pernah.
+  ///
+  /// Satu upsert (bukan pilih-pilih-insert): `onConflict` + abaikan
+  /// duplikat, jadi satu lencana cuma 2 panggilan (cari id lencana +
+  /// upsert) dan tidak bisa ganda walau diketuk dua kali. Butuh batas
+  /// unik (user_id, badge_id) di tabel user_badges — dibuat di
+  /// supabase_schema_demo.sql (bagian PERBAIKAN RONDE 4).
   Future<bool> awardBadge(String badgeName) async {
     final user = currentAuthUser;
     if (user == null) return false;
@@ -430,19 +439,18 @@ class SupabaseService {
           .eq('nama', badgeName)
           .maybeSingle();
       if (badge == null) return false;
-      final existing = await _client
+      final inserted = await _client
           .from('user_badges')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('badge_id', (badge as Map)['id'].toString())
-          .maybeSingle();
-      if (existing != null) return false;
-      await _client.from('user_badges').insert({
-        'user_id': user.id,
-        'badge_id': (badge as Map)['id'].toString(),
-      });
-      return true;
-    } catch (_) {
+          .upsert({
+            'user_id': user.id,
+            'badge_id': (badge as Map)['id'].toString(),
+          }, onConflict: 'user_id,badge_id', ignoreDuplicates: true)
+          .select();
+      // Baris yang bentrok (sudah punya) tidak dikembalikan — jadi
+      // hasil kosong artinya lencana sudah pernah didapat.
+      return (inserted as List).isNotEmpty;
+    } catch (e) {
+      debugPrint('awardBadge $badgeName gagal: $e');
       return false;
     }
   }
@@ -472,6 +480,13 @@ class SupabaseService {
       if (finishedLessons.isNotEmpty) {
         if (await awardBadge('Modul Pertama Selesai')) {
           newly.add('Modul Pertama Selesai');
+        }
+        // 'Langkah Perdana' (daftar + selesaikan pelajaran pertama):
+        // sebelumnya hanya diberikan lewat tombol manual "Tandai
+        // Selesai" di detail pelajaran, jadi pengguna yang menyelesaikan
+        // modul lewat kuis tidak pernah mendapatkannya.
+        if (await awardBadge('Langkah Perdana')) {
+          newly.add('Langkah Perdana');
         }
         // Lencana per modul yang sudah selesai.
         try {

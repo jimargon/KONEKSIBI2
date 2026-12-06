@@ -72,8 +72,16 @@ class QuizViewModel extends ChangeNotifier {
         vm._questions = vm._questions.map((q) {
           final sign = byLabel[q.signWord.trim().toUpperCase()];
           if (sign == null) return q;
+          // Gambar TERIMA_KASIH.jpg TIDAK dipakai sebagai gambar
+          // kuis: file itu satu frame dari video yang berisi tulisan
+          // "Terima kasih", jadi jawabannya ketahuan sebelum memilih.
+          // Soal TERIMA KASIH jadi memakai placeholder deskripsi
+          // saja. File yang sama tetap dipakai di detail Kamus
+          // (di sana labelnya memang ditampilkan).
           final fallbackImage =
-              sign.gambarUrl.isEmpty ? null : sign.gambarUrl;
+              sign.gambarUrl.isEmpty || _isLeakyQuizImage(sign.gambarUrl)
+                  ? null
+                  : sign.gambarUrl;
           return QuizQuestion(
             id: q.id,
             prompt: q.prompt,
@@ -98,6 +106,13 @@ class QuizViewModel extends ChangeNotifier {
     vm.notifyListeners();
     return vm;
   }
+
+  /// Gambar kuis yang membocorkan jawaban: TERIMA_KASIH.jpg adalah
+  /// satu frame dari video sumber yang berisi tulisan "Terima kasih"
+  /// (bukan foto isyarat bersih seperti foto A-Z), jadi tidak boleh
+  /// dipakai sebagai petunjuk soal kuis.
+  static bool _isLeakyQuizImage(String url) =>
+      url.trim().toLowerCase().endsWith('terima_kasih.jpg');
 
   /// Deskripsi dari tabel signs: yang masih "Perlu validasi" bukan
   /// deskripsi gerakan, jadi dianggap tidak ada (soal menampilkan
@@ -124,7 +139,11 @@ class QuizViewModel extends ChangeNotifier {
     final correctText = row['jawaban_benar']?.toString() ?? '';
     var correctIndex = optionTexts.indexWhere((t) => t == correctText);
     if (correctIndex < 0) correctIndex = 0;
-    final imageUrl = row['gambar_url']?.toString();
+    final rawImageUrl = row['gambar_url']?.toString();
+    final imageUrl =
+        rawImageUrl == null || _isLeakyQuizImage(rawImageUrl)
+            ? null
+            : rawImageUrl;
     return QuizQuestion(
       id: row['id']?.toString() ?? '',
       prompt: row['pertanyaan']?.toString() ?? '',

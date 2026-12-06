@@ -77,7 +77,7 @@ class UserRepository {
   int _inMemoryStreak = 0;
   int _inMemoryMaxStreak = 0;
   int _inMemoryWeeklySeconds = 0;
-  int _inMemoryTargetMinutes = 20;
+  int _inMemoryTargetMinutes = DatabaseService.dailyTargetMinutes;
   bool _inMemoryTargetMet = false;
 
   /// Mencatat durasi belajar pengguna
@@ -85,7 +85,7 @@ class UserRepository {
     required String userId,
     required int durationSeconds,
     int xpEarned = 0,
-    int targetMinutes = 20,
+    int targetMinutes = DatabaseService.dailyTargetMinutes,
     DateTime? customDate,
   }) async {
     try {
@@ -127,13 +127,13 @@ class UserRepository {
         'dailyTarget': 'Target: $_inMemoryTargetMinutes mnt/hari',
         'dailyTargetMet': _inMemoryTargetMet,
         'weeklyActivity': const [
-          {'dayLabel': 'Sen', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Sel', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Rab', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Kam', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Jum', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Sab', 'percentage': 0.0, 'isToday': false},
-          {'dayLabel': 'Min', 'percentage': 0.0, 'isToday': false},
+          {'dayLabel': 'Sen', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Sel', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Rab', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Kam', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Jum', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Sab', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
+          {'dayLabel': 'Min', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
         ],
       };
     }

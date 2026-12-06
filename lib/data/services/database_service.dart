@@ -5,6 +5,13 @@ import '../services/local_storage_service.dart';
 
 /// Layar Service Database Relasional SQLite Lokal (KONEKSIBI Database)
 class DatabaseService {
+  /// Target harian belajar — SATU nilai untuk semua layar (Beranda
+  /// "Target Harian" dan Profil "Target: ... mnt/hari").
+  /// Dipilih 15 menit: sama dengan tulisan di Beranda dan dengan
+  /// nilai default kolom study_sessions.target_harian_menit (15).
+  /// Sebelumnya nilai default di kode Dart adalah 20 menit, sehingga
+  /// Beranda menampilkan 0/15 sementara Profil menghitung dengan 20.
+  static const int dailyTargetMinutes = 15;
   static const String _dbName = 'koneksibi.db';
   static const int _dbVersion = 1;
 
@@ -392,7 +399,7 @@ class DatabaseService {
   /// aktivitas mingguan dan target yang bukan milik pengguna. Sekarang
   /// fungsi ini tidak mengisi apa-apa: akun baru mulai dari 0 menit.
   /// Pemanggilnya dibiarkan apa adanya supaya tidak ada yang rusak.
-  Future<void> seedInitialStudySessionsIfEmpty(String userId, {int targetMinutes = 20}) async {
+  Future<void> seedInitialStudySessionsIfEmpty(String userId, {int targetMinutes = dailyTargetMinutes}) async {
     return;
   }
 
@@ -401,7 +408,7 @@ class DatabaseService {
     required String userId,
     required int durationSeconds,
     int xpEarned = 0,
-    int targetMinutes = 20,
+    int targetMinutes = dailyTargetMinutes,
     DateTime? customDate,
   }) async {
     final db = await database;
@@ -532,7 +539,8 @@ class DatabaseService {
 
     final dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     int totalWeeklySeconds = 0;
-    int todayTargetMinutes = 20;
+    int durasi = 0;
+    int todayTargetMinutes = dailyTargetMinutes;
     bool todayTargetMet = false;
     final List<Map<String, dynamic>> weeklyActivity = [];
 
@@ -550,9 +558,10 @@ class DatabaseService {
       );
 
       double percentage = 0.0;
+      durasi = 0;
       if (rows.isNotEmpty) {
-        final durasi = (rows.first['durasi_detik'] as int?) ?? 0;
-        final targetMenit = (rows.first['target_harian_menit'] as int?) ?? 20;
+        durasi = (rows.first['durasi_detik'] as int?) ?? 0;
+        final targetMenit = (rows.first['target_harian_menit'] as int?) ?? dailyTargetMinutes;
         totalWeeklySeconds += durasi;
 
         final targetSec = targetMenit * 60;
@@ -568,6 +577,7 @@ class DatabaseService {
         'dayLabel': dayLabels[i],
         'percentage': percentage,
         'isToday': isToday,
+        'durationSeconds': durasi,
       });
     }
 

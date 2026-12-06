@@ -667,27 +667,39 @@ class _LessonListViewState extends State<LessonListView> {
                     const Icon(Icons.stars_rounded, size: 14, color: AppColors.secondary),
                     const SizedBox(width: 4),
                     Text(
-                      'TANTANGAN KUIS HARI INI',
+                      // Dipersingkat jadi 'KUIS HARIAN' supaya selalu tampil
+                      // utuh — sebelumnya label panjang 'TANTANGAN KUIS HARI
+                      // INI' kadang terpotong / tidak tampil di lebar kecil.
+                      'KUIS HARIAN',
                       style: AppTypography.labelSm.copyWith(
                         color: AppColors.secondary,
                         fontWeight: FontWeight.w800,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  '+10 XP',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.secondary,
-                    fontWeight: FontWeight.bold,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    // Jujur: +10 XP diberikan PER jawaban benar (14/15 =
+                    // +140 XP), bukan +10 XP untuk seluruh kuis. Sebelumnya
+                    // label ini menulis "+10 XP" saja.
+                    '+10 XP / jawaban benar',
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),

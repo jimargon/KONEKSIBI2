@@ -442,7 +442,19 @@ class _LessonListViewState extends State<LessonListView> {
   }
 
   Widget _buildQuickContinueCard(BuildContext context, LessonListViewModel vm) {
-    final activeLesson = vm.lessons.isNotEmpty ? vm.lessons.first : null;
+    // Kartu menunjuk pelajaran pertama yang BELUM selesai; kalau
+    // semua modul sudah selesai, kartu disembunyikan. Sebelumnya
+    // kartu selalu menunjuk pelajaran pertama (Abjad) walau sudah
+    // 100% "Tuntas", dengan label 'SEDANG BERJALAN' yang ditulis
+    // tetap.
+    final activeLesson = vm.activeLesson;
+    if (activeLesson == null) return const SizedBox.shrink();
+    final progress = vm.activeLessonProgress;
+    // Nomor modul dari urutan pelajaran di database (Abjad 1,
+    // Angka 2, Sapaan 3); kalau urutannya 0, pakai posisi di daftar.
+    final moduleNumber = activeLesson.urutan > 0
+        ? activeLesson.urutan
+        : vm.lessons.indexOf(activeLesson) + 1;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -485,7 +497,11 @@ class _LessonListViewState extends State<LessonListView> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'SEDANG BERJALAN',
+                      // Label diturunkan dari progres, bukan ditulis
+                      // tetap: modul yang ditunjuk kartu ini selalu
+                      // belum selesai, jadi labelnya 'SEDANG
+                      // BERJALAN'; kalau progresnya 1.0, 'TUNTAS ✓'.
+                      progress >= 1.0 ? 'TUNTAS ✓' : 'SEDANG BERJALAN',
                       style: AppTypography.labelSm.copyWith(
                         color: AppColors.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
@@ -495,7 +511,7 @@ class _LessonListViewState extends State<LessonListView> {
                 ),
               ),
               Text(
-                'Bab 1 • Modul 1',
+                'Bab $moduleNumber • Modul $moduleNumber',
                 style: AppTypography.labelMd.copyWith(
                   color: AppColors.primaryFixed,
                   fontWeight: FontWeight.w600,
@@ -523,7 +539,7 @@ class _LessonListViewState extends State<LessonListView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      activeLesson?.judul ?? 'Abjad Jari BISINDO',
+                      activeLesson.judul,
                       style: AppTypography.titleLg.copyWith(
                         color: AppColors.onPrimary,
                         fontWeight: FontWeight.bold,
@@ -543,7 +559,7 @@ class _LessonListViewState extends State<LessonListView> {
                           child: ClipRRect(
                             borderRadius: const BorderRadius.all(Radius.circular(99)),
                             child: LinearProgressIndicator(
-                              value: vm.activeLessonProgress,
+                              value: progress,
                               minHeight: 6,
                               backgroundColor: Colors.white24,
                               valueColor: const AlwaysStoppedAnimation<Color>(AppColors.secondaryFixedDim),
@@ -552,7 +568,7 @@ class _LessonListViewState extends State<LessonListView> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${(vm.activeLessonProgress * 100).toInt()}%',
+                          '${(progress * 100).toInt()}%',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.secondaryFixed,
                             fontWeight: FontWeight.bold,
@@ -574,7 +590,7 @@ class _LessonListViewState extends State<LessonListView> {
                   const Icon(Icons.touch_app, size: 16, color: Colors.white70),
                   const SizedBox(width: 4),
                   Text(
-                    '${activeLesson?.signs.length ?? 3} Variasi Gerakan',
+                    '${activeLesson.signs.length} Variasi Gerakan',
                     style: AppTypography.labelSm.copyWith(color: Colors.white70),
                   ),
                 ],
@@ -588,13 +604,11 @@ class _LessonListViewState extends State<LessonListView> {
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                 ),
                 onPressed: () {
-                  if (activeLesson != null) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => LessonDetailView(lesson: activeLesson),
-                      ),
-                    );
-                  }
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LessonDetailView(lesson: activeLesson),
+                    ),
+                  );
                 },
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

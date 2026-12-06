@@ -117,11 +117,21 @@ class LessonListViewModel extends ChangeNotifier {
     return 0.0;
   }
 
-  double get activeLessonProgress {
-    if (filteredLessons.isNotEmpty) {
-      return getProgressForLesson(filteredLessons.first);
+  /// Pelajaran pertama yang BELUM selesai — untuk kartu "Lanjutkan"
+  /// di Beranda. null kalau semua modul sudah selesai (kartunya
+  /// disembunyikan). Sebelumnya kartu selalu menunjuk pelajaran
+  /// pertama (Abjad) walau modul itu sudah 100% "Tuntas".
+  Lesson? get activeLesson {
+    for (final lesson in _lessons) {
+      if (getProgressForLesson(lesson) < 1.0) return lesson;
     }
-    return 0.0;
+    return null;
+  }
+
+  double get activeLessonProgress {
+    final lesson = activeLesson;
+    if (lesson == null) return 1.0;
+    return getProgressForLesson(lesson);
   }
 
   Future<void> fetchLessons() async {

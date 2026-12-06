@@ -304,6 +304,12 @@ class ProfileViewModel extends ChangeNotifier {
       masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
       totalXp: supabaseXp ?? localXp,
       level: shownLevel,
+      // weekRank adalah label "Level X" di kartu XP Profil: sebelumnya
+      // nilainya tidak pernah diperbarui dari 'Level 1' awal, sementara
+      // avatar memakai stats.level yang sudah benar — di 150 XP avatar
+      // tertulis "Lv. 2" tapi kartu XP masih "Level 1". Satu sumber:
+      // level yang sama dengan yang ditampilkan avatar.
+      weekRank: 'Level $shownLevel',
       tier: localTier,
       honorTitle: localHonorTitle,
       cameraAccuracy: cameraAcc,
@@ -356,6 +362,7 @@ class ProfileViewModel extends ChangeNotifier {
       _stats = _stats.copyWith(
         totalXp: newXp,
         level: newLevel,
+        weekRank: 'Level $newLevel',
         tier: tierInfo['tier'],
         honorTitle: tierInfo['honorTitle'],
       );

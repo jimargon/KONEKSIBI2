@@ -384,13 +384,14 @@ class _LessonListViewState extends State<LessonListView> {
                           color: AppColors.primary,
                           fontWeight: FontWeight.bold,
                         ),
-                        // Jujur: 0 menit sebelum ada belajar hari ini.
-                        // Sebelumnya selalu tampil '12 / 15 Menit'.
-                        children: const [
-                          TextSpan(text: '0 '),
+                        // Menit hari ini (live, sumber yang sama
+                        // dengan Profil) / target harian 15 menit.
+                        // Sebelumnya selalu tampil '0 / 15 Menit'.
+                        children: [
+                          TextSpan(text: '${vm.todayStudyMinutes} '),
                           TextSpan(
-                            text: '/ 15 Menit',
-                            style: TextStyle(
+                            text: '/ ${vm.dailyTargetMinutes} Menit',
+                            style: const TextStyle(
                               color: AppColors.outline,
                               fontWeight: FontWeight.normal,
                             ),
@@ -403,11 +404,14 @@ class _LessonListViewState extends State<LessonListView> {
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: const LinearProgressIndicator(
-                    value: 0.0,
+                  child: LinearProgressIndicator(
+                    value: (vm.todayStudyMinutes / vm.dailyTargetMinutes)
+                        .clamp(0.0, 1.0),
                     minHeight: 8,
                     backgroundColor: AppColors.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -415,7 +419,9 @@ class _LessonListViewState extends State<LessonListView> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '3 menit lagi menuju lencana harian!',
+                      vm.todayStudyMinutes >= vm.dailyTargetMinutes
+                          ? 'Target harian tercapai!'
+                          : '${vm.dailyTargetMinutes - vm.todayStudyMinutes} menit lagi menuju target harian!',
                       style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
                     ),
                     Text(

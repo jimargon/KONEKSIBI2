@@ -17,23 +17,17 @@ class LiveCameraFeed extends StatefulWidget {
   final ValueChanged<String>? onError;
   final CameraController? controller;
 
-  /// Penanda dari halaman pemilik: true kalau kartu error kamera
-  /// sudah ditutup dari luar (misalnya X di banner halaman
-  /// Penerjemah). Satu penanda bersama untuk KEDUA kartu error,
-  /// supaya satu ketukan X menutup keduanya — sebelumnya tiap kartu
-  /// punya X sendiri-sendiri dan menutup yang satu hanya memunculkan
-  /// yang lain.
-  final bool errorDismissed;
-
-  /// Dipanggil saat kartu error di dalam feed ini ditutup (X atau
-  /// tombol 'Mode Simulasi'), supaya halaman pemilik juga menutup
-  /// bannernya.
-  final VoidCallback? onDismissError;
-
-  /// Dipanggil saat pengguna mengetuk 'Izinkan Kamera' (coba lagi):
-  /// halaman pemilik membuka lagi penanda penutupannya, supaya kalau
-  /// kamera gagal lagi, kartu error bisa muncul kembali.
-  final VoidCallback? onRetryError;
+  /// Kalau false, feed TIDAK menampilkan kartu errornya sendiri.
+  /// Dipakai halaman yang menampilkan UI errornya sendiri sebagai
+  /// SATU-SATUNYA kartu error (Penerjemah): dua kartu bertumpuk
+  /// (satu di halaman, satu di dalam feed) terbukti tidak bisa
+  /// ditutup dengan satu ketukan X — tiap kartu punya penanda
+  /// tutup sendiri dan alur izin yang jalan ulang (misalnya saat
+  /// aplikasi kembali aktif) me-reset penanda itu, sehingga kartu
+  /// muncul lagi walau sudah ditutup. Default true supaya halaman
+  /// lain yang tidak punya UI error sendiri (Praktik Kamera) tetap
+  /// menampilkan kartu "Kamera Belum Terhubung" dari feed ini.
+  final bool showErrorCard;
 
   const LiveCameraFeed({
     super.key,
@@ -42,9 +36,7 @@ class LiveCameraFeed extends StatefulWidget {
     this.onCameraReady,
     this.onError,
     this.controller,
-    this.errorDismissed = false,
-    this.onDismissError,
-    this.onRetryError,
+    this.showErrorCard = true,
   });
 
   @override
@@ -71,18 +63,12 @@ class _LiveCameraFeedState extends State<LiveCameraFeed> {
       _dismissedError = false;
       _retryKey++;
     });
-    // Buka lagi penanda penutupan di halaman pemilik: kalau kamera
-    // gagal lagi, kedua kartu error harus boleh muncul kembali.
-    widget.onRetryError?.call();
   }
 
   void _dismissAndSimulate() {
     setState(() {
       _dismissedError = true;
     });
-    // Beri tahu halaman pemilik: banner luar juga harus tertutup,
-    // kalau tidak yang muncul berikutnya justru banner itu.
-    widget.onDismissError?.call();
   }
 
   Widget _buildCameraPreview(BuildContext context, CameraController controller) {
@@ -146,12 +132,14 @@ class _LiveCameraFeedState extends State<LiveCameraFeed> {
         if (widget.overlay != null) widget.overlay!,
 
         // 3. Error / Permission Card if camera access fails or not permitted
-        // Kartu ini juga tunduk pada penanda bersama dari halaman
-        // pemilik (widget.errorDismissed): X di banner luar menutup
-        // kartu ini juga, bukan cuma bannernya.
-        if (_errorMessage != null &&
-            !_dismissedError &&
-            !widget.errorDismissed)
+        // Kartu ini hanya tampil kalau halaman pemilik tidak menampilkan
+        // UI errornya sendiri (showErrorCard == true, mis. Praktik
+        // Kamera). Di Penerjemah, showErrorCard == false sehingga
+        // banner halaman jadi SATU-SATUNYA kartu error dan satu X
+        // menutup semuanya — tidak ada lagi kartu kedua di belakangnya.
+        if (widget.showErrorCard &&
+            _errorMessage != null &&
+            !_dismissedError)
           Container(
             color: Colors.black.withValues(alpha: 0.85),
             padding: const EdgeInsets.all(AppSpacing.md),

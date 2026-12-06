@@ -540,6 +540,7 @@ class DatabaseService {
     final dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     int totalWeeklySeconds = 0;
     int durasi = 0;
+    int todayDurationSeconds = 0;
     int todayTargetMinutes = dailyTargetMinutes;
     bool todayTargetMet = false;
     final List<Map<String, dynamic>> weeklyActivity = [];
@@ -568,6 +569,7 @@ class DatabaseService {
         percentage = targetSec > 0 ? (durasi / targetSec).clamp(0.0, 1.0) : 0.0;
 
         if (isToday) {
+          todayDurationSeconds = durasi;
           todayTargetMinutes = targetMenit;
           todayTargetMet = (rows.first['target_terpenuhi'] as int?) == 1 || durasi >= targetSec;
         }
@@ -592,6 +594,7 @@ class DatabaseService {
 
     return {
       'totalWeeklySeconds': totalWeeklySeconds,
+      'todayDurationSeconds': todayDurationSeconds,
       'weeklyStudyDuration': formattedDuration,
       'dailyTarget': 'Target: $todayTargetMinutes mnt/hari',
       'dailyTargetMet': todayTargetMet,

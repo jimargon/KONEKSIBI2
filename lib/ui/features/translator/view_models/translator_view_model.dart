@@ -2,10 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isyarat/data/services/gesture_detection_service.dart';
+import 'package:isyarat/data/services/tts_service.dart';
 import 'package:isyarat/domain/models/translation_history_item.dart';
 
 class TranslatorViewModel extends ChangeNotifier {
   final GestureDetectionService _gestureDetectionService;
+  final TtsService? _ttsService;
 
   bool _isSentenceMode = false;
   bool _isFrozen = false;
@@ -25,8 +27,10 @@ class TranslatorViewModel extends ChangeNotifier {
 
   TranslatorViewModel({
     GestureDetectionService? gestureDetectionService,
+    TtsService? ttsService,
   }) : _gestureDetectionService =
-            gestureDetectionService ?? GestureDetectionService() {
+            gestureDetectionService ?? GestureDetectionService(),
+        _ttsService = ttsService {
     _populateInitialHistory();
   }
 
@@ -237,14 +241,23 @@ class TranslatorViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> speakText(String text) async {
+  /// Membacakan teks dengan suara sungguhan (flutter_tts, di Web memakai
+  /// SpeechSynthesis bawaan browser). Mengembalikan true kalau suara
+  /// benar-benar diputar. Kalau tidak ada teks untuk dibacakan ("..." /
+  /// kosong) atau TTS tidak tersedia di perangkat ini, mengembalikan false
+  /// — pemanggil menampilkan keterangan jujur, bukan pura-pura bersuara.
+  /// Sebelumnya fungsi ini cuma delay simulasi 1,2 detik tanpa suara.
+  Future<bool> speakText(String text) async {
+    if (text.trim().isEmpty || text.trim() == '...') return false;
+    if (_isSpeaking) return false;
+    final tts = _ttsService;
+    if (tts == null) return false;
     _isSpeaking = true;
     notifyListeners();
-    // Masih jeda simulasi: belum ada plugin TTS, jadi tidak ada suara
-    // yang benar-benar dibunyikan. Durasi 1200 ms sengaja tidak diubah.
-    await Future.delayed(const Duration(milliseconds: 1200));
+    final ok = await tts.speak(text);
     _isSpeaking = false;
     notifyListeners();
+    return ok;
   }
 
   @override

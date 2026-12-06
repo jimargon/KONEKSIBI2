@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:isyarat/data/services/tts_service.dart';
 import 'package:isyarat/domain/models/translation_history_item.dart';
 import 'package:isyarat/ui/core/theme/app_colors.dart';
 import 'package:isyarat/ui/core/theme/app_radius.dart';
@@ -23,7 +24,9 @@ class TranslatorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<TranslatorViewModel>(
-      create: (_) => TranslatorViewModel(),
+      create: (ctx) => TranslatorViewModel(
+        ttsService: ctx.read<TtsService>(),
+      ),
       child: _TranslatorContent(onOpenProfile: onOpenProfile),
     );
   }
@@ -990,9 +993,29 @@ class _TranslatorContentState extends State<_TranslatorContent>
                                 ),
                               ),
                             ),
-                            onPressed: vm.isSpeaking || vm.currentWord == '...'
+                            // Tombol tetap aktif walau belum ada hasil: kalau
+                            // ditekan tanpa hasil, beri tahu jujur ("Belum ada
+                            // hasil...") — sebelumnya tombol ini nonaktif
+                            // diam-diam saat hasil kosong.
+                            onPressed: vm.isSpeaking
                                 ? null
-                                : () => vm.speakText(vm.currentWord),
+                                : () async {
+                                    final ok = await vm.speakText(
+                                      vm.currentWord,
+                                    );
+                                    if (!ok && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            vm.currentWord == '...'
+                                                ? 'Belum ada hasil terjemahan untuk dibacakan.'
+                                                : 'Suara belum tersedia di perangkat ini.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                           ),
                         ),
                       ),
@@ -1236,7 +1259,16 @@ class _TranslatorContentState extends State<_TranslatorContent>
                 icon: const Icon(Icons.volume_up_outlined, size: 20),
                 color: AppColors.primary,
                 tooltip: 'Putar Suara',
-                onPressed: () => vm.speakText(item.word),
+                onPressed: () async {
+                  final ok = await vm.speakText(item.word);
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Suara belum tersedia di perangkat ini.'),
+                      ),
+                    );
+                  }
+                },
               ),
               const SizedBox(width: 4),
               IconButton(
@@ -1331,10 +1363,21 @@ class _TranslatorContentState extends State<_TranslatorContent>
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.volume_up, size: 18),
                     label: const Text('Bicara'),
-                    onPressed: () {
-                      vm.speakText(item.contextSentence.isNotEmpty
-                          ? item.contextSentence
-                          : item.word);
+                    onPressed: () async {
+                      final ok = await vm.speakText(
+                        item.contextSentence.isNotEmpty
+                            ? item.contextSentence
+                            : item.word,
+                      );
+                      if (!ok && ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Suara belum tersedia di perangkat ini.',
+                            ),
+                          ),
+                        );
+                      }
                     },
                   ),
                 ),

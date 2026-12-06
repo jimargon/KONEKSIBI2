@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../data/repositories/dictionary_repository.dart';
+import '../../../../data/services/tts_service.dart';
 import '../../../../domain/models/lesson.dart';
 import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
@@ -8,6 +10,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
+import '../../dictionary/view_models/dictionary_view_model.dart';
 import '../../dictionary/views/sign_detail_view.dart';
 import '../../quiz/views/quiz_view.dart';
 import '../view_models/lesson_detail_view_model.dart';
@@ -86,25 +89,52 @@ class _LessonDetailViewState extends State<LessonDetailView> {
           IconButton(
             icon: const Icon(Icons.volume_up_outlined),
             tooltip: 'Putar Suara Kata',
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Pengucapan audio: "${currentSign?.label ?? 'Isyarat'}"'),
-                  duration: const Duration(seconds: 1),
-                ),
-              );
+            onPressed: () async {
+              final ok = await context
+                  .read<TtsService>()
+                  .speak(currentSign?.label ?? '');
+              if (!ok && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Suara belum tersedia di perangkat ini.'),
+                  ),
+                );
+              }
             },
           ),
           IconButton(
-            icon: const Icon(Icons.bookmark_border),
+            icon: Icon(
+              currentSign != null &&
+                      context
+                          .read<DictionaryRepository>()
+                          .isBookmarked(currentSign.id)
+                  ? Icons.bookmark
+                  : Icons.bookmark_border,
+            ),
             tooltip: 'Simpan Bookmark',
-            onPressed: () {
+            onPressed: () async {
+              final sign = currentSign;
+              if (sign == null) return;
+              final repo = context.read<DictionaryRepository>();
+              await repo.toggleBookmark(sign.id);
+              // Kamus membaca jumlah tersimpan dari store yang sama —
+              // beri tahu tampilannya supaya hitungannya ikut berubah.
+              try {
+                context.read<DictionaryViewModel>().refreshBookmarkState();
+              } catch (_) {}
+              if (!context.mounted) return;
+              final saved = repo.isBookmarked(sign.id);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Isyarat tersimpan ke bookmark.'),
-                  duration: Duration(seconds: 1),
+                SnackBar(
+                  content: Text(
+                    saved
+                        ? 'Isyarat tersimpan ke bookmark.'
+                        : 'Isyarat dihapus dari bookmark.',
+                  ),
+                  duration: const Duration(seconds: 1),
                 ),
               );
+              setState(() {});
             },
           ),
         ],
@@ -489,19 +519,50 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('Audio: ${currentSign?.label}'),
-                                        duration: const Duration(seconds: 1),
-                                      ),
-                                    );
+                                  onPressed: () async {
+                                    final ok = await context
+                                        .read<TtsService>()
+                                        .speak(currentSign?.label ?? '');
+                                    if (!ok && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Suara belum tersedia di perangkat ini.',
+                                          ),
+                                        ),
+                                      );
+                                    }
                                   },
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.star_border, color: AppColors.outline),
-                                onPressed: () {},
+                                icon: Icon(
+                                  currentSign != null &&
+                                          context
+                                              .read<DictionaryRepository>()
+                                              .isBookmarked(currentSign.id)
+                                      ? Icons.star
+                                      : Icons.star_border,
+                                  color: AppColors.primary,
+                                ),
+                                tooltip: 'Simpan ke Kamus',
+                                onPressed: () async {
+                                  final sign = currentSign;
+                                  if (sign == null) return;
+                                  final repo =
+                                      context.read<DictionaryRepository>();
+                                  await repo.toggleBookmark(sign.id);
+                                  // Kamus membaca jumlah tersimpan dari store
+                                  // yang sama — beri tahu tampilannya supaya
+                                  // hitungannya ikut berubah.
+                                  try {
+                                    context
+                                        .read<DictionaryViewModel>()
+                                        .refreshBookmarkState();
+                                  } catch (_) {}
+                                  if (context.mounted) setState(() {});
+                                },
                               ),
                             ],
                           ),
@@ -744,7 +805,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                   borderRadius: BorderRadius.circular(AppRadius.pill),
                                 ),
                                 child: Text(
-                                  '+10 XP',
+                                  '+10 XP / jawaban benar',
                                   style: AppTypography.labelSm.copyWith(
                                     color: AppColors.onSecondary,
                                     fontWeight: FontWeight.bold,
@@ -789,6 +850,45 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                         ],
                       ),
                     ),
+
+                    // Tombol "Tandai Selesai" yang selalu terlihat selama
+                    // modul belum selesai. Sebelumnya tombol ini cuma
+                    // muncul sebagai label bar bawah di isyarat TERAKHIR,
+                    // jadi pengguna yang belum sampai ujung tidak pernah
+                    // melihatnya. Memakai jalur markCompleted yang sudah
+                    // ada (simpan progres 100% + lencana Langkah Perdana /
+                    // Modul Pertama Selesai).
+                    if (!viewModel.isCompleted)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.check_circle_outline, size: 18),
+                            label: const Text('Tandai Selesai'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(AppRadius.pill),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                            ),
+                            onPressed: () async {
+                              await viewModel.markCompleted();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
+                                    backgroundColor: AppColors.primary,
+                                  ),
+                                );
+                                Navigator.of(context).pop();
+                              }
+                            },
+                          ),
+                        ),
+                      ),
 
                     const SizedBox(height: AppSpacing.lg),
                   ],

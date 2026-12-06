@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../../../data/repositories/lesson_repository.dart';
+import '../../../../data/repositories/user_repository.dart';
+import '../../../../data/services/database_service.dart';
 import '../../../../data/services/profile_sync.dart';
 import '../../../../domain/models/lesson.dart';
 
 class LessonListViewModel extends ChangeNotifier {
   final LessonRepository lessonRepository;
+  final UserRepository userRepository;
 
-  LessonListViewModel({required this.lessonRepository}) {
+  LessonListViewModel({
+    required this.lessonRepository,
+    required this.userRepository,
+  }) {
     // Belajar hidup di IndexedStack dan tidak dibuat ulang saat pindah
     // tab: dengarkan sinyal perubahan progres supaya persen modul dan
     // streak dimuat ulang dari Supabase setelah kuis selesai.
@@ -35,6 +41,16 @@ class LessonListViewModel extends ChangeNotifier {
   bool _streakLoaded = false;
   int get streakDays => _streakDays;
   bool get streakLoaded => _streakLoaded;
+
+  /// Menit belajar HARI INI (dari SQLite, sumber yang sama dengan
+  /// Profil) untuk kartu "Target Harian" di Beranda. 0 sebelum
+  /// dimuat / kalau belum ada belajar hari ini.
+  int _todayStudyMinutes = 0;
+  int get todayStudyMinutes => _todayStudyMinutes;
+
+  /// Target harian (menit) — satu nilai dengan Profil, lihat
+  /// DatabaseService.dailyTargetMinutes (15 menit).
+  int get dailyTargetMinutes => DatabaseService.dailyTargetMinutes;
 
   List<Lesson> _lessons = [];
   List<Lesson> get lessons => _lessons;
@@ -133,6 +149,28 @@ class LessonListViewModel extends ChangeNotifier {
           _streakDays =
               int.tryParse(profile['streak']?.toString() ?? '0') ?? 0;
           _streakLoaded = true;
+        }
+      } catch (_) {}
+
+      // Menit belajar hari ini untuk kartu "Target Harian": sumber
+      // yang sama dengan Profil (UserRepository.getWeeklyStudyStats,
+      // SQLite study_sessions). Sebelumnya kartu ini menampilkan
+      // konstanta '0 / 15 Menit' walau Profil sudah mencatat 1 menit.
+      try {
+        final userId =
+            lessonRepository.supabaseService?.currentAuthUser?.id;
+        if (userId != null) {
+          final stats = await userRepository.getWeeklyStudyStats(userId);
+          final activity = stats['weeklyActivity'] as List?;
+          if (activity != null) {
+            for (final day in activity) {
+              if (day is Map && day['isToday'] == true) {
+                _todayStudyMinutes =
+                    ((day['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60;
+                break;
+              }
+            }
+          }
         }
       } catch (_) {}
 

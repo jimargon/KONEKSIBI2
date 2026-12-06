@@ -93,8 +93,14 @@ class AppInjection extends StatelessWidget {
         ChangeNotifierProxyProvider<LessonRepository, LessonListViewModel>(
           create: (ctx) => LessonListViewModel(
             lessonRepository: ctx.read<LessonRepository>(),
+            userRepository: ctx.read<UserRepository>(),
           ),
-          update: (_, repo, vm) => vm ?? LessonListViewModel(lessonRepository: repo),
+          update: (ctx, repo, vm) =>
+              vm ??
+              LessonListViewModel(
+                lessonRepository: repo,
+                userRepository: ctx.read<UserRepository>(),
+              ),
         ),
         ChangeNotifierProxyProvider<LessonRepository, LessonDetailViewModel>(
           create: (ctx) => LessonDetailViewModel(

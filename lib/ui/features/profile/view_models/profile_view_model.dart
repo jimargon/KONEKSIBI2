@@ -335,7 +335,8 @@ class ProfileViewModel extends ChangeNotifier {
 
   /// Mencatat waktu belajar dan menyegarkan statistik profil
   Future<void> recordStudySession(int durationSeconds,
-      {int xpEarned = 0, int targetMinutes = 20}) async {
+      {int xpEarned = 0,
+      int targetMinutes = DatabaseService.dailyTargetMinutes}) async {
     if (userRepository != null && currentUser != null) {
       await userRepository!.recordStudyTime(
         userId: currentUser!.id,

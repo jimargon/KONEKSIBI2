@@ -790,6 +790,17 @@ class _ProfileContent extends StatelessWidget {
     );
   }
 
+  /// Label akurasi yang jujur dari angkanya: 0 / belum ada data tidak boleh
+  /// dibilang "Sangat Baik". Sebelumnya teks ini hardcode walau akurasi 0%,
+  /// sehingga tampil "0%" berdampingan dengan "Sangat Baik".
+  static String _accuracyLabel(int percent) {
+    if (percent <= 0) return 'Belum ada data akurasi gerakan';
+    if (percent >= 80) return 'Tingkat kelancaran gestur: Sangat Baik';
+    if (percent >= 60) return 'Tingkat kelancaran gestur: Baik';
+    if (percent >= 40) return 'Tingkat kelancaran gestur: Cukup';
+    return 'Tingkat kelancaran gestur: Perlu latihan';
+  }
+
   Widget _buildMasterySection(BuildContext context, UserProfileStats stats) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
@@ -857,7 +868,13 @@ class _ProfileContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
 
-          // 3 Category Mini Bento Cards
+          // 3 Category Mini Bento Cards — judulnya NAMA MODUL yang benar,
+          // bukan label lain: 'Alfabet Jari' = modul Abjad,
+          // 'Angka Dasar' = modul Angka, 'Sapaan & Ungkapan' = modul Sapaan
+          // (kategori 'Percakapan' di database). Sebelumnya kartu kedua
+          // berjudul 'Sehari-hari' padahal menampilkan persen modul Angka,
+          // jadi Sapaan 100% tidak mengubahnya; kartu ketiga berjudul
+          // 'Percakapan Tuli' padahal menampilkan persen modul Sapaan.
           Row(
             children: [
               Expanded(
@@ -871,7 +888,7 @@ class _ProfileContent extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _categoryProgressCard(
-                  title: 'Sehari-hari',
+                  title: 'Angka Dasar',
                   percentage: stats.dailySignPercentage,
                   statusText: 'Lancar',
                   color: AppColors.primary,
@@ -880,7 +897,7 @@ class _ProfileContent extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _categoryProgressCard(
-                  title: 'Percakapan Tuli',
+                  title: 'Sapaan & Ungkapan',
                   percentage: stats.deafConversationPercentage,
                   statusText: 'Latihan',
                   color: AppColors.secondary,
@@ -924,7 +941,7 @@ class _ProfileContent extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Tingkat kelancaran gestur: Sangat Baik',
+                        _accuracyLabel(stats.movementAccuracyPercentage),
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                           fontWeight: FontWeight.normal,

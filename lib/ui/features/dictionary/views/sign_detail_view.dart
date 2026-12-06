@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
@@ -27,6 +28,9 @@ class SignDetailView extends StatefulWidget {
 class _SignDetailViewState extends State<SignDetailView> {
   VideoPlayerController? _videoController;
   bool _videoReady = false;
+  // Pesan kalau video gagal dimuat (misalnya URL di database salah):
+  // ditampilkan di bilah pemutar, bukan disembunyikan.
+  String? _videoError;
 
   @override
   void initState() {
@@ -56,8 +60,18 @@ class _SignDetailViewState extends State<SignDetailView> {
         _videoController = controller;
         _videoReady = true;
       });
-    } catch (_) {
-      // Video gagal dimuat: tampilkan gambar / placeholder saja.
+    } catch (e) {
+      // Video gagal dimuat: JANGAN diam-diam. Catat ke log dan
+      // tampilkan pesan di bilah pemutar, supaya kegagalan data/URL
+      // terlihat — sebelumnya catch (_) kosong membuat video yang
+      // gagal terlihat seperti gambar diam tanpa tombol apa-apa.
+      // (URL video TERIMA KASIH yang pakai spasi sudah diperbaiki di
+      // supabase_schema_demo.sql; pesan ini berguna kalau URL di
+      // database masih salah atau Storage sedang bermasalah.)
+      debugPrint('Video ${widget.sign.label} gagal dimuat ($url): $e');
+      if (mounted) {
+        setState(() => _videoError = 'Video gagal dimuat');
+      }
     }
   }
 
@@ -317,6 +331,34 @@ class _SignDetailViewState extends State<SignDetailView> {
                                                     style: AppTypography.labelSm.copyWith(color: Colors.white70),
                                                   );
                                                 },
+                                              )
+                                            else if (_videoError != null)
+                                              GestureDetector(
+                                                onTap: () {
+                                                  setState(
+                                                    () => _videoError = null,
+                                                  );
+                                                  _initVideo();
+                                                },
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.error_outline,
+                                                      color: Colors.white70,
+                                                      size: 16,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Flexible(
+                                                      child: Text(
+                                                        'Video gagal dimuat — ketuk untuk coba lagi',
+                                                        style: AppTypography.labelSm.copyWith(
+                                                          color: Colors.white70,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               )
                                             else
                                               Text(

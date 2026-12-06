@@ -119,22 +119,42 @@ class UserRepository {
     try {
       return await databaseService.getWeeklyStudyStats(userId, customNow: customNow);
     } catch (_) {
+      // Fallback kalau SQLite tidak bisa dipakai (di Web, sqflite
+      // tidak punya implementasi sehingga pemanggilan database selalu
+      // gagal dan masuk ke sini): menit belajar hanya ada di memori
+      // sesi ini (_inMemoryWeeklySeconds). Sebelumnya fallback ini
+      // mengembalikan weeklyActivity dengan isToday: false di SEMUA
+      // hari dan durationSeconds: 0, sehingga Beranda selalu tampil
+      // "0 / 15 Menit" walau Profil (yang membaca weeklyStudyDuration
+      // dari memori yang sama) sudah menunjukkan 1-2 menit.
+      // Sekarang hari ini ditandai dengan benar dan detik belajar
+      // sesi ini ditaruh di hari itu, supaya Beranda dan Profil
+      // membaca angka yang sama.
+      final now = customNow ?? DateTime.now();
+      final todayIndex = (now.weekday - 1) % 7; // Senin = 0
+      const dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
       final hours = _inMemoryWeeklySeconds ~/ 3600;
       final minutes = (_inMemoryWeeklySeconds % 3600) ~/ 60;
+      final targetSeconds = _inMemoryTargetMinutes * 60;
+      final todayPercentage = targetSeconds > 0
+          ? (_inMemoryWeeklySeconds / targetSeconds).clamp(0.0, 1.0)
+          : 0.0;
+      final weeklyActivity = List.generate(7, (i) {
+        final isToday = i == todayIndex;
+        return {
+          'dayLabel': dayLabels[i],
+          'percentage': isToday ? todayPercentage : 0.0,
+          'isToday': isToday,
+          'durationSeconds': isToday ? _inMemoryWeeklySeconds : 0,
+        };
+      });
       return {
         'totalWeeklySeconds': _inMemoryWeeklySeconds,
+        'todayDurationSeconds': _inMemoryWeeklySeconds,
         'weeklyStudyDuration': hours > 0 ? '${hours}j ${minutes}m' : '${minutes}m',
         'dailyTarget': 'Target: $_inMemoryTargetMinutes mnt/hari',
         'dailyTargetMet': _inMemoryTargetMet,
-        'weeklyActivity': const [
-          {'dayLabel': 'Sen', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Sel', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Rab', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Kam', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Jum', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Sab', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-          {'dayLabel': 'Min', 'percentage': 0.0, 'isToday': false, 'durationSeconds': 0},
-        ],
+        'weeklyActivity': weeklyActivity,
       };
     }
   }

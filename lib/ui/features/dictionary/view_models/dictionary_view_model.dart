@@ -60,28 +60,49 @@ class DictionaryViewModel extends ChangeNotifier {
   bool isBookmarked(String signId) => dictionaryRepository.isBookmarked(signId);
 
   List<Sign> get filteredSigns {
-    List<Sign> list = _signs;
+    var list = _signs;
 
+    // Pencarian, kategori, dan huruf diterapkan BERSAMAAN — sebelumnya
+    // pencarian mengembalikan hasil lebih awal dan kategori diabaikan,
+    // jadi cari "Halo" lalu ketuk chip "Angka" tetap menampilkan HALO.
     if (_searchQuery.trim().isNotEmpty) {
       final q = _searchQuery.trim().toLowerCase();
-      return list.where((s) {
-        return s.label.toLowerCase().contains(q) ||
-            s.deskripsiGerakan.toLowerCase().contains(q);
-      }).toList();
+      if (q.length == 1) {
+        // Satu huruf: cocokkan label secara tepat/awalan saja. Sebelumnya
+        // pencocokan substring membuat cari "A" mengembalikan "0", "1",
+        // dan puluhan entri lain karena deskripsinya mengandung huruf "a".
+        list = list
+            .where((s) => s.label.toLowerCase().startsWith(q))
+            .toList();
+      } else {
+        list = list.where((s) {
+          return s.label.toLowerCase().contains(q) ||
+              s.deskripsiGerakan.toLowerCase().contains(q);
+        }).toList();
+      }
+    }
+
+    if (_selectedCategory != 'Semua') {
+      list = list
+          .where((s) => s.kategori?.toLowerCase() == _selectedCategory.toLowerCase())
+          .toList();
     }
 
     if (_selectedLetter != null) {
       list = list
           .where((s) => s.label.toLowerCase().startsWith(_selectedLetter!.toLowerCase()))
           .toList();
-    } else if (_selectedCategory != 'Semua') {
-      list = list
-          .where((s) => s.kategori?.toLowerCase() == _selectedCategory.toLowerCase())
-          .toList();
     }
 
     // Dialek: hanya 'Semua BISINDO' yang ada, jadi tidak ada filter lagi.
     return list;
+  }
+
+  /// Muat ulang keadaan bookmark (dipanggil dari luar Kamus, mis. setelah
+  /// bintang di pelajaran ditekan) supaya hitungan "disimpan" di Kamus ikut
+  /// berubah — bookmarkedIds dibaca langsung dari store yang sama.
+  void refreshBookmarkState() {
+    notifyListeners();
   }
 
   Future<void> fetchSigns() async {

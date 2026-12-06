@@ -40,10 +40,13 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
   }
 
   /// Notifikasi dibaca dari tabel notifications di Supabase (hanya yang
-  /// aktif). Isinya 4 template "pertama kali" — tidak ada lagi
+  /// aktif). Isinya template "pertama kali" — tidak ada lagi
   /// 'Modul Bab 4 Tersedia' (modul itu tidak ada) dan tidak ada lagi
   /// notifikasi streak / tantangan kuis palsu dengan bonus +20 XP.
-  /// Kalau database kosong atau offline, tampilkan keadaan kosong.
+  /// Selain 4 template pertama, ada template per lencana (Pelajar Abjad,
+  /// Pelajar Angka, Penyapa Ramah, dst.) — masing-masing hanya tampil
+  /// kalau lencananya sudah didapat. Kalau database kosong atau offline,
+  /// tampilkan keadaan kosong.
   Future<void> _loadNotifications() async {
     List<Map<String, dynamic>> rows = [];
     try {
@@ -71,12 +74,26 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
           progress.values.any((row) => row['selesai'] == true);
     } catch (_) {}
 
+    // Lencana yang sudah didapat pengguna — template notifikasi per lencana
+    // (mis. 'Pelajar Angka', 'Penyapa Ramah') hanya tampil kalau lencananya
+    // sudah didapat, sekali untuk tiap prestasi. Sebelumnya lembar ini
+    // cuma kenal 4 template pertama, jadi lencana/modul berikutnya tidak
+    // pernah memunculkan notifikasi.
+    var ownedBadges = <String>{};
+    try {
+      final supabase = Provider.of<SupabaseService>(context, listen: false);
+      ownedBadges = (await supabase.getUserBadgeNames()).toSet();
+    } catch (_) {}
+
     bool shouldShow(String title) {
       final t = title.trim().toLowerCase();
       if (t.contains('kuis sempurna')) return hasPerfectQuiz;
       if (t.contains('kuis pertama')) return hasFinishedQuiz;
       if (t.contains('modul pertama')) return hasFinishedModule;
-      return true;
+      if (t.contains('selamat datang')) return true;
+      // Template lencana (judulnya sama dengan nama lencana): tampil hanya
+      // kalau lencananya sudah didapat.
+      return ownedBadges.any((b) => b.trim().toLowerCase() == t);
     }
 
     Set<String> readIds = {};
@@ -112,6 +129,14 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
     final t = title.toLowerCase();
     if (t.contains('kuis')) return Icons.quiz_outlined;
     if (t.contains('modul')) return Icons.menu_book;
+    if (t.contains('pelajar') ||
+        t.contains('penyapa') ||
+        t.contains('langkah') ||
+        t.contains('bookmark') ||
+        t.contains('penerjemah') ||
+        t.contains('streak')) {
+      return Icons.emoji_events_outlined;
+    }
     return Icons.notifications_active;
   }
 

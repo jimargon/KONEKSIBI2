@@ -200,6 +200,14 @@ class DictionaryRepository {
     final willSave = !isBookmarked(signId);
     if (willSave) {
       await saveSign(signId);
+      // Lencana "Bookmark Pertama" diberikan saat bookmark benar-benar
+      // tersimpan. Sebelumnya tidak ada jalur yang memberikannya, jadi
+      // lencana ini tidak pernah terbuka walau sudah berkali-kali menyimpan.
+      if (supabaseService != null) {
+        try {
+          await supabaseService!.awardBadge('Bookmark Pertama');
+        } catch (_) {}
+      }
       return true;
     } else {
       await deleteSavedSign(signId);

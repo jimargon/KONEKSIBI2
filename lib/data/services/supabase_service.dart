@@ -523,6 +523,17 @@ class SupabaseService {
           if (await awardBadge('Streak 7 Hari')) newly.add('Streak 7 Hari');
         }
       } catch (_) {}
+      // 'Bookmark Pertama': pengguna yang sudah punya bookmark di tabel
+      // bookmarks ikut mendapat lencana ini (backfill). Sebelumnya tidak
+      // ada jalur yang memeriksa bookmark sama sekali.
+      try {
+        final bookmarked = await getBookmarkedSignIds();
+        if (bookmarked.isNotEmpty) {
+          if (await awardBadge('Bookmark Pertama')) {
+            newly.add('Bookmark Pertama');
+          }
+        }
+      } catch (_) {}
     } catch (_) {}
     return newly;
   }

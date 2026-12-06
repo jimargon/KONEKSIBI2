@@ -1,6 +1,7 @@
 import '../../domain/models/lesson.dart';
 import '../../domain/models/sign.dart';
 import '../models/lesson_dto.dart';
+import '../models/sign_dto.dart';
 import '../services/api_client.dart';
 import '../services/database_service.dart';
 import '../services/local_storage_service.dart';
@@ -78,10 +79,72 @@ class LessonRepository {
       return [];
     }
 
-    return _deduplicateLessons(
+    final lessons = await _enrichLessonSigns(
       dtos.map((dto) => dto.toDomain()).toList(),
-      completedIds,
     );
+    return _deduplicateLessons(lessons, completedIds);
+  }
+
+  /// Menyamakan data isyarat pelajaran dengan tabel signs (sumber yang sama
+  /// dengan Kamus). Sebelumnya pelajaran "1" menulis "Video belum tersedia"
+  /// padahal entri Kamus "1" punya video — keduanya harus membaca video_url
+  /// yang sama. Isyarat yang memang belum punya media di tabel tetap
+  /// kosong dan ditampilkan jujur di UI; jangan karang isinya.
+  /// Kalau enrichment gagal, pelajaran tetap dipakai apa adanya.
+  Future<List<Lesson>> _enrichLessonSigns(List<Lesson> lessons) async {
+    try {
+      if (supabaseService == null) return lessons;
+      final signs = await supabaseService!.getSigns();
+      if (signs.isEmpty) return lessons;
+      final byLabel = <String, SignDto>{
+        for (final s in signs) s.label.trim().toUpperCase(): s,
+      };
+      return lessons.map((lesson) {
+        var changed = false;
+        final enrichedSigns = lesson.signs.map((sign) {
+          final table = byLabel[sign.label.trim().toUpperCase()];
+          if (table == null) return sign;
+          final videoUrl = (sign.videoUrl ?? '').isEmpty
+              ? table.videoUrl
+              : sign.videoUrl;
+          final gambarUrl =
+              sign.gambarUrl.isEmpty ? table.gambarUrl : sign.gambarUrl;
+          var description = sign.deskripsiGerakan;
+          final tableDescription = table.deskripsiGerakan;
+          if ((description.isEmpty ||
+                  description.startsWith('Perlu validasi')) &&
+              tableDescription.isNotEmpty &&
+              !tableDescription.startsWith('Perlu validasi')) {
+            description = tableDescription;
+          }
+          if (videoUrl == sign.videoUrl &&
+              gambarUrl == sign.gambarUrl &&
+              description == sign.deskripsiGerakan) {
+            return sign;
+          }
+          changed = true;
+          return Sign(
+            id: sign.id,
+            label: sign.label,
+            gambarUrl: gambarUrl,
+            deskripsiGerakan: description,
+            kategori: sign.kategori,
+            arahGerak: sign.arahGerak,
+            langkahPanduan: sign.langkahPanduan,
+            perhatianKhusus: sign.perhatianKhusus,
+            tipeTangan: sign.tipeTangan,
+            tipeGerakan: sign.tipeGerakan,
+            levelKesulitan: sign.levelKesulitan,
+            dialek: sign.dialek,
+            videoUrl: videoUrl,
+            contohKalimat: sign.contohKalimat,
+          );
+        }).toList();
+        return changed ? lesson.copyWith(signs: enrichedSigns) : lesson;
+      }).toList();
+    } catch (_) {
+      return lessons;
+    }
   }
 
   /// Kunci identitas pelajaran untuk dedup. Id saja tidak cukup: pelajaran

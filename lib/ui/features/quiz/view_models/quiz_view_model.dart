@@ -34,6 +34,54 @@ class QuizViewModel extends ChangeNotifier {
     }
   }
 
+  /// Soal bisa dijawab hanya kalau isyaratnya punya gambar/video ATAU
+  /// deskripsi yang bisa dipakai sebagai soal. Soal yang isyaratnya tidak
+  /// punya keduanya (mis. Angka 6 dan 9: tanpa foto/video dan deskripsinya
+  /// cuma "Perlu validasi...") tidak ditanyakan — menebak buta bukan kuis.
+  static bool _isAnswerable(QuizQuestion q) =>
+      (q.visualAssetUrl?.isNotEmpty ?? false) ||
+      (q.signDescription?.isNotEmpty ?? false);
+
+  /// Mengisi gambar/deskripsi soal dari tabel signs kalau soal tidak punya
+  /// gambar sendiri: tanpa ini, soal "Tebak Isyarat Ini" hanya
+  /// menampilkan ikon tangan dan tidak bisa dijawab dari gambar.
+  /// Gambar soal tetap diutamakan kalau ada di quiz_questions.
+  static List<QuizQuestion> _enrichWithSigns(
+    List<QuizQuestion> questions,
+    Map<String, SignDto> byLabel,
+  ) {
+    return questions.map((q) {
+      final sign = byLabel[q.signWord.trim().toUpperCase()];
+      if (sign == null) return q;
+      // Gambar TERIMA_KASIH.jpg TIDAK dipakai sebagai gambar
+      // kuis: file itu satu frame dari video yang berisi tulisan
+      // "Terima kasih", jadi jawabannya ketahuan sebelum memilih.
+      // Soal TERIMA KASIH jadi memakai placeholder deskripsi
+      // saja. File yang sama tetap dipakai di detail Kamus
+      // (di sana labelnya memang ditampilkan).
+      final fallbackImage =
+          sign.gambarUrl.isEmpty || _isLeakyQuizImage(sign.gambarUrl)
+              ? null
+              : sign.gambarUrl;
+      return QuizQuestion(
+        id: q.id,
+        prompt: q.prompt,
+        signWord: q.signWord,
+        signCategory: q.signCategory,
+        gestureDirectionHint: q.gestureDirectionHint,
+        visualAssetUrl: (q.visualAssetUrl == null ||
+                q.visualAssetUrl!.isEmpty)
+            ? fallbackImage
+            : q.visualAssetUrl,
+        signDescription: _cleanDescription(sign.deskripsiGerakan),
+        options: q.options,
+        correctOptionIndex: q.correctOptionIndex,
+        explanation: q.explanation,
+        audioPronunciationDuration: q.audioPronunciationDuration,
+      );
+    }).toList();
+  }
+
   /// Muat soal dari bank soal di database (tabel quiz_questions).
   /// Satu bank soal dipakai kuis modul dan kuis harian, supaya tidak
   /// ada lagi 5 soal yang sama diulang di dua tempat.
@@ -58,10 +106,6 @@ class QuizViewModel extends ChangeNotifier {
         vm._questions = const [];
       }
     }
-    // Isi gambar/deskripsi dari tabel signs kalau soal tidak punya
-    // gambar sendiri: tanpa ini, soal "Tebak Isyarat Ini" hanya
-    // menampilkan ikon tangan dan tidak bisa dijawab dari gambar.
-    // Gambar soal tetap diutamakan kalau ada di quiz_questions.
     if (supabase != null && vm._questions.isNotEmpty) {
       try {
         final signs = await supabase.getSigns();
@@ -69,36 +113,40 @@ class QuizViewModel extends ChangeNotifier {
         for (final s in signs) {
           byLabel[s.label.trim().toUpperCase()] = s;
         }
-        vm._questions = vm._questions.map((q) {
-          final sign = byLabel[q.signWord.trim().toUpperCase()];
-          if (sign == null) return q;
-          // Gambar TERIMA_KASIH.jpg TIDAK dipakai sebagai gambar
-          // kuis: file itu satu frame dari video yang berisi tulisan
-          // "Terima kasih", jadi jawabannya ketahuan sebelum memilih.
-          // Soal TERIMA KASIH jadi memakai placeholder deskripsi
-          // saja. File yang sama tetap dipakai di detail Kamus
-          // (di sana labelnya memang ditampilkan).
-          final fallbackImage =
-              sign.gambarUrl.isEmpty || _isLeakyQuizImage(sign.gambarUrl)
-                  ? null
-                  : sign.gambarUrl;
-          return QuizQuestion(
-            id: q.id,
-            prompt: q.prompt,
-            signWord: q.signWord,
-            signCategory: q.signCategory,
-            gestureDirectionHint: q.gestureDirectionHint,
-            visualAssetUrl: (q.visualAssetUrl == null ||
-                    q.visualAssetUrl!.isEmpty)
-                ? fallbackImage
-                : q.visualAssetUrl,
-            signDescription: _cleanDescription(sign.deskripsiGerakan),
-            options: q.options,
-            correctOptionIndex: q.correctOptionIndex,
-            explanation: q.explanation,
-            audioPronunciationDuration: q.audioPronunciationDuration,
-          );
-        }).toList();
+        final questions = _enrichWithSigns(vm._questions, byLabel);
+        // Buang soal yang tidak bisa dijawab, lalu ganti dengan soal lain
+        // yang punya konten. Isi pengganti diambil dari modul yang sama
+        // dulu, baru dari bank soal lain. Jangan karang deskripsi baru
+        // untuk isyarat yang belum tervalidasi (mis. Angka 6, 9 dan
+        // frasa "Di dekat pelipis").
+        final answerable = questions.where(_isAnswerable).toList();
+        final dropped = questions.length - answerable.length;
+        if (dropped > 0) {
+          final usedIds = answerable.map((q) => q.id).toSet();
+          final allRows = await supabase.getQuizQuestions();
+          // Modul yang sama dulu, baru modul lain.
+          final orderedRows = <Map<String, dynamic>>[
+            ...allRows.where(
+              (r) =>
+                  lessonId != null &&
+                  r['lesson_id']?.toString() == lessonId,
+            ),
+            ...allRows.where(
+              (r) =>
+                  lessonId == null ||
+                  r['lesson_id']?.toString() != lessonId,
+            ),
+          ];
+          final replacements = _enrichWithSigns(
+            orderedRows.map(_fromRow).toList(),
+            byLabel,
+          )
+              .where((q) => _isAnswerable(q) && !usedIds.contains(q.id))
+              .take(dropped)
+              .toList();
+          answerable.addAll(replacements);
+        }
+        vm._questions = answerable;
       } catch (_) {}
     }
     vm._hasQuestions = vm._questions.isNotEmpty;

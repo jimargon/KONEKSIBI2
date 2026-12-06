@@ -164,20 +164,30 @@ class LessonListViewModel extends ChangeNotifier {
 
       // Menit belajar hari ini untuk kartu "Target Harian": sumber
       // yang sama dengan Profil (UserRepository.getWeeklyStudyStats,
-      // SQLite study_sessions). Sebelumnya kartu ini menampilkan
-      // konstanta '0 / 15 Menit' walau Profil sudah mencatat 1 menit.
+      // SQLite study_sessions di HP, memori sesi di Web). Jalur utama:
+      // 'todayDurationSeconds' yang dikembalikan kedua jalur itu.
+      // Sebelumnya hanya dibaca dari entri weeklyActivity dengan
+      // isToday == true — tapi fallback Web mengembalikan semua hari
+      // dengan isToday: false dan durationSeconds: 0, sehingga kartu
+      // ini selalu tampil 0 menit walau Profil sudah mencatat 1-2
+      // menit dari memori yang sama.
       try {
         final userId =
             lessonRepository.supabaseService?.currentAuthUser?.id;
         if (userId != null) {
           final stats = await userRepository.getWeeklyStudyStats(userId);
-          final activity = stats['weeklyActivity'] as List?;
-          if (activity != null) {
-            for (final day in activity) {
-              if (day is Map && day['isToday'] == true) {
-                _todayStudyMinutes =
-                    ((day['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60;
-                break;
+          final todaySeconds = stats['todayDurationSeconds'];
+          if (todaySeconds is num) {
+            _todayStudyMinutes = todaySeconds.toInt() ~/ 60;
+          } else {
+            final activity = stats['weeklyActivity'] as List?;
+            if (activity != null) {
+              for (final day in activity) {
+                if (day is Map && day['isToday'] == true) {
+                  _todayStudyMinutes =
+                      ((day['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60;
+                  break;
+                }
               }
             }
           }

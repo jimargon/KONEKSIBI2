@@ -8,6 +8,7 @@ import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
 import 'package:isyarat/data/services/profile_sync.dart';
 import 'package:isyarat/data/services/local_storage_service.dart';
+import 'package:isyarat/data/services/study_session_tracker.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
@@ -254,6 +255,17 @@ class _QuizContentState extends State<_QuizContent> {
       }
     }
 
+    // Waktu belajar kuis ini dicatat lewat penghitung sesi
+    // (StudySessionTracker) yang sudah berjalan sejak pengguna masuk — flush
+    // dulu supaya detik kuis tercatat sekarang juga, bukan menunggu tick
+    // 30 detik berikutnya. Langkah 5 di _saveQuizInBackground dihapus supaya
+    // detik kuis tidak dihitung dua kali; kalau tracker belum jalan,
+    // langkah 5 tetap jalan sebagai cadangan (studyTimeRecorded == false).
+    var studyTimeRecorded = false;
+    try {
+      studyTimeRecorded = await context.read<StudySessionTracker>().flush();
+    } catch (_) {}
+
     // Simpan di belakang layar (jangan ditunggu): layar hasil
     // langsung muncul di bawah. Nilai yang disimpan dihitung ulang
     // dari database di dalam sana, jadi tidak bergantung pada
@@ -270,6 +282,7 @@ class _QuizContentState extends State<_QuizContent> {
         wrongCount: wrongCount,
         totalSoal: totalSoal,
         elapsedSeconds: elapsedSeconds,
+        studyTimeRecorded: studyTimeRecorded,
       ),
     );
     if (!mounted) return;
@@ -340,10 +353,22 @@ class _QuizContentState extends State<_QuizContent> {
       }).toList(),
     );
 
+    // Matikan dulu spinner "Menyiapkan hasil..." dan beri satu frame waktu
+    // supaya teksnya hilang sebelum transisi — sebelumnya teks loading sempat
+    // bertumpuk di atas soal selama ~1-2 detik saat pindah layar.
+    if (mounted) {
+      setState(() => _isFinishing = false);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+    }
+
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(
-        builder: (_) => PracticeResultView(evaluation: evaluation),
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 200),
+        pageBuilder: (_, _, _) => PracticeResultView(evaluation: evaluation),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
       ),
     );
   }
@@ -368,6 +393,7 @@ class _QuizContentState extends State<_QuizContent> {
     required int wrongCount,
     required int totalSoal,
     required int elapsedSeconds,
+    bool studyTimeRecorded = false,
   }) async {
     if (supabase == null) return;
 
@@ -453,18 +479,23 @@ class _QuizContentState extends State<_QuizContent> {
       debugPrint('Sinkronisasi lencana di belakang layar gagal: $e');
     }
 
-    // 5. Waktu belajar lokal (SQLite) — cepat, untuk Profil.
-    try {
-      final user = storage?.getUser();
-      if (user != null && userRepo != null) {
-        await userRepo.recordStudyTime(
-          userId: user.id,
-          durationSeconds: elapsedSeconds,
-          xpEarned: earnedXp,
-        );
+    // 5. Waktu belajar lokal — SUDAH dicatat oleh StudySessionTracker
+    //    (flush berkala 30 detik + flush di _finishQuiz). Langkah ini hanya
+    //    jalan kalau tracker belum jalan (mis. kuis dibuka di luar
+    //    MainShellView), supaya detik kuis tidak dihitung dua kali.
+    if (!studyTimeRecorded) {
+      try {
+        final user = storage?.getUser();
+        if (user != null && userRepo != null) {
+          await userRepo.recordStudyTime(
+            userId: user.id,
+            durationSeconds: elapsedSeconds,
+            xpEarned: earnedXp,
+          );
+        }
+      } catch (e) {
+        debugPrint('Simpan waktu belajar lokal gagal: $e');
       }
-    } catch (e) {
-      debugPrint('Simpan waktu belajar lokal gagal: $e');
     }
 
     // 6. Beri tahu semua layar: Profil, Belajar, dan Beranda

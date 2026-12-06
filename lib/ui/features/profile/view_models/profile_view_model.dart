@@ -35,6 +35,10 @@ class ProfileViewModel extends ChangeNotifier {
     // tab: dengarkan sinyal perubahan progres (misalnya setelah kuis
     // selesai) supaya angkanya langsung dimuat ulang dari Supabase.
     ProfileSync.version.addListener(_onProfileChanged);
+    // Sinyal ringan waktu belajar: muat ulang statistik saja (refreshStats
+    // tidak menampilkan spinner), supaya "Waktu Belajar" naik bersamaan
+    // dengan "Target Harian" di Beranda.
+    ProfileSync.studyTimeVersion.addListener(_onProfileChanged);
     _loadInitialState();
   }
 
@@ -45,6 +49,7 @@ class ProfileViewModel extends ChangeNotifier {
   @override
   void dispose() {
     ProfileSync.version.removeListener(_onProfileChanged);
+    ProfileSync.studyTimeVersion.removeListener(_onProfileChanged);
     super.dispose();
   }
 

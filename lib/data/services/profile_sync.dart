@@ -12,4 +12,15 @@ class ProfileSync {
   static void notifyChanged() {
     version.value++;
   }
+
+  /// Sinyal ringan khusus waktu belajar. Dipakai StudySessionTracker setiap
+  /// kali detik belajar berhasil dicatat. Beranda dan Profil mendengarkan
+  /// sinyal ini untuk memuat ulang menit hari ini SAJA — tanpa memuat ulang
+  /// seluruh pelajaran (fetchLessons penuh membuat tab Belajar berkedip
+  /// dengan spinner loading).
+  static final ValueNotifier<int> studyTimeVersion = ValueNotifier<int>(0);
+
+  static void notifyStudyTimeChanged() {
+    studyTimeVersion.value++;
+  }
 }

@@ -17,6 +17,42 @@ class LessonListViewModel extends ChangeNotifier {
     // tab: dengarkan sinyal perubahan progres supaya persen modul dan
     // streak dimuat ulang dari Supabase setelah kuis selesai.
     ProfileSync.version.addListener(_onProfileChanged);
+    // Sinyal ringan waktu belajar: cukup muat ulang menit hari ini, tanpa
+    // memuat ulang semua pelajaran (fetchLessons penuh membuat tab Belajar
+    // berkedip dengan spinner loading).
+    ProfileSync.studyTimeVersion.addListener(_onStudyTimeChanged);
+  }
+
+  void _onStudyTimeChanged() {
+    if (_isLoading) return;
+    _loadTodayStudyMinutes();
+  }
+
+  /// Memuat ulang menit belajar hari ini saja (dari sumber yang sama dengan
+  /// Profil), supaya "Target Harian" naik bersamaan dengan "Waktu Belajar".
+  Future<void> _loadTodayStudyMinutes() async {
+    try {
+      final userId = lessonRepository.supabaseService?.currentAuthUser?.id;
+      if (userId != null) {
+        final stats = await userRepository.getWeeklyStudyStats(userId);
+        final todaySeconds = stats['todayDurationSeconds'];
+        if (todaySeconds is num) {
+          _todayStudyMinutes = todaySeconds.toInt() ~/ 60;
+        } else {
+          final activity = stats['weeklyActivity'] as List?;
+          if (activity != null) {
+            for (final day in activity) {
+              if (day is Map && day['isToday'] == true) {
+                _todayStudyMinutes =
+                    ((day['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60;
+                break;
+              }
+            }
+          }
+        }
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   void _onProfileChanged() {
@@ -32,6 +68,7 @@ class LessonListViewModel extends ChangeNotifier {
   @override
   void dispose() {
     ProfileSync.version.removeListener(_onProfileChanged);
+    ProfileSync.studyTimeVersion.removeListener(_onStudyTimeChanged);
     super.dispose();
   }
 
@@ -171,28 +208,7 @@ class LessonListViewModel extends ChangeNotifier {
       // dengan isToday: false dan durationSeconds: 0, sehingga kartu
       // ini selalu tampil 0 menit walau Profil sudah mencatat 1-2
       // menit dari memori yang sama.
-      try {
-        final userId =
-            lessonRepository.supabaseService?.currentAuthUser?.id;
-        if (userId != null) {
-          final stats = await userRepository.getWeeklyStudyStats(userId);
-          final todaySeconds = stats['todayDurationSeconds'];
-          if (todaySeconds is num) {
-            _todayStudyMinutes = todaySeconds.toInt() ~/ 60;
-          } else {
-            final activity = stats['weeklyActivity'] as List?;
-            if (activity != null) {
-              for (final day in activity) {
-                if (day is Map && day['isToday'] == true) {
-                  _todayStudyMinutes =
-                      ((day['durationSeconds'] as num?)?.toInt() ?? 0) ~/ 60;
-                  break;
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
+      await _loadTodayStudyMinutes();
 
       _isLoading = false;
       notifyListeners();

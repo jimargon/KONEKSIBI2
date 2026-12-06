@@ -7,7 +7,9 @@ import '../data/repositories/user_repository.dart';
 import '../data/services/api_client.dart';
 import '../data/services/database_service.dart';
 import '../data/services/local_storage_service.dart';
+import '../data/services/study_session_tracker.dart';
 import '../data/services/supabase_service.dart';
+import '../data/services/tts_service.dart';
 import '../ui/features/auth/view_models/auth_view_model.dart';
 import '../ui/features/dictionary/view_models/dictionary_view_model.dart';
 import '../ui/features/dictionary/view_models/sign_detail_view_model.dart';
@@ -44,6 +46,7 @@ class AppInjection extends StatelessWidget {
         // --- 1. Services ---
         Provider<LocalStorageService>.value(value: localStorageService),
         Provider<ApiClient>.value(value: apiClient),
+        Provider<TtsService>(create: (_) => TtsService()),
         if (databaseService != null)
           Provider<DatabaseService>.value(value: databaseService!),
         if (supabaseService != null)
@@ -75,6 +78,18 @@ class AppInjection extends StatelessWidget {
             supabaseService: supabase,
             databaseService: databaseService,
           ),
+        ),
+        // Penghitung waktu belajar: jalan selama aplikasi dipakai, mulai
+        // saat pengguna masuk (MainShellView). Butuh UserRepository,
+        // SupabaseService (untuk id pengguna), dan LocalStorageService.
+        ProxyProvider3<UserRepository, SupabaseService?, LocalStorageService, StudySessionTracker>(
+          update: (_, userRepo, supabase, storage, previous) =>
+              previous ??
+              StudySessionTracker(
+                userRepository: userRepo,
+                supabaseService: supabase,
+                storage: storage,
+              ),
         ),
 
         // --- 3. ViewModels ---

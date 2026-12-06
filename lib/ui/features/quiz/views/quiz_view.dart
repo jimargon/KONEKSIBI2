@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:isyarat/data/models/lesson_dto.dart';
 import 'package:isyarat/data/models/quiz_result_dto.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/repositories/user_repository.dart';
@@ -103,6 +106,28 @@ class _QuizContentState extends State<_QuizContent> {
   /// Setiap langkah punya try/catch sendiri: sebelumnya satu try/catch
   /// besar membuat satu langkah gagal ikut menggagalkan lencana dan
   /// progres. Tombol hasil juga dikunci selama menyimpan.
+  /// Selesai kuis: langsung pindah ke layar hasil dengan XP/streak
+  /// yang dihitung lokal, lalu simpan ke Supabase DI BELAKANG LAYAR
+  /// (tanpa await). Sebelumnya semua simpan (~20-25 kali bolak-balik
+  /// berurutan ke database) ditunggu dulu sebelum pindah, sehingga
+  /// layar hasil baru muncul setelah "Menyimpan hasil..." ~15 detik.
+  ///
+  /// Urutan baru:
+  /// 1. SATU batch baca paralel (profil + lencana yang dimiliki +
+  ///    riwayat kuis + progres + pelajaran) untuk menghitung XP,
+  ///    streak, persen modul, dan lencana baru secara lokal.
+  /// 2. Langsung pindah ke layar hasil dengan angka lokal itu.
+  /// 3. Simpan (XP, hasil kuis, lencana, progres modul) jalan di
+  ///    belakang layar; kegagalan dicatat di log. Layar Profil /
+  ///    Belajar / Beranda memuat ulang dari database setelah simpan
+  ///    selesai, jadi angka di sana selalu angka yang benar-benar
+  ///    tersimpan — bukan perkiraan.
+  ///
+  /// Catatan jujur: karena simpan jalan setelah pindah layar, tanda
+  /// "XP belum tersimpan" di layar hasil tidak bisa lagi menunggu
+  /// hasil simpan — layar hasil memakai xpSaved: true (optimistis).
+  /// Kalau simpan di belakang gagal, log mencatatnya dan Profil /
+  /// Belajar tetap menampilkan angka lama yang benar.
   Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
     if (_isFinishing) return;
     setState(() => _isFinishing = true);
@@ -111,149 +136,147 @@ class _QuizContentState extends State<_QuizContent> {
     try {
       supabase = context.read<SupabaseService>();
     } catch (_) {}
+    LessonRepository? lessonRepo;
+    try {
+      lessonRepo = context.read<LessonRepository>();
+    } catch (_) {}
+    UserRepository? userRepo;
+    try {
+      userRepo = context.read<UserRepository>();
+    } catch (_) {}
+    LocalStorageService? storage;
+    try {
+      storage = context.read<LocalStorageService>();
+    } catch (_) {}
 
-    int xpBefore = 0;
-    int verifiedXp = 0;
-    int verifiedLevel = 1;
-    int verifiedStreak = 0;
-    bool xpSaved = true;
-    final newBadges = <String>[];
+    // Nilai lokal untuk layar hasil (dihitung dari satu batch baca).
+    final earnedXp = vm.earnedXp;
+    final correctCount = vm.correctCount;
+    final wrongCount = vm.wrongCount;
+    final totalSoal = vm.questions.length;
+    final elapsedSeconds = vm.elapsedSeconds;
+    int localStreak = 0;
+    final predictedBadges = <String>[];
 
     if (supabase != null) {
       try {
-        final before = await supabase.getProfile();
-        xpBefore = int.tryParse(before?['xp']?.toString() ?? '0') ?? 0;
-      } catch (_) {}
+        final batch = await Future.wait([
+          supabase.getProfile(),
+          supabase.getUserBadgeNames(),
+          supabase.getQuizResults(),
+          supabase.getUserProgress(),
+          supabase.getLessons(),
+        ]);
+        final before = batch[0] as Map<String, dynamic>?;
+        final ownedBadges = batch[1] as Set<String>;
+        final priorResults = batch[2] as List<QuizResultDto>;
+        final priorProgress =
+            batch[3] as Map<String, Map<String, dynamic>>;
+        final lessons = batch[4] as List<LessonDto>;
 
-      // 1. XP + streak (diverifikasi dengan baca ulang di dalam
-      //    recordStudyDay; kalau belum naik, dicoba sekali lagi).
-      try {
-        final saved = await supabase.recordStudyDay(xpToAdd: vm.earnedXp);
-        verifiedXp = saved['xp'] ?? xpBefore;
-        verifiedLevel = saved['level'] ?? 1;
-        verifiedStreak = saved['streak'] ?? 0;
-        xpSaved = (saved['saved'] ?? 1) == 1;
-      } catch (_) {
-        xpSaved = false;
-      }
-
-      // 2. Hasil kuis + lencana kuis, paralel (tidak saling tergantung).
-      await Future.wait([
-        () async {
-          try {
-            await supabase!.saveQuizResult(
-              QuizResultDto(
-                id: '',
-                lessonId: widget.lessonId,
-                skor: vm.correctCount,
-                totalSoal: vm.questions.length,
-                waktu: DateTime.now().toIso8601String(),
-                jawabanBenar: vm.correctCount,
-                jawabanSalah: vm.wrongCount,
-                quizId: widget.lessonId.isEmpty ? null : widget.lessonId,
-              ),
-            );
-          } catch (_) {}
-        }(),
-        () async {
-          try {
-            if (await supabase!.awardBadge('Kuis Pertama')) {
-              newBadges.add('Kuis Pertama');
-            }
-          } catch (_) {}
-        }(),
-        () async {
-          try {
-            if (vm.questions.isNotEmpty &&
-                vm.correctCount == vm.questions.length) {
-              if (await supabase!.awardBadge('Kuis Sempurna')) {
-                newBadges.add('Kuis Sempurna');
-              }
-            }
-          } catch (_) {}
-        }(),
-      ]);
-
-      // 3. Progres modul: nilai kuis ini jadi persen modulnya
-      // (jawaban benar / total soal). Hanya untuk kuis modul
-      // (lessonId berupa UUID); kuis harian tidak punya modul.
-      // Nilai lama yang lebih tinggi tidak diturunkan.
-      if (widget.lessonId.contains('-') && vm.questions.isNotEmpty) {
-        try {
+        // Streak lokal dari tanggal belajar terakhir di profil
+        // (aturan yang sama dengan recordStudyDay di Supabase).
+        final progres = before?['progres'] is Map
+            ? Map<String, dynamic>.from(before!['progres'] as Map)
+            : <String, dynamic>{};
+        final lastStr = progres['last_study_date']?.toString();
+        final last = lastStr == null ? null : DateTime.tryParse(lastStr);
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final lastDay =
+            last == null ? null : DateTime(last.year, last.month, last.day);
+        final oldStreak =
+            int.tryParse(before?['streak']?.toString() ?? '0') ?? 0;
+        if (lastDay == null || today.difference(lastDay).inDays > 1) {
+          localStreak = 1;
+        } else if (today.difference(lastDay).inDays == 1) {
+          localStreak = oldStreak + 1;
+        } else {
+          localStreak = oldStreak;
+        }
+        // Persen modul + prediksi lencana BARU dari data batch.
+        // Hanya ditebak kalau batch berhasil — kalau batch gagal,
+        // jangan menebak supaya tidak mengklaim lencana yang
+        // sebenarnya sudah pernah didapat.
+        String? lessonKategori;
+        var localDone = false;
+        if (widget.lessonId.contains('-') && totalSoal > 0) {
           final scorePercent =
-              ((vm.correctCount / vm.questions.length) * 100).round();
-          final existing = await supabase.getUserProgress();
-          final oldRow = existing[widget.lessonId];
+              ((correctCount / totalSoal) * 100).round();
+          final oldRow = priorProgress[widget.lessonId];
           final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
-          final alreadyDone = oldRow?['selesai'] == true;
           final newPercent =
               scorePercent > oldPercent ? scorePercent : oldPercent;
-          await supabase.saveUserProgress(
-            lessonId: widget.lessonId,
-            persen: newPercent,
-            selesai: alreadyDone || newPercent >= 100,
-          );
-          if (newPercent >= 100) {
-            try {
-              final storage = context.read<LocalStorageService>();
-              await storage.markLessonCompleted(widget.lessonId);
-            } catch (_) {}
+          localDone = (oldRow?['selesai'] == true) || newPercent >= 100;
+          for (final l in lessons) {
+            if (l.id.toString() == widget.lessonId) {
+              lessonKategori = l.kategori;
+              break;
+            }
           }
-        } catch (_) {}
-      }
-
-      // 4. Lencana yang syaratnya sudah terpenuhi tapi belum tercatat
-      //    (misalnya modul sudah 100% dari sebelum perbaikan ini).
-      try {
-        final synced = await supabase.syncEarnedBadges();
-        for (final b in synced) {
-          if (!newBadges.contains(b)) newBadges.add(b);
         }
-      } catch (_) {}
-
-      // 5. Baca ulang profil: angka di layar hasil adalah angka yang
-      //    benar-benar tersimpan di database, bukan perkiraan lokal.
-      try {
-        final fresh = await supabase.getProfile();
-        if (fresh != null) {
-          verifiedXp =
-              int.tryParse(fresh['xp']?.toString() ?? '') ?? verifiedXp;
-          verifiedLevel =
-              int.tryParse(fresh['level']?.toString() ?? '') ?? verifiedLevel;
-          verifiedStreak =
-              int.tryParse(fresh['streak']?.toString() ?? '') ?? verifiedStreak;
+        if (priorResults.isEmpty &&
+            !ownedBadges.contains('Kuis Pertama')) {
+          predictedBadges.add('Kuis Pertama');
         }
-      } catch (_) {}
-      if (vm.earnedXp > 0) {
-        xpSaved = verifiedXp >= xpBefore + vm.earnedXp;
+        if (totalSoal > 0 &&
+            correctCount == totalSoal &&
+            !ownedBadges.contains('Kuis Sempurna')) {
+          predictedBadges.add('Kuis Sempurna');
+        }
+        final anyFinished =
+            priorProgress.values.any((r) => r['selesai'] == true) ||
+            localDone;
+        if (anyFinished) {
+          if (!ownedBadges.contains('Modul Pertama Selesai')) {
+            predictedBadges.add('Modul Pertama Selesai');
+          }
+          if (!ownedBadges.contains('Langkah Perdana')) {
+            predictedBadges.add('Langkah Perdana');
+          }
+        }
+        const badgeByKategori = {
+          'Abjad': 'Pelajar Abjad',
+          'Angka': 'Pelajar Angka',
+          'Percakapan': 'Penyapa Ramah',
+          'Sapaan': 'Penyapa Ramah',
+        };
+        final moduleBadge = lessonKategori == null
+            ? null
+            : badgeByKategori[lessonKategori];
+        if (localDone &&
+            moduleBadge != null &&
+            !ownedBadges.contains(moduleBadge)) {
+          predictedBadges.add(moduleBadge);
+        }
+      } catch (e) {
+        debugPrint('Persiapan hasil kuis gagal, pakai nilai lokal saja: $e');
       }
-
-      // 6. Beri tahu semua layar: Profil, Belajar, dan Beranda
-      //    memuat ulang dari Supabase sekarang juga.
-      try {
-        context.read<LessonRepository>().invalidateProgress(widget.lessonId);
-      } catch (_) {}
-      ProfileSync.notifyChanged();
     }
 
-    try {
-      final userRepo = context.read<UserRepository>();
-      final storage = context.read<LocalStorageService>();
-      final user = storage.getUser();
-      if (user != null) {
-        userRepo.recordStudyTime(
-          userId: user.id,
-          durationSeconds: vm.elapsedSeconds,
-          xpEarned: vm.earnedXp,
-        );
-      }
-    } catch (_) {}
-
+    // Simpan di belakang layar (jangan ditunggu): layar hasil
+    // langsung muncul di bawah. Nilai yang disimpan dihitung ulang
+    // dari database di dalam sana, jadi tidak bergantung pada
+    // prediksi lokal di atas.
+    unawaited(
+      _saveQuizInBackground(
+        supabase: supabase,
+        lessonRepo: lessonRepo,
+        userRepo: userRepo,
+        storage: storage,
+        lessonId: widget.lessonId,
+        earnedXp: earnedXp,
+        correctCount: correctCount,
+        wrongCount: wrongCount,
+        totalSoal: totalSoal,
+        elapsedSeconds: elapsedSeconds,
+      ),
+    );
     if (!mounted) return;
 
-    final scorePercentage = vm.questions.isEmpty
+    final scorePercentage = totalSoal == 0
         ? 0
-        : ((vm.correctCount / vm.questions.length) * 100).round();
+        : ((correctCount / totalSoal) * 100).round();
 
     // Rekomendasi isyarat: isyarat dari soal pertama yang dijawab salah
     // di kuis ini (bukan lagi 'TERIMA KASIH' yang tetap untuk semua kuis).
@@ -273,20 +296,20 @@ class _QuizContentState extends State<_QuizContent> {
       id: 'eval_quiz_${DateTime.now().millisecondsSinceEpoch}',
       lessonId: widget.lessonId,
       lessonTitle: 'Kuis ${widget.chapterTitle}',
-      score: vm.correctCount,
-      totalQuestions: vm.questions.length,
-      xpGained: vm.earnedXp,
-      streakDays: verifiedStreak,
-      durationSeconds: vm.elapsedSeconds,
-      correctCount: vm.correctCount,
-      needsImprovementCount: vm.wrongCount,
+      score: correctCount,
+      totalQuestions: totalSoal,
+      xpGained: earnedXp,
+      streakDays: localStreak,
+      durationSeconds: elapsedSeconds,
+      correctCount: correctCount,
+      needsImprovementCount: wrongCount,
       aiPrecision: scorePercentage,
       aiRecommendation: scorePercentage >= 70
           ? 'Pemahaman kosakata BISINDO Anda sangat solid! Anda siap lanjut ke materi tingkat berikutnya.'
           : 'Perbanyak latihan bentuk tangan dan ritme gerakan untuk memperkuat akurasi pengenalan.',
       recommendationSign: recommendationSign,
-      newBadges: newBadges,
-      xpSaved: xpSaved,
+      newBadges: predictedBadges,
+      xpSaved: true,
       items: vm.questions.asMap().entries.map((entry) {
         final idx = entry.key;
         final q = entry.value;
@@ -323,6 +346,133 @@ class _QuizContentState extends State<_QuizContent> {
         builder: (_) => PracticeResultView(evaluation: evaluation),
       ),
     );
+  }
+
+  /// Simpan hasil kuis ke Supabase DI BELAKANG LAYAR (dipanggil tanpa
+  /// await dari _finishQuiz, setelah pindah ke layar hasil). Semua
+  /// nilai dihitung ulang dari database di dalam sini (bukan dari
+  /// prediksi lokal), dan setiap langkah punya try/catch sendiri +
+  /// log supaya satu langkah gagal tidak menggagalkan yang lain dan
+  /// tidak diam-diam. Setelah selesai, semua layar diberi tahu
+  /// (ProfileSync) supaya angkanya dimuat ulang dari database.
+  /// Fungsi ini tidak memakai BuildContext / mounted — aman jalan
+  /// setelah halaman kuis ditinggalkan.
+  static Future<void> _saveQuizInBackground({
+    required SupabaseService? supabase,
+    required LessonRepository? lessonRepo,
+    required UserRepository? userRepo,
+    required LocalStorageService? storage,
+    required String lessonId,
+    required int earnedXp,
+    required int correctCount,
+    required int wrongCount,
+    required int totalSoal,
+    required int elapsedSeconds,
+  }) async {
+    if (supabase == null) return;
+
+    // 1. XP + streak (satu panggilan RPC atomik di dalamnya).
+    try {
+      await supabase.recordStudyDay(xpToAdd: earnedXp);
+    } catch (e) {
+      debugPrint('Simpan XP kuis di belakang layar gagal: $e');
+    }
+
+    // 2. Hasil kuis + lencana kuis, paralel (tidak saling tergantung).
+    await Future.wait([
+      () async {
+        try {
+          await supabase.saveQuizResult(
+            QuizResultDto(
+              id: '',
+              lessonId: lessonId,
+              skor: correctCount,
+              totalSoal: totalSoal,
+              waktu: DateTime.now().toIso8601String(),
+              jawabanBenar: correctCount,
+              jawabanSalah: wrongCount,
+              quizId: lessonId.isEmpty ? null : lessonId,
+            ),
+          );
+        } catch (e) {
+          debugPrint('Simpan hasil kuis di belakang layar gagal: $e');
+        }
+      }(),
+      () async {
+        try {
+          await supabase.awardBadge('Kuis Pertama');
+        } catch (e) {
+          debugPrint('Lencana Kuis Pertama gagal: $e');
+        }
+      }(),
+      () async {
+        try {
+          if (totalSoal > 0 && correctCount == totalSoal) {
+            await supabase.awardBadge('Kuis Sempurna');
+          }
+        } catch (e) {
+          debugPrint('Lencana Kuis Sempurna gagal: $e');
+        }
+      }(),
+    ]);
+
+    // 3. Progres modul: nilai kuis ini jadi persen modulnya
+    // (jawaban benar / total soal). Hanya untuk kuis modul
+    // (lessonId berupa UUID); kuis harian tidak punya modul.
+    // Nilai lama yang lebih tinggi tidak diturunkan.
+    if (lessonId.contains('-') && totalSoal > 0) {
+      try {
+        final scorePercent = ((correctCount / totalSoal) * 100).round();
+        final existing = await supabase.getUserProgress();
+        final oldRow = existing[lessonId];
+        final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
+        final alreadyDone = oldRow?['selesai'] == true;
+        final newPercent =
+            scorePercent > oldPercent ? scorePercent : oldPercent;
+        await supabase.saveUserProgress(
+          lessonId: lessonId,
+          persen: newPercent,
+          selesai: alreadyDone || newPercent >= 100,
+        );
+        if (newPercent >= 100) {
+          try {
+            await storage?.markLessonCompleted(lessonId);
+          } catch (_) {}
+        }
+      } catch (e) {
+        debugPrint('Simpan progres modul di belakang layar gagal: $e');
+      }
+    }
+
+    // 4. Lencana yang syaratnya sudah terpenuhi tapi belum tercatat
+    //    (misalnya modul sudah 100% dari sebelum perbaikan ini,
+    //    termasuk 'Langkah Perdana').
+    try {
+      await supabase.syncEarnedBadges();
+    } catch (e) {
+      debugPrint('Sinkronisasi lencana di belakang layar gagal: $e');
+    }
+
+    // 5. Waktu belajar lokal (SQLite) — cepat, untuk Profil.
+    try {
+      final user = storage?.getUser();
+      if (user != null && userRepo != null) {
+        await userRepo.recordStudyTime(
+          userId: user.id,
+          durationSeconds: elapsedSeconds,
+          xpEarned: earnedXp,
+        );
+      }
+    } catch (e) {
+      debugPrint('Simpan waktu belajar lokal gagal: $e');
+    }
+
+    // 6. Beri tahu semua layar: Profil, Belajar, dan Beranda
+    //    memuat ulang dari Supabase sekarang juga.
+    try {
+      lessonRepo?.invalidateProgress(lessonId);
+    } catch (_) {}
+    ProfileSync.notifyChanged();
   }
 
   void _confirmExit(BuildContext context) {
@@ -658,52 +808,59 @@ class _QuizContentState extends State<_QuizContent> {
                                   )
                                 else
                                   _buildSignPlaceholder(q, isAnswerChecked: vm.isAnswerChecked),
-                                Positioned(
-                                  bottom: 12,
-                                  left: 12,
-                                  right: 12,
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.65,
+                                // Pill arah gerakan hanya tampil kalau
+                                // memang ada petunjuk arahnya. Semua soal
+                                // dari database punya gestureDirectionHint
+                                // null, jadi sebelumnya pill ini selalu
+                                // tertulis harfiah 'BISINDO' dan menumpuk
+                                // deskripsi soal di bawahnya.
+                                if (q.gestureDirectionHint != null &&
+                                    q.gestureDirectionHint!.isNotEmpty)
+                                  Positioned(
+                                    bottom: 12,
+                                    left: 12,
+                                    right: 12,
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
                                         ),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(
-                                            Icons.arrow_forward,
-                                            color: Colors.white,
-                                            size: 14,
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.65,
                                           ),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              q.gestureDirectionHint ??
-                                                  'BISINDO',
-                                              textAlign: TextAlign.center,
-                                              style: AppTypography.bodyMd
-                                                  .copyWith(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                              softWrap: true,
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.arrow_forward,
+                                              color: Colors.white,
+                                              size: 14,
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                q.gestureDirectionHint!,
+                                                textAlign: TextAlign.center,
+                                                style: AppTypography.bodyMd
+                                                    .copyWith(
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.w600,
+                                                    ),
+                                                softWrap: true,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -955,7 +1112,7 @@ class _QuizContentState extends State<_QuizContent> {
                                 ),
                               ),
                               SizedBox(width: 12),
-                              Text('Menyimpan hasil...'),
+                              Text('Menyiapkan hasil...'),
                             ],
                           ),
                         ),
@@ -1024,7 +1181,7 @@ class _QuizContentState extends State<_QuizContent> {
                 q.signDescription!,
                 style: AppTypography.bodyMd.copyWith(color: Colors.white70),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 4,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

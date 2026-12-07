@@ -664,7 +664,14 @@ class _LessonListViewState extends State<LessonListView> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.stars_rounded, size: 14, color: AppColors.secondary),
+                    // Warna teks + ikon: cokelat gelap (onSecondaryContainer),
+                    // bukan oranye (secondary). Sebelumnya teks dan ikon
+                    // memakai secondary 0xFFFF8A3D di atas latar
+                    // secondaryContainer 0xFFFE893C — dua oranye yang
+                    // nyaris identik, jadi tulisan "KUIS HARIAN" tidak
+                    // terlihat sama sekali (pill oranye polos).
+                    const Icon(Icons.stars_rounded,
+                        size: 14, color: AppColors.onSecondaryContainer),
                     const SizedBox(width: 4),
                     Text(
                       // Dipersingkat jadi 'KUIS HARIAN' supaya selalu tampil
@@ -672,7 +679,7 @@ class _LessonListViewState extends State<LessonListView> {
                       // INI' kadang terpotong / tidak tampil di lebar kecil.
                       'KUIS HARIAN',
                       style: AppTypography.labelSm.copyWith(
-                        color: AppColors.secondary,
+                        color: AppColors.onSecondaryContainer,
                         fontWeight: FontWeight.w800,
                       ),
                       maxLines: 1,

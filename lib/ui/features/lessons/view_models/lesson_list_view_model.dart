@@ -30,6 +30,37 @@ class LessonListViewModel extends ChangeNotifier {
 
   /// Memuat ulang menit belajar hari ini saja (dari sumber yang sama dengan
   /// Profil), supaya "Target Harian" naik bersamaan dengan "Waktu Belajar".
+  /// Memuat pengerjaan kuis harian hari ini (kalau ada): hasil
+  /// terbaru hari ini dari quiz_results. Dipanggil di fetchLessons
+  /// (dan ikut terpicu lagi saat ProfileSync memberi tahu ada kuis
+  /// selesai), supaya kartu kuis harian langsung menampilkan status
+  /// "Sudah selesai hari ini" begitu kuis selesai, tanpa reload.
+  Future<void> _loadDailyQuizToday() async {
+    _dailyQuizTodayScore = null;
+    _dailyQuizTodayTotal = null;
+    try {
+      final supabase = lessonRepository.supabaseService;
+      if (supabase == null) return;
+      final results = await supabase.getQuizResults();
+      final now = DateTime.now();
+      for (final r in results) {
+        if (r.lessonId != 'daily_quiz_1') continue;
+        final when = DateTime.tryParse(r.waktu);
+        if (when == null) continue;
+        final local = when.toLocal();
+        if (local.year == now.year &&
+            local.month == now.month &&
+            local.day == now.day) {
+          // results sudah urut terbaru dulu: yang pertama ketemu
+          // hari ini adalah pengerjaan hari ini.
+          _dailyQuizTodayScore = r.skor;
+          _dailyQuizTodayTotal = r.totalSoal;
+          break;
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _loadTodayStudyMinutes() async {
     try {
       final userId = lessonRepository.supabaseService?.currentAuthUser?.id;
@@ -84,6 +115,17 @@ class LessonListViewModel extends ChangeNotifier {
   /// dimuat / kalau belum ada belajar hari ini.
   int _todayStudyMinutes = 0;
   int get todayStudyMinutes => _todayStudyMinutes;
+
+  /// Kuis harian HARI INI sudah dikerjakan atau belum (ronde 8) —
+  /// untuk status jujur di kartu kuis harian ("Sudah selesai hari
+  /// ini • Skor X/Y", tombol jadi "Latihan Lagi"). Diambil dari
+  /// quiz_results (lessonId 'daily_quiz_1' dengan tanggal hari ini).
+  /// null = belum dikerjakan hari ini (atau belum dimuat).
+  int? _dailyQuizTodayScore;
+  int? _dailyQuizTodayTotal;
+  int? get dailyQuizTodayScore => _dailyQuizTodayScore;
+  int? get dailyQuizTodayTotal => _dailyQuizTodayTotal;
+  bool get hasDoneDailyQuizToday => _dailyQuizTodayScore != null;
 
   /// Target harian (menit) — satu nilai dengan Profil, lihat
   /// DatabaseService.dailyTargetMinutes (15 menit).
@@ -209,6 +251,7 @@ class LessonListViewModel extends ChangeNotifier {
       // ini selalu tampil 0 menit walau Profil sudah mencatat 1-2
       // menit dari memori yang sama.
       await _loadTodayStudyMinutes();
+      await _loadDailyQuizToday();
 
       _isLoading = false;
       notifyListeners();

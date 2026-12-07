@@ -45,6 +45,10 @@ class PracticeEvaluation {
   /// False kalau XP gagal tersimpan ke database (layar hasil harus
   /// jujur, bukan menampilkan +XP seolah sudah tersimpan).
   final bool xpSaved;
+  /// True kalau kuis harian ini pengulangan di hari yang sama (latihan):
+  /// skor tetap tersimpan tapi XP 0. Layar hasil menampilkan catatan
+  /// ini supaya tidak berpura-pura itu pengerjaan pertama hari ini.
+  final bool isPracticeRepeat;
 
   const PracticeEvaluation({
     required this.id,
@@ -63,6 +67,7 @@ class PracticeEvaluation {
     required this.items,
     this.newBadges = const [],
     this.xpSaved = true,
+    this.isPracticeRepeat = false,
   });
 
   double get accuracyPercentage {

@@ -45,8 +45,10 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
   /// notifikasi streak / tantangan kuis palsu dengan bonus +20 XP.
   /// Selain 4 template pertama, ada template per lencana (Pelajar Abjad,
   /// Pelajar Angka, Penyapa Ramah, dst.) — masing-masing hanya tampil
-  /// kalau lencananya sudah didapat. Kalau database kosong atau offline,
-  /// tampilkan keadaan kosong.
+  /// kalau lencananya sudah didapat — dan template berbasis hitungan
+  /// ("Modul Kedua Selesai", "Semua Modul Selesai", "Kuis Harian
+  /// Selesai", "Kuis ke-10 Selesai") untuk capaian kedua dan seterusnya.
+  /// Kalau database kosong atau offline, tampilkan keadaan kosong.
   Future<void> _loadNotifications() async {
     List<Map<String, dynamic>> rows = [];
     try {
@@ -62,16 +64,30 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
     bool hasFinishedQuiz = false;
     bool hasPerfectQuiz = false;
     bool hasFinishedModule = false;
+    // Capaian berulang (ronde 7): sebelumnya tidak ada template untuk
+    // penyelesaian kuis/modul kedua dan seterusnya, jadi menyelesaikan
+    // kuis Angka dan kuis harian tidak menambah notifikasi apa pun.
+    // Hitungan di bawah dipakai kondisi shouldShow untuk template
+    // berbasis hitungan ("Modul Kedua Selesai", "Semua Modul Selesai",
+    // "Kuis Harian Selesai", "Kuis ke-10 Selesai").
+    int finishedModuleCount = 0;
+    int quizCount = 0;
+    bool hasDailyQuiz = false;
     try {
       final supabase = Provider.of<SupabaseService>(context, listen: false);
       final results = await supabase.getQuizResults();
       hasFinishedQuiz = results.isNotEmpty;
+      quizCount = results.length;
+      hasDailyQuiz =
+          results.any((r) => r.lessonId == 'daily_quiz_1');
       hasPerfectQuiz = results.any(
         (r) => r.totalSoal > 0 && r.skor >= r.totalSoal,
       );
       final progress = await supabase.getUserProgress();
       hasFinishedModule =
           progress.values.any((row) => row['selesai'] == true);
+      finishedModuleCount =
+          progress.values.where((row) => row['selesai'] == true).length;
     } catch (_) {}
 
     // Lencana yang sudah didapat pengguna — template notifikasi per lencana
@@ -91,6 +107,12 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
       if (t.contains('kuis pertama')) return hasFinishedQuiz;
       if (t.contains('modul pertama')) return hasFinishedModule;
       if (t.contains('selamat datang')) return true;
+      // Template berbasis hitungan (ronde 7): tampil sekali tiap
+      // capaian tercapai, tanpa duplikat (judul unik + dedup di bawah).
+      if (t.contains('modul kedua selesai')) return finishedModuleCount >= 2;
+      if (t.contains('semua modul selesai')) return finishedModuleCount >= 3;
+      if (t.contains('kuis harian selesai')) return hasDailyQuiz;
+      if (t.contains('kuis ke-10 selesai')) return quizCount >= 10;
       // Template lencana (judulnya sama dengan nama lencana): tampil hanya
       // kalau lencananya sudah didapat.
       return ownedBadges.any((b) => b.trim().toLowerCase() == t);

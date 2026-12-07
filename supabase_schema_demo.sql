@@ -715,7 +715,17 @@ insert into public.notifications (judul, isi, modul, aktif) values
   ('Penerjemah Pertama', 'Selamat! Lencana "Penerjemah Pertama" terbuka — kamu sudah memakai Penerjemah.', null, true),
   ('Streak 7 Hari', 'Hebat! Kamu sudah belajar 7 hari berturut-turut.', null, true),
   ('Streak 14 Hari', 'Hebat! Kamu sudah belajar 14 hari berturut-turut.', null, true),
-  ('Streak 30 Hari', 'Luar biasa! Kamu sudah belajar 30 hari berturut-turut.', null, true)
+  ('Streak 30 Hari', 'Luar biasa! Kamu sudah belajar 30 hari berturut-turut.', null, true),
+  -- Template berbasis hitungan (ditambah 7 Des 2026, ronde 7) — untuk
+  -- capaian kedua dan seterusnya, yang sebelumnya tidak punya template
+  -- sama sekali (lembar notifikasi hanya kenal "pertama kali" + per
+  -- lencana). Aplikasi menampilkan template ini sekali tiap capaian
+  -- tercapai (judul unik). Jalankan ulang file ini di SQL Editor supaya
+  -- template baru ini masuk ke tabel notifications.
+  ('Modul Kedua Selesai', 'Selamat! Kamu sudah menyelesaikan modul keduamu. Satu lagi menuju semua modul selesai.', null, true),
+  ('Semua Modul Selesai', 'Luar biasa! Semua modul sudah selesai. Kamu sudah menguasai Abjad, Angka, dan Sapaan.', null, true),
+  ('Kuis Harian Selesai', 'Selamat! Kamu sudah menyelesaikan kuis harian hari ini.', null, true),
+  ('Kuis ke-10 Selesai', 'Hebat! Kamu sudah menyelesaikan 10 kuis. Terus pertahankan semangat belajarmu.', null, true)
 on conflict (judul) do nothing;
 
 -- ==============================================================================

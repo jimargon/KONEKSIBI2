@@ -165,6 +165,23 @@ class _TranslatorContentState extends State<_TranslatorContent>
     }
   }
 
+  /// Menutup banner izin kamera (dari X). Dipanggil saat pointer
+  /// MENYENTUH X (Listener.onPointerDown) DAN saat ketukan X selesai
+  /// (onPressed) — jadi banner tertutup walau ketukan pertama "tidak
+  /// jadi": platform view kamera di Web (HtmlElementView video) kadang
+  /// menelan pointer-up sehingga gesture tap tidak pernah selesai dan
+  /// ketukan pertama terasa tidak menutup apa-apa. Penutupan juga
+  /// dicatat di view model supaya melekat walau State tampilan dibuat
+  /// ulang. Idempotent: menutup banner yang sudah tertutup tidak
+  /// melakukan apa-apa.
+  void _dismissCameraBanner() {
+    if (!mounted || _bannerDismissed) return;
+    setState(() => _bannerDismissed = true);
+    try {
+      context.read<TranslatorViewModel>().dismissCameraBanner();
+    } catch (_) {}
+  }
+
   /// Coba lagi izin kamera dari tombol "Aktifkan Izin Kamera" di
   /// banner: satu-satunya jalan yang boleh membuka lagi banner yang
   /// sudah ditutup. Feed dipasang ulang (key baru) supaya platform
@@ -175,6 +192,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
         _bannerDismissed = false;
         _cameraFeedKey++;
       });
+      try {
+        context.read<TranslatorViewModel>().resetCameraBannerDismissed();
+      } catch (_) {}
     }
     await _requestPermissionAndInitCamera();
   }
@@ -587,7 +607,8 @@ class _TranslatorContentState extends State<_TranslatorContent>
 
                     if (_cameraPermissionMessage != null &&
                         _cameraController == null &&
-                        !_bannerDismissed)
+                        !_bannerDismissed &&
+                        !vm.cameraBannerDismissed)
                       Center(
                         child: Container(
                           margin: const EdgeInsets.all(AppSpacing.md),
@@ -602,23 +623,33 @@ class _TranslatorContentState extends State<_TranslatorContent>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Align(
-                                alignment: Alignment.topRight,
-                                // Area ketuk normal (48x48): sebelumnya
-                                // padding nol + constraints kosong membuat
-                                // tombol X ini sangat kecil sehingga ketukan
-                                // sering tidak kena dan dialog terasa tidak
-                                // bisa ditutup.
-                                child: IconButton(
-                                  icon: const Icon(
-                                    Icons.close,
-                                    color: Colors.white70,
-                                    size: 20,
-                                  ),
-                                  tooltip: 'Tutup',
-                                  onPressed: () {
-                                    setState(() => _bannerDismissed = true);
-                                  },
+                              // Seluruh baris atas banner bisa diketuk
+                              // untuk menutup (area ketuk lebar, bukan
+                              // cuma ikon 20px): satu ketukan di mana pun
+                              // di baris ini menutup dialog. X sendiri
+                              // menutup saat pointer menyentuh (bukan
+                              // saat ketukan selesai) — lihat
+                              // _dismissCameraBanner.
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _dismissCameraBanner,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Listener(
+                                      onPointerDown: (_) =>
+                                          _dismissCameraBanner(),
+                                      child: IconButton(
+                                        icon: const Icon(
+                                          Icons.close,
+                                          color: Colors.white70,
+                                          size: 20,
+                                        ),
+                                        tooltip: 'Tutup',
+                                        onPressed: _dismissCameraBanner,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               Container(

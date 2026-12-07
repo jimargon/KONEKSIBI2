@@ -15,6 +15,14 @@ class TranslatorViewModel extends ChangeNotifier {
   bool _isOfflineMode = true;
   bool _isCameraActive = false;
   bool _isModelLoaded = false;
+  // Banner izin kamera sudah ditutup pengguna (X) — penutupan ini
+  // melekat selama halaman Penerjemah hidup (ronde 8). Sebelumnya
+  // penanda tutup hanya ada di State tampilan, jadi kalau State itu
+  // dibuat ulang (mis. pohon widget dibangun ulang) banner bisa muncul
+  // lagi walau sudah ditutup. Penanda di sini bertahan karena view
+  // model hidup lebih lama dari satu State tampilan. Hanya tombol
+  // "Aktifkan Izin Kamera" yang boleh membukanya lagi.
+  bool _cameraBannerDismissed = false;
   String? _cameraErrorMessage;
   String? _modelErrorMessage;
   String _currentWord = '...';
@@ -66,6 +74,22 @@ class TranslatorViewModel extends ChangeNotifier {
       _gestureDetectionService.isUsingRealServer;
   bool get isCameraActive => _isCameraActive;
   bool get isModelLoaded => _isModelLoaded;
+  bool get cameraBannerDismissed => _cameraBannerDismissed;
+
+  /// Menutup banner izin kamera (dari X). Satu-satunya jalan membuka
+  /// lagi adalah resetCameraBannerDismissed() lewat tombol
+  /// "Aktifkan Izin Kamera".
+  void dismissCameraBanner() {
+    if (_cameraBannerDismissed) return;
+    _cameraBannerDismissed = true;
+    notifyListeners();
+  }
+
+  void resetCameraBannerDismissed() {
+    if (!_cameraBannerDismissed) return;
+    _cameraBannerDismissed = false;
+    notifyListeners();
+  }
   String? get cameraErrorMessage => _cameraErrorMessage;
   String? get modelErrorMessage => _modelErrorMessage;
   String get currentWord => _currentWord;

@@ -1019,6 +1019,17 @@ class _ProfileContent extends StatelessWidget {
   }
 
   Widget _buildBadgesSection(BuildContext context, ProfileViewModel vm, UserProfileStats stats) {
+    // Grid menampilkan lencana terbuka yang dipilih tampil PLUS lencana
+    // yang masih terkunci (ronde 8): lencana terkunci tampil sebagai
+    // penanda — nama + syarat tetap terlihat, digelapkan + ikon gembok
+    // — supaya pengguna tahu dari halaman Profil lencana apa saja yang
+    // belum didapat. Sebelumnya grid hanya berisi lencana terbuka, jadi
+    // lencana terkunci tidak bisa dikenali namanya di sini. Lencana
+    // terbuka yang disembunyikan pengguna tetap tidak tampil.
+    final gridBadges = [
+      ...stats.badges,
+      ...stats.allBadges.where((b) => !b.isUnlocked),
+    ];
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
       decoration: BoxDecoration(
@@ -1098,7 +1109,7 @@ class _ProfileContent extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (stats.badges.isEmpty)
+          if (gridBadges.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -1116,24 +1127,33 @@ class _ProfileContent extends StatelessWidget {
               ),
             )
           else
-            GridView.builder(
-              itemCount: stats.badges.length,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: AppSpacing.sm,
-                mainAxisSpacing: AppSpacing.sm,
-                // Sel dibuat lebih tinggi (dulu 1.45): judul lencana
-                // sempat tidak terlihat di kartu grid pada lebar web —
-                // isi kartu lebih tinggi dari selnya sehingga teks di
-                // bawah terpotong, sementara di halaman "Lihat Semua"
-                // nama yang sama tampil normal.
-                childAspectRatio: 1.15,
-              ),
-              itemBuilder: (ctx, index) {
-                final badge = stats.badges[index];
-                return _badgeItem(badge);
+            // Di layar lebar, 2 kolom membuat tiap sel sangat lebar dan
+            // tinggi (rasio tetap) — isinya sedikit di atas, tengahnya
+            // kotak kosong yang besar. Di layar lebar pakai 4 kolom
+            // supaya kartu tetap proporsional seperti di HP (pola yang
+            // sama dengan grid statistik cepat di atas).
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth > 640;
+                return GridView.builder(
+                  itemCount: gridBadges.length,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: wide ? 4 : 2,
+                    crossAxisSpacing: AppSpacing.sm,
+                    mainAxisSpacing: AppSpacing.sm,
+                    // Sel dibuat lebih tinggi (dulu 1.45): judul lencana
+                    // sempat tidak terlihat di kartu grid pada lebar web —
+                    // isi kartu lebih tinggi dari selnya sehingga teks di
+                    // bawah terpotong, sementara di halaman "Lihat Semua"
+                    // nama yang sama tampil normal.
+                    childAspectRatio: wide ? 1.35 : 1.15,
+                  ),
+                  itemBuilder: (ctx, index) {
+                    return _badgeItem(gridBadges[index]);
+                  },
+                );
               },
             ),
         ],
@@ -1268,11 +1288,21 @@ class _ProfileContent extends StatelessWidget {
         iconBg = AppColors.secondaryFixed;
     }
 
+    // Lencana terkunci (ronde 8): nama + deskripsi/syarat TETAP
+    // tampil — digelapkan + ikon gembok + label 'Terkunci' — supaya
+    // pengguna tahu lencana apa yang belum didapat dan apa syaratnya.
+    // Sebelumnya _badgeItem tidak punya tampilan terkunci sama sekali.
+    final locked = !badge.isUnlocked;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
+        color: locked
+            ? AppColors.surfaceContainer
+            : AppColors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadius.md),
+        border: locked
+            ? Border.all(color: AppColors.outlineVariant)
+            : null,
       ),
       // Jangan pakai spaceBetween: kalau isi lebih tinggi dari sel,
       // teks di bawah (judul + deskripsi) terdorong ke tepi bawah
@@ -1289,21 +1319,31 @@ class _ProfileContent extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: iconBg,
+                  color: locked
+                      ? AppColors.surfaceContainerHigh
+                      : iconBg,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Icon(iconData, color: iconColor, size: 20),
+                child: Icon(
+                  locked ? Icons.lock_outline : iconData,
+                  color: locked ? AppColors.outline : iconColor,
+                  size: 20,
+                ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainer,
+                  color: locked
+                      ? AppColors.surfaceContainerHigh
+                      : AppColors.surfaceContainer,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
-                  badge.tier,
+                  locked ? 'Terkunci' : badge.tier,
                   style: AppTypography.labelSm.copyWith(
-                    color: iconColor,
+                    color: locked
+                        ? AppColors.onSurfaceVariant
+                        : iconColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1318,6 +1358,7 @@ class _ProfileContent extends StatelessWidget {
                 badge.title,
                 style: AppTypography.labelLg.copyWith(
                   fontWeight: FontWeight.bold,
+                  color: locked ? AppColors.onSurfaceVariant : null,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

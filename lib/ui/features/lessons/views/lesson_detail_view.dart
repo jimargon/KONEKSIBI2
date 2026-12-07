@@ -511,28 +511,47 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Flexible(
-                                child: TextButton.icon(
-                                  icon: const Icon(Icons.volume_up, size: 18, color: AppColors.primary),
-                                  label: const Text(
-                                    'Dengarkan Kata',
-                                    style: TextStyle(fontWeight: FontWeight.bold),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  onPressed: () async {
-                                    final ok = await context
-                                        .read<TtsService>()
-                                        .speak(currentSign?.label ?? '');
-                                    if (!ok && context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Suara belum tersedia di perangkat ini.',
-                                          ),
-                                        ),
-                                      );
-                                    }
+                                child: ValueListenableBuilder<bool>(
+                                  // Status bicara dari TtsService: selama suara
+                                  // sedang dibacakan, tombol menampilkan
+                                  // "Membacakan..." dan nonaktif — sebelumnya
+                                  // tidak ada tanda apa pun saat berbicara,
+                                  // jadi gagal diam-diam tidak terlihat.
+                                  valueListenable:
+                                      context.read<TtsService>().speaking,
+                                  builder: (context, isSpeaking, _) {
+                                    return TextButton.icon(
+                                      icon: const Icon(Icons.volume_up,
+                                          size: 18,
+                                          color: AppColors.primary),
+                                      label: Text(
+                                        isSpeaking
+                                            ? 'Membacakan...'
+                                            : 'Dengarkan Kata',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onPressed: isSpeaking
+                                          ? null
+                                          : () async {
+                                              final ok = await context
+                                                  .read<TtsService>()
+                                                  .speak(
+                                                      currentSign?.label ?? '');
+                                              if (!ok && context.mounted) {
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Suara belum tersedia di perangkat ini.',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                    );
                                   },
                                 ),
                               ),
@@ -851,44 +870,57 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                       ),
                     ),
 
-                    // Tombol "Tandai Selesai" yang selalu terlihat selama
-                    // modul belum selesai. Sebelumnya tombol ini cuma
-                    // muncul sebagai label bar bawah di isyarat TERAKHIR,
-                    // jadi pengguna yang belum sampai ujung tidak pernah
-                    // melihatnya. Memakai jalur markCompleted yang sudah
-                    // ada (simpan progres 100% + lencana Langkah Perdana /
-                    // Modul Pertama Selesai).
-                    if (!viewModel.isCompleted)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.md),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.check_circle_outline, size: 18),
-                            label: const Text('Tandai Selesai'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(color: AppColors.primary),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppRadius.pill),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            onPressed: () async {
-                              await viewModel.markCompleted();
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
-                                    backgroundColor: AppColors.primary,
-                                  ),
-                                );
-                                Navigator.of(context).pop();
-                              }
-                            },
+                    // Tombol "Tandai Selesai" SELALU terlihat — sebelumnya
+                    // tombol ini disembunyikan kalau modul sudah selesai
+                    // (if (!isCompleted)), jadi akun yang sudah 100% di
+                    // semua modul tidak pernah melihatnya di pelajaran
+                    // mana pun. Kalau modul sudah selesai, tombolnya
+                    // tampil nonaktif sebagai penanda ("Modul sudah
+                    // selesai ✓"). Setelah ditekan, halaman TIDAK langsung
+                    // ditutup — sebelumnya Navigator.pop() langsung jalan
+                    // sehingga SnackBar hampir tidak sempat terlihat.
+                    // Sekarang tombolnya berubah jadi keadaan selesai di
+                    // halaman ini juga (isCompleted jadi true).
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: Icon(
+                            viewModel.isCompleted
+                                ? Icons.check_circle
+                                : Icons.check_circle_outline,
+                            size: 18,
                           ),
+                          label: Text(
+                            viewModel.isCompleted
+                                ? 'Modul sudah selesai ✓'
+                                : 'Tandai Selesai',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                          onPressed: viewModel.isCompleted
+                              ? null
+                              : () async {
+                                  await viewModel.markCompleted();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
+                                        backgroundColor: AppColors.primary,
+                                      ),
+                                    );
+                                  }
+                                },
                         ),
                       ),
+                    ),
 
                     const SizedBox(height: AppSpacing.lg),
                   ],
@@ -923,26 +955,33 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: PrimaryButton(
-                        label: viewModel.hasNext ? 'Lanjut Isyarat' : 'Tandai Selesai ✓',
+                        label: viewModel.hasNext
+                            ? 'Lanjut Isyarat'
+                            : (viewModel.isCompleted
+                                ? 'Modul Selesai ✓'
+                                : 'Tandai Selesai ✓'),
                         icon: viewModel.hasNext ? Icons.arrow_forward : Icons.check_circle_outline,
-                        onPressed: () async {
-                        if (viewModel.hasNext) {
-                          viewModel.nextSign();
-                        } else {
-                          await viewModel.markCompleted();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
-                                backgroundColor: AppColors.primary,
-                              ),
-                            );
-                            Navigator.of(context).pop();
-                          }
-                        }
-                      },
+                        // Isyarat terakhir + modul sudah selesai: tombol
+                        // nonaktif (bukan hilang). Isyarat terakhir + modul
+                        // belum selesai: tandai selesai tanpa menutup
+                        // halaman, supaya SnackBar sempat terlihat.
+                        onPressed: viewModel.hasNext
+                            ? () => viewModel.nextSign()
+                            : (viewModel.isCompleted
+                                ? null
+                                : () async {
+                                    await viewModel.markCompleted();
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
+                                          backgroundColor: AppColors.primary,
+                                        ),
+                                      );
+                                    }
+                                  }),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

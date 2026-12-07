@@ -917,15 +917,26 @@ class _DictionaryViewState extends State<DictionaryView> {
                                   visualDensity: VisualDensity.compact,
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  onPressed: () {
+                                  onPressed: () async {
                                     if (isFav) {
                                       _showDeleteConfirmDialog(context, vm, sign);
                                     } else {
-                                      vm.saveSign(sign.id);
+                                      // Tunggu hasil simpan dulu, baru tampilkan toast
+                                      // sesuai hasil sebenarnya — sebelumnya toast
+                                      // "disimpan" langsung tampil tanpa await,
+                                      // padahal penyimpanannya bisa gagal (throw
+                                      // SQLite di Web). Toast kedua juga berbohong
+                                      // karena saveSign adalah toggle (ketukan
+                                      // kedua menghapus, tapi toast bilang
+                                      // "disimpan").
+                                      final saved = await vm.saveSign(sign.id);
+                                      if (!context.mounted) return;
                                       ScaffoldMessenger.of(context).hideCurrentSnackBar();
                                       ScaffoldMessenger.of(context).showSnackBar(
                                         SnackBar(
-                                          content: Text('"${sign.label}" disimpan ke kamus.'),
+                                          content: Text(saved
+                                              ? '"${sign.label}" disimpan ke kamus.'
+                                              : 'Gagal menyimpan "${sign.label}". Coba lagi.'),
                                           duration: const Duration(seconds: 2),
                                         ),
                                       );

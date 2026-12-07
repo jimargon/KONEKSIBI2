@@ -151,6 +151,18 @@ class ProfileViewModel extends ChangeNotifier {
   }
 
   Future<void> _refreshStatsUnsafe() async {
+    // 0. Sinkronisasi lencana dulu: lencana yang syaratnya sudah
+    //    terpenuhi tapi belum tercatat (mis. 'Bookmark Pertama' dari
+    //    bookmark yang sudah tersimpan) ikut kebuka saat Profil dibuka.
+    //    Sebelumnya backfill ini hanya jalan lewat _saveQuizInBackground
+    //    setelah kuis selesai, jadi lencana baru kebuka setelah kuis
+    //    berikutnya, bukan saat aksinya dilakukan.
+    if (supabaseService != null) {
+      try {
+        await supabaseService!.syncEarnedBadges();
+      } catch (_) {}
+    }
+
     // 1. Profil + lencana dari database Supabase, diambil PARALEL.
     //    Sebelumnya berurutan satu per satu sehingga Profil lama
     //    dimuat; sekarang sekali jalan dan jauh lebih cepat.

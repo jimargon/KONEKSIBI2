@@ -104,8 +104,15 @@ class DictionaryRepository {
 
   final Map<String, String> _inMemoryNotes = {};
 
-  /// Create: Simpan kata ke daftar kamus tersimpan
-  Future<void> saveSign(String signId, {String? catatan}) async {
+  /// Create: Simpan kata ke daftar kamus tersimpan.
+  /// Mengembalikan true kalau isyarat ini sekarang tersimpan, false kalau
+  /// gagal disimpan. Toggle SharedPreferences dulu, lalu Supabase, lalu
+  /// SQLite — langkah SQLite dibungkus try/catch karena di Web sqflite
+  /// tidak punya implementasi (pubspec tidak ada sqflite_common_ffi_web)
+  /// dan MissingPluginException-nya dulu melempar sampai ke pemanggil,
+  /// sehingga UI Kamus tidak pernah diperbarui walau bookmark sudah
+  /// tersimpan di SharedPreferences + Supabase.
+  Future<bool> saveSign(String signId, {String? catatan}) async {
     if (catatan != null && catatan.isNotEmpty) {
       _inMemoryNotes[signId] = catatan;
     }
@@ -117,8 +124,14 @@ class DictionaryRepository {
       } catch (_) {}
     }
     if (databaseService != null) {
-      await databaseService!.insertSavedSign(userId, signId, catatan: catatan);
+      try {
+        await databaseService!.insertSavedSign(userId, signId, catatan: catatan);
+      } catch (_) {
+        // Web: SQLite tidak tersedia — SharedPreferences + Supabase sudah
+        // menyimpan, jadi jangan gagalkan seluruh penyimpanan.
+      }
     }
+    return isBookmarked(signId);
   }
 
   /// Read: Mengambil daftar kosakata tersimpan
@@ -155,7 +168,11 @@ class DictionaryRepository {
     _inMemoryNotes[signId] = catatan;
     final userId = storage.getUser()?.id ?? 'guest';
     if (databaseService != null) {
-      await databaseService!.updateSavedSignNote(userId, signId, catatan);
+      try {
+        await databaseService!.updateSavedSignNote(userId, signId, catatan);
+      } catch (_) {
+        // Web: SQLite tidak tersedia — catatan di memori sudah disimpan.
+      }
     }
   }
 
@@ -176,7 +193,12 @@ class DictionaryRepository {
       } catch (_) {}
     }
     if (databaseService != null) {
-      await databaseService!.deleteSavedSign(userId, signId);
+      try {
+        await databaseService!.deleteSavedSign(userId, signId);
+      } catch (_) {
+        // Web: SQLite tidak tersedia — SharedPreferences + Supabase sudah
+        // menghapus, jadi jangan gagalkan seluruh penghapusan.
+      }
     }
   }
 
@@ -199,16 +221,28 @@ class DictionaryRepository {
   Future<bool> toggleBookmark(String signId) async {
     final willSave = !isBookmarked(signId);
     if (willSave) {
-      await saveSign(signId);
+      // Simpan dulu; kalau penyimpanannya gagal, pemberian lencana di
+      // bawah tetap dicoba — jangan biarkan satu langkah yang gagal
+      // membatalkan lencana. Lencana hanya diberikan kalau bookmark
+      // benar-benar tersimpan (saved == true).
+      bool saved = false;
+      try {
+        saved = await saveSign(signId);
+      } catch (_) {
+        saved = isBookmarked(signId);
+      }
       // Lencana "Bookmark Pertama" diberikan saat bookmark benar-benar
       // tersimpan. Sebelumnya tidak ada jalur yang memberikannya, jadi
       // lencana ini tidak pernah terbuka walau sudah berkali-kali menyimpan.
-      if (supabaseService != null) {
+      // Sebelumnya pemberian ini ada SETELAH await saveSign tanpa
+      // try/catch sendiri — karena saveSign melempar di Web (throw
+      // SQLite), pemberian lencana tidak pernah tercapai saat menyimpan.
+      if (saved && supabaseService != null) {
         try {
           await supabaseService!.awardBadge('Bookmark Pertama');
         } catch (_) {}
       }
-      return true;
+      return saved;
     } else {
       await deleteSavedSign(signId);
       return false;

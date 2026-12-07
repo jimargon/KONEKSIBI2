@@ -82,7 +82,33 @@ class LessonRepository {
     final lessons = await _enrichLessonSigns(
       dtos.map((dto) => dto.toDomain()).toList(),
     );
-    return _deduplicateLessons(lessons, completedIds);
+    return _deduplicateLessons(_sortSignsByLabel(lessons), completedIds);
+  }
+
+  /// Urutkan isyarat di dalam tiap modul berdasarkan label (huruf A–Z,
+  /// lalu angka 0–9, lalu sapaan alfabetis). Sebelumnya urutan isyarat
+  /// tidak ditentukan di mana pun: embed signs(*) di Supabase tidak punya
+  /// ORDER BY dan PK signs adalah UUID acak, jadi isyarat pertama modul
+  /// mana pun bisa apa saja tiap kali dimuat (pernah '0' jadi isyarat
+  /// pertama modul Abjad). Pengurutan di sini tidak memindahkan isyarat
+  /// antar modul — hanya menertibkan urutan di dalam modulnya sendiri.
+  static List<Lesson> _sortSignsByLabel(List<Lesson> lessons) {
+    int compareLabels(String a, String b) {
+      final la = a.trim().toLowerCase();
+      final lb = b.trim().toLowerCase();
+      final aIsDigit =
+          la.isNotEmpty && la.codeUnitAt(0) >= 48 && la.codeUnitAt(0) <= 57;
+      final bIsDigit =
+          lb.isNotEmpty && lb.codeUnitAt(0) >= 48 && lb.codeUnitAt(0) <= 57;
+      if (aIsDigit != bIsDigit) return aIsDigit ? 1 : -1;
+      return la.compareTo(lb);
+    }
+
+    return lessons.map((lesson) {
+      final sorted = [...lesson.signs]
+        ..sort((x, y) => compareLabels(x.label, y.label));
+      return lesson.copyWith(signs: sorted);
+    }).toList();
   }
 
   /// Menyamakan data isyarat pelajaran dengan tabel signs (sumber yang sama

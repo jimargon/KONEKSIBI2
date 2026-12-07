@@ -297,14 +297,26 @@ class SupabaseService {
     final user = currentAuthUser;
     if (user == null) return {'xp': 0, 'level': 1, 'streak': 0, 'saved': 0};
     await ensureProfile();
+    // Simpan streak ke cache lokal juga: Beranda menampilkan cache ini
+    // sebagai cadangan sebelum fetchLessons selesai — sebelumnya cache
+    // tidak pernah diperbarui oleh recordStudyDay, jadi Beranda sempat
+    // menampilkan streak basi (1 Hari) padahal hasil kuis dan Profil
+    // sudah 2 Hari.
+    Future<void> cacheStreak(int streak) async {
+      try {
+        await _storage.setDailyStreak(streak);
+      } catch (_) {}
+    }
     try {
       final res = await _client.rpc('tambah_xp', params: {'p_xp': xpToAdd});
       if (res is List && res.isNotEmpty) {
         final row = res.first as Map<String, dynamic>;
+        final streak = int.tryParse(row['streak']?.toString() ?? '') ?? 0;
+        await cacheStreak(streak);
         return {
           'xp': int.tryParse(row['xp']?.toString() ?? '') ?? 0,
           'level': int.tryParse(row['level']?.toString() ?? '') ?? 1,
-          'streak': int.tryParse(row['streak']?.toString() ?? '') ?? 0,
+          'streak': streak,
           'saved': 1,
         };
       }
@@ -338,6 +350,7 @@ class SupabaseService {
         'streak': streak,
         'progres': progres,
       }).eq('id', user.id);
+      await cacheStreak(streak);
       return {
         'xp': xp,
         'level': levelForXp(xp),
@@ -347,10 +360,13 @@ class SupabaseService {
     } catch (e) {
       debugPrint('recordStudyDay: jalur cadangan gagal: $e');
       final current = await getProfile();
+      final streak =
+          int.tryParse(current?['streak']?.toString() ?? '0') ?? 0;
+      await cacheStreak(streak);
       return {
         'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
         'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
-        'streak': int.tryParse(current?['streak']?.toString() ?? '0') ?? 0,
+        'streak': streak,
         'saved': 0,
       };
     }

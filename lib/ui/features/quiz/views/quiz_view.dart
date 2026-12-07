@@ -404,6 +404,15 @@ class _QuizContentState extends State<_QuizContent> {
       debugPrint('Simpan XP kuis di belakang layar gagal: $e');
     }
 
+    // Beri tahu layar lebih awal: streak dan XP sudah tersimpan di
+    // langkah 1, jadi Beranda tidak perlu menunggu seluruh rantai
+    // (simpan hasil, lencana, progres, sinkronisasi lencana) selesai
+    // sebelum memuat ulang dari Supabase. Sebelumnya notifyChanged()
+    // baru dipanggil di akhir rantai, sehingga Beranda sempat
+    // menampilkan streak lama (1 Hari) padahal hasil kuis dan Profil
+    // sudah 2 Hari. Pemberitahuan akhir di langkah 6 tetap ada.
+    ProfileSync.notifyChanged();
+
     // 2. Hasil kuis + lencana kuis, paralel (tidak saling tergantung).
     await Future.wait([
       () async {

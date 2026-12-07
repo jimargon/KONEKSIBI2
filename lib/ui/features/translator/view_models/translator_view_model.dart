@@ -47,6 +47,19 @@ class TranslatorViewModel extends ChangeNotifier {
   /// bisa menunjukkan mode yang berlawanan.
   String get modeLabel => _isOfflineMode ? 'Offline' : 'Online';
 
+  /// Label pill mode yang jujur soal model: sebelumnya pill selalu
+  /// menulis "Mode Offline Aktif" (murni posisi toggle) padahal banner
+  /// di bawahnya bilang "Model offline belum ada" — keduanya benar
+  /// sendiri-sendiri tapi bertentangan kalau ditampilkan bersamaan.
+  /// Sekarang kata "Aktif" tidak dipakai kalau modenya offline tapi
+  /// modelnya tidak ada.
+  String get modePillLabel {
+    if (_isOfflineMode && !_isModelLoaded) {
+      return 'Mode Offline — belum ada model';
+    }
+    return 'Mode $modeLabel Aktif';
+  }
+
   /// Deteksi live nyata hanya ada kalau layanan deteksi memakai server
   /// sungguhan. Kalau tidak, hasil live harus tetap kosong.
   bool get isLiveDetectionAvailable =>
@@ -110,9 +123,11 @@ class TranslatorViewModel extends ChangeNotifier {
     // _isModelLoaded tidak lagi dipaksa true di mode Online.
     if (_isOfflineMode) {
       _loadOfflineModel();
-      _currentContextSentence = _isSentenceMode
-          ? 'Mode Offline aktif: memproses kalimat di perangkat.'
-          : 'Mode Offline aktif: memproses isyarat di perangkat.';
+      // Jujur: mode Offline dipilih bukan berarti deteksi jalan — belum
+      // ada model offline yang terpasang, jadi deteksi belum bisa jalan.
+      // Sebelumnya kalimat ini mengklaim "memproses isyarat di perangkat".
+      _currentContextSentence =
+          'Mode Offline dipilih, tapi belum ada model offline yang terpasang — deteksi belum bisa jalan.';
     } else {
       _modelErrorMessage = null;
       _isModelLoaded = false;

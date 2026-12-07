@@ -444,7 +444,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                         SnackBar(
                           content: Text(
                             vm.isOfflineMode
-                                ? 'Mode Offline aktif: pemrosesan di perangkat'
+                                ? 'Mode Offline dipilih, tapi belum ada model offline yang terpasang — deteksi belum bisa jalan.'
                                 : 'Mode Online aktif: hasil dari server (kalau server terhubung)',
                           ),
                           duration: const Duration(seconds: 2),
@@ -454,10 +454,10 @@ class _TranslatorContentState extends State<_TranslatorContent>
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     child: Tooltip(
                       message: vm.isOfflineMode
-                          ? 'Mode Offline aktif: pemrosesan di perangkat. Ketuk untuk beralih ke Mode Online.'
+                          ? 'Mode Offline dipilih, tapi belum ada model yang terpasang. Ketuk untuk beralih ke Mode Online.'
                           : 'Mode Online aktif: hasil dari server. Ketuk untuk beralih ke Mode Offline.',
                       child: OverlayBadgeChip(
-                        label: 'Mode ${vm.modeLabel} Aktif',
+                        label: vm.modePillLabel,
                         dotColor: vm.isOfflineMode
                             ? AppColors.successGreen
                             : AppColors.primary,

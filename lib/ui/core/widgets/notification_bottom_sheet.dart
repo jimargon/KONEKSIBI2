@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../data/models/quiz_result_dto.dart';
 import '../../../data/services/local_storage_service.dart';
 import '../../../data/services/supabase_service.dart';
 import '../../features/lessons/views/lesson_list_view.dart';
@@ -73,9 +74,12 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
     int finishedModuleCount = 0;
     int quizCount = 0;
     bool hasDailyQuiz = false;
+    // Daftar hasil kuis dipakai juga untuk item notifikasi per
+    // penyelesaian kuis (ronde 8), jadi disimpan di luar try.
+    List<QuizResultDto> results = [];
     try {
       final supabase = Provider.of<SupabaseService>(context, listen: false);
-      final results = await supabase.getQuizResults();
+      results = await supabase.getQuizResults();
       hasFinishedQuiz = results.isNotEmpty;
       quizCount = results.length;
       hasDailyQuiz =
@@ -124,10 +128,56 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
       readIds = storage.getReadNotificationIds();
     } catch (_) {}
 
+    // Satu notifikasi untuk TIAP penyelesaian kuis (ronde 8).
+    // Sebelumnya menyelesaikan kuis tidak menambah notifikasi apa pun
+    // kalau semua template "pertama kali" + per lencana + berbasis
+    // hitungan sudah pernah tampil — tidak ada peristiwa "kuis
+    // selesai" untuk kuis kedua dan seterusnya. Sekarang tiap baris
+    // quiz_results jadi satu item dengan id stabil 'quiz_<id>': satu
+    // penyelesaian = satu notifikasi, tanpa duplikat saat reload
+    // (barisnya cuma satu di database) dan tanpa duplikat saat lembar
+    // dibuka berkali-kali. Status dibaca tersimpan per id di
+    // LocalStorage, sama seperti template. Item terbaru tampil paling
+    // atas (getQuizResults sudah urut terbaru dulu).
+    final lessonKategoriById = <String, String>{};
+    try {
+      final supabase = Provider.of<SupabaseService>(context, listen: false);
+      final lessons = await supabase.getLessons();
+      for (final l in lessons) {
+        lessonKategoriById[l.id.toString()] = l.kategori;
+      }
+    } catch (_) {}
+    final quizItems = <_NotificationItem>[];
+    {
+      final seenQuizIds = <String>{};
+      for (final r in results) {
+        final itemId = 'quiz_${r.id}';
+        if (!seenQuizIds.add(itemId)) continue;
+        final isDaily = r.lessonId == 'daily_quiz_1';
+        final kategori = lessonKategoriById[r.lessonId];
+        final label = isDaily
+            ? 'Kuis Harian'
+            : (kategori == null || kategori.isEmpty
+                ? 'Kuis Modul'
+                : 'Kuis Modul $kategori');
+        quizItems.add(_NotificationItem(
+          id: itemId,
+          title: 'Kuis Selesai',
+          message:
+              '$label \u2014 ${r.skor}/${r.totalSoal} benar \u2022 ${_formatShortDate(r.waktu)}',
+          time: '',
+          icon: Icons.quiz_outlined,
+          iconColor: AppColors.primary,
+          isUnread: !readIds.contains(itemId),
+          lessonId: r.lessonId,
+        ));
+      }
+    }
+
     if (!mounted) return;
     setState(() {
       final seenTitles = <String>{};
-      _notifications = rows.where((row) {
+      final templateItems = rows.where((row) {
         final title = row['judul']?.toString() ?? '';
         if (!shouldShow(title)) return false;
         return seenTitles.add(title.trim().toLowerCase());
@@ -143,6 +193,8 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
           isUnread: !readIds.contains(id),
         );
       }).toList();
+      // Item per kuis di atas (terbaru dulu), lalu template.
+      _notifications = [...quizItems, ...templateItems];
       _isLoading = false;
     });
   }
@@ -173,6 +225,26 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
     if (!mounted) return;
     setState(() => item.isUnread = false);
     Navigator.of(context).pop();
+    // Item per penyelesaian kuis (ronde 8) membawa lessonId-nya:
+    // kuis harian dibuka ke kuis harian, kuis modul dibuka ke daftar
+    // Belajar (bukan ke kuis harian seperti template 'Kuis ...').
+    if (item.lessonId == 'daily_quiz_1') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const QuizView(
+            chapterTitle: 'Tantangan Harian',
+            lessonId: 'daily_quiz_1',
+          ),
+        ),
+      );
+      return;
+    }
+    if (item.lessonId.isNotEmpty) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LessonListView()),
+      );
+      return;
+    }
     final title = item.title.toLowerCase();
     if (title.contains('kuis')) {
       await Navigator.of(context).push(
@@ -392,6 +464,17 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
   }
 }
 
+/// Format tanggal pendek Indonesia, mis. '7 Des 2026'.
+String _formatShortDate(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '';
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
 class _NotificationItem {
   final String id;
   final String title;
@@ -400,6 +483,10 @@ class _NotificationItem {
   final IconData icon;
   final Color iconColor;
   bool isUnread;
+  // Id pelajaran untuk item per penyelesaian kuis (ronde 8): dipakai
+  // _openNotification untuk membuka tempat yang tepat. Kosong untuk
+  // item template (navigasi ikut judul seperti sebelumnya).
+  final String lessonId;
 
   _NotificationItem({
     required this.id,
@@ -409,5 +496,6 @@ class _NotificationItem {
     required this.icon,
     required this.iconColor,
     required this.isUnread,
+    this.lessonId = '',
   });
 }

@@ -186,6 +186,37 @@ class _PracticeResultContent extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                    // Pengulangan kuis harian di hari yang sama adalah
+                    // latihan (ronde 8): skor tetap tersimpan, tapi XP 0.
+                    // Tulis jujur di layar hasil — jangan tampilkan
+                    // "+60 XP" seolah itu pengerjaan pertama hari ini.
+                    if (eval.isPracticeRepeat) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.info_outline,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Latihan: kuis harian hari ini sudah kamu selesaikan sebelumnya, jadi pengulangan ini tidak menambah XP. Skor tetap tersimpan.',
+                                style: AppTypography.bodyMd.copyWith(
+                                  color: AppColors.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     // 1. Celebration Hero Card
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.lg),

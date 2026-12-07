@@ -151,13 +151,16 @@ class _QuizContentState extends State<_QuizContent> {
     } catch (_) {}
 
     // Nilai lokal untuk layar hasil (dihitung dari satu batch baca).
-    final earnedXp = vm.earnedXp;
+    final rawEarnedXp = vm.earnedXp;
     final correctCount = vm.correctCount;
     final wrongCount = vm.wrongCount;
     final totalSoal = vm.questions.length;
     final elapsedSeconds = vm.elapsedSeconds;
     int localStreak = 0;
     final predictedBadges = <String>[];
+    // Apakah kuis harian ini pengulangan di hari yang sama (latihan,
+    // bukan pengerjaan pertama hari ini)? Diisi dari batch di bawah.
+    bool isDailyPracticeRepeat = false;
 
     if (supabase != null) {
       try {
@@ -171,6 +174,21 @@ class _QuizContentState extends State<_QuizContent> {
         final before = batch[0] as Map<String, dynamic>?;
         final ownedBadges = batch[1] as Set<String>;
         final priorResults = batch[2] as List<QuizResultDto>;
+        // Kuis harian sudah dikerjakan hari ini? priorResults belum
+        // berisi kuis yang baru selesai ini, jadi cocok untuk
+        // mendeteksi pengulangan hari ini.
+        if (widget.lessonId == 'daily_quiz_1') {
+          final now = DateTime.now();
+          isDailyPracticeRepeat = priorResults.any((r) {
+            if (r.lessonId != 'daily_quiz_1') return false;
+            final when = DateTime.tryParse(r.waktu);
+            if (when == null) return false;
+            final local = when.toLocal();
+            return local.year == now.year &&
+                local.month == now.month &&
+                local.day == now.day;
+          });
+        }
         final priorProgress =
             batch[3] as Map<String, Map<String, dynamic>>;
         final lessons = batch[4] as List<LessonDto>;
@@ -255,6 +273,15 @@ class _QuizContentState extends State<_QuizContent> {
       }
     }
 
+    // Kuis harian: hanya pengerjaan PERTAMA hari ini yang dapat XP
+    // (ronde 8). Pengulangan di hari yang sama adalah latihan: skor
+    // tetap tersimpan dan streak tetap berjalan (recordStudyDay tetap
+    // dipanggil, tambah_xp(0) tetap mencatat hari belajar), tapi XP 0
+    // — supaya kuis harian tidak bisa diulang-ulang untuk menaikkan
+    // XP. Aturan ini juga ditulis di kartu kuis harian ("Latihan
+    // Lagi") dan di layar hasil.
+    final earnedXp = isDailyPracticeRepeat ? 0 : rawEarnedXp;
+
     // Waktu belajar kuis ini dicatat lewat penghitung sesi
     // (StudySessionTracker) yang sudah berjalan sejak pengguna masuk — flush
     // dulu supaya detik kuis tercatat sekarang juga, bukan menunggu tick
@@ -323,6 +350,7 @@ class _QuizContentState extends State<_QuizContent> {
       recommendationSign: recommendationSign,
       newBadges: predictedBadges,
       xpSaved: true,
+      isPracticeRepeat: isDailyPracticeRepeat,
       items: vm.questions.asMap().entries.map((entry) {
         final idx = entry.key;
         final q = entry.value;

@@ -82,6 +82,21 @@ class QuizViewModel extends ChangeNotifier {
     }).toList();
   }
 
+  /// Satu soal per isyarat: buang soal kedua dan seterusnya yang
+  /// menanyakan isyarat yang sama (bandingkan signWord yang
+  /// dinormalisasi). Sebelumnya dedup hanya memakai ID baris soal,
+  /// padahal seed punya 3 baris berbeda untuk HALO dan 3 untuk TERIMA
+  /// KASIH — semuanya lolos dedup dan kuis harian jadi berisi HALO ×3
+  /// dan TERIMA KASIH ×3. Urutan pertama yang menang dipertahankan.
+  static List<QuizQuestion> _deduplicateBySign(
+    List<QuizQuestion> questions,
+  ) {
+    final seen = <String>{};
+    return questions.where((q) {
+      return seen.add(q.signWord.trim().toUpperCase());
+    }).toList();
+  }
+
   /// Muat soal dari bank soal di database (tabel quiz_questions).
   /// Satu bank soal dipakai kuis modul dan kuis harian, supaya tidak
   /// ada lagi 5 soal yang sama diulang di dua tempat.
@@ -118,8 +133,16 @@ class QuizViewModel extends ChangeNotifier {
         // yang punya konten. Isi pengganti diambil dari modul yang sama
         // dulu, baru dari bank soal lain. Jangan karang deskripsi baru
         // untuk isyarat yang belum tervalidasi (mis. Angka 6, 9 dan
-        // frasa "Di dekat pelipis").
-        final answerable = questions.where(_isAnswerable).toList();
+        // frasa "Di dekat pelipis"). Satu soal per isyarat: soal kedua
+        // yang menanyakan isyarat yang sama dibuang (lihat
+        // _deduplicateBySign) — kalau bank tidak cukup untuk N isyarat
+        // berbeda, jumlah soal berkurang secara jujur (mis. kuis harian
+        // jadi 6 soal berbeda) daripada mengulang isyarat yang sama.
+        final answerable =
+            _deduplicateBySign(questions.where(_isAnswerable).toList());
+        final usedSignWords = answerable
+            .map((q) => q.signWord.trim().toUpperCase())
+            .toSet();
         final dropped = questions.length - answerable.length;
         if (dropped > 0) {
           final usedIds = answerable.map((q) => q.id).toSet();
@@ -141,11 +164,20 @@ class QuizViewModel extends ChangeNotifier {
             orderedRows.map(_fromRow).toList(),
             byLabel,
           )
-              .where((q) => _isAnswerable(q) && !usedIds.contains(q.id))
+              .where(
+                (q) =>
+                    _isAnswerable(q) &&
+                    !usedIds.contains(q.id) &&
+                    !usedSignWords
+                        .contains(q.signWord.trim().toUpperCase()),
+              )
               .take(dropped)
               .toList();
           answerable.addAll(replacements);
         }
+        // Acak urutan akhir supaya soal tidak selalu berpola sama tiap
+        // kali kuis dibuka — sebelumnya urutan soal = urutan baris DB.
+        answerable.shuffle();
         vm._questions = answerable;
       } catch (_) {}
     }

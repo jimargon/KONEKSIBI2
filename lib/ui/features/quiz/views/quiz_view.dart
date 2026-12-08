@@ -180,7 +180,13 @@ class _QuizContentState extends State<_QuizContent> {
         if (widget.lessonId == 'daily_quiz_1') {
           final now = DateTime.now();
           isDailyPracticeRepeat = priorResults.any((r) {
-            if (r.lessonId != 'daily_quiz_1') return false;
+            // Kuis harian dikenali dari quiz_id (lihat SupabaseService:
+            // lesson_id hasil kuis harian adalah UUID baris lesson
+            // "Kuis Harian", quiz_id-nya 'daily_quiz_1').
+            if (r.quizId != 'daily_quiz_1' &&
+                r.lessonId != 'daily_quiz_1') {
+              return false;
+            }
             final when = DateTime.tryParse(r.waktu);
             if (when == null) return false;
             final local = when.toLocal();
@@ -1044,7 +1050,12 @@ class _QuizContentState extends State<_QuizContent> {
                         ),
                       );
                     }),
-                    const SizedBox(height: 80),
+                    // Jeda 80 px di bawah pilihan dihapus: tombol
+                    // "Periksa Jawaban" berada DI LUAR area scroll
+                    // (di bawah Expanded), jadi jeda ini hanya membuat
+                    // konten lebih tinggi dari viewport dan memaksa
+                    // scroll — makin sering scroll, makin sering ketukan
+                    // pilihan dianggap geseran dan tidak terpilih.
                   ],
                 ),
               ),
@@ -1200,12 +1211,29 @@ class _QuizContentState extends State<_QuizContent> {
                         },
                       ),
                   ] else ...[
+                    // Tombol SELALU aktif: sebelumnya tombol nonaktif
+                    // (alpha 0.5, masih terlihat seperti tombol biasa)
+                    // sampai ada pilihan — ketukan pada tombol nonaktif
+                    // tidak menghasilkan apa-apa tanpa pesan, dan ketukan
+                    // pada pilihan kadang hilang karena dianggap geseran
+                    // scroll, jadi "Periksa Jawaban" terasa butuh 2-4
+                    // ketukan. Sekarang ketukan tanpa pilihan menampilkan
+                    // petunjuk "Pilih jawaban dulu".
                     PrimaryButton(
                       label: 'Periksa Jawaban',
                       icon: Icons.check,
-                      onPressed: vm.selectedOptionIndex == null
-                          ? null
-                          : vm.checkAnswer,
+                      onPressed: () {
+                        if (vm.selectedOptionIndex == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Pilih jawaban dulu yuk!'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                          return;
+                        }
+                        vm.checkAnswer();
+                      },
                     ),
                   ],
                 ],

@@ -32,6 +32,37 @@ class LocalStorageService {
     return await _prefs.setInt(_keyDailyStreak, days);
   }
 
+  // --- Waktu belajar hari ini (tahan reload di Web) ---
+
+  static const String _keyStudySecondsToday = 'key_study_seconds_today';
+  static const String _keyStudySecondsDate = 'key_study_seconds_date';
+
+  /// Kunci tanggal hari ini (lokal, yyyy-MM-dd) untuk pasangan kunci
+  /// di atas.
+  static String _todayKey() {
+    final now = DateTime.now();
+    final mm = now.month.toString().padLeft(2, '0');
+    final dd = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$mm-$dd';
+  }
+
+  /// Detik belajar yang tercatat HARI INI. Dipakai UserRepository
+  /// saat SQLite tidak tersedia (Web): tanpa ini waktu belajar hanya
+  /// hidup di memori sesi dan kembali ke 0 setiap reload. Kalau
+  /// tanggal yang tersimpan bukan hari ini, kembalikan 0 (hari baru
+  /// mulai dari nol lagi).
+  int getStudySecondsToday() {
+    final date = _prefs.getString(_keyStudySecondsDate);
+    if (date != _todayKey()) return 0;
+    return _prefs.getInt(_keyStudySecondsToday) ?? 0;
+  }
+
+  Future<bool> setStudySecondsToday(int seconds) async {
+    final ok = await _prefs.setInt(_keyStudySecondsToday, seconds);
+    if (!ok) return false;
+    return await _prefs.setString(_keyStudySecondsDate, _todayKey());
+  }
+
   // --- Notifikasi yang sudah dibaca ---
 
   static const String _keyReadNotifications = 'key_read_notifications';

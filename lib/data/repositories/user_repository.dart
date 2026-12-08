@@ -1,12 +1,20 @@
 import 'package:sqflite/sqflite.dart';
 import '../../domain/models/user.dart';
 import '../services/database_service.dart';
+import '../services/local_storage_service.dart';
 
 /// Repository untuk mengelola persistensi data pengguna di SQLite
 class UserRepository {
   final DatabaseService databaseService;
 
-  UserRepository({required this.databaseService});
+  /// Penyimpanan lokal (SharedPreferences) untuk waktu belajar hari
+  /// ini. Dipakai saat SQLite tidak tersedia (Web) supaya detik
+  /// belajar tidak hilang saat reload. Boleh null (mis. di tes):
+  /// kalau null, perilaku kembali seperti sebelumnya (memori sesi
+  /// saja).
+  final LocalStorageService? storage;
+
+  UserRepository({required this.databaseService, this.storage});
 
   Future<void> saveUser(User user) async {
     final db = await databaseService.database;
@@ -79,6 +87,34 @@ class UserRepository {
   int _inMemoryWeeklySeconds = 0;
   int _inMemoryTargetMinutes = DatabaseService.dailyTargetMinutes;
   bool _inMemoryTargetMet = false;
+  bool _studySecondsLoaded = false;
+
+  /// Muat detik belajar hari ini yang tersimpan (SharedPreferences)
+  /// ke memori, sekali per hidup aplikasi. Tanpa ini, reload membuat
+  /// UserRepository baru dengan _inMemoryWeeklySeconds = 0 dan waktu
+  /// belajar kembali ke 0 — padahal detiknya sudah tercatat.
+  Future<void> _ensureStudySecondsLoaded() async {
+    if (_studySecondsLoaded) return;
+    _studySecondsLoaded = true;
+    try {
+      final stored = storage?.getStudySecondsToday() ?? 0;
+      if (stored > _inMemoryWeeklySeconds) {
+        _inMemoryWeeklySeconds = stored;
+      }
+      _inMemoryTargetMet =
+          _inMemoryWeeklySeconds >= _inMemoryTargetMinutes * 60;
+    } catch (_) {}
+  }
+
+  /// Simpan detik belajar hari ini supaya tahan reload (Web).
+  /// Dipanggil setiap kali detik bertambah (flush 30 detik dari
+  /// StudySessionTracker + saat kuis selesai), jadi kerugian terburuk
+  /// kalau tab ditutup mendadak adalah < 30 detik.
+  Future<void> _persistStudySecondsToday() async {
+    try {
+      await storage?.setStudySecondsToday(_inMemoryWeeklySeconds);
+    } catch (_) {}
+  }
 
   /// Mencatat durasi belajar pengguna
   Future<Map<String, dynamic>> recordStudyTime({
@@ -88,6 +124,7 @@ class UserRepository {
     int targetMinutes = DatabaseService.dailyTargetMinutes,
     DateTime? customDate,
   }) async {
+    await _ensureStudySecondsLoaded();
     try {
       final res = await databaseService.recordStudyTime(
         userId: userId,
@@ -101,10 +138,12 @@ class UserRepository {
       _inMemoryWeeklySeconds += durationSeconds;
       _inMemoryTargetMinutes = targetMinutes;
       _inMemoryTargetMet = res['targetMet'] as bool;
+      await _persistStudySecondsToday();
       return res;
     } catch (_) {
       _inMemoryWeeklySeconds += durationSeconds;
       _inMemoryTargetMet = (_inMemoryWeeklySeconds >= _inMemoryTargetMinutes * 60);
+      await _persistStudySecondsToday();
       return {
         'currentStreak': _inMemoryStreak,
         'maxStreak': _inMemoryMaxStreak,
@@ -116,6 +155,10 @@ class UserRepository {
 
   /// Mengambil statistik waktu belajar mingguan dan target harian
   Future<Map<String, dynamic>> getWeeklyStudyStats(String userId, {DateTime? customNow}) async {
+    // Muat dulu detik hari ini yang tersimpan, supaya jalur fallback
+    // Web (catch di bawah) mengembalikan angka yang tahan reload,
+    // bukan 0 dari memori sesi yang baru dibuat.
+    await _ensureStudySecondsLoaded();
     try {
       return await databaseService.getWeeklyStudyStats(userId, customNow: customNow);
     } catch (_) {

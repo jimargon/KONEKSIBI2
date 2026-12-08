@@ -18,7 +18,12 @@ void main() async {
   final localStorageService = LocalStorageService(prefs);
   final databaseService = DatabaseService();
   await databaseService.migrateFromLocalStorage(localStorageService);
-  final userRepository = UserRepository(databaseService: databaseService);
+  final userRepository = UserRepository(
+    databaseService: databaseService,
+    // Supaya waktu belajar hari ini tersimpan di SharedPreferences
+    // dan tahan reload di Web (lihat UserRepository).
+    storage: localStorageService,
+  );
   final apiClient = ApiClient();
 
   // 2. Inisialisasi Supabase (Opsi A) jika URL telah dikonfigurasi

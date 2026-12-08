@@ -474,13 +474,23 @@ end $$;
 -- ==============================================================================
 -- SEED DATA AWAL — MODUL (lessons)
 -- 3 modul untuk demo, id tetap sama seperti di supabase_schema.sql yang lama
--- supaya data signs yang sudah ada tetap terhubung.
+-- supaya data signs yang sudah ada tetap terhubung. Ditambah 1 baris
+-- "Kuis Harian" (bukan modul) sebagai target foreign key hasil kuis harian.
 -- ==============================================================================
 insert into public.lessons (id, kategori, judul, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - Z)', 1),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka Dasar (0 - 9)', 2),
-  ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3)
+  ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3),
+  ('44444444-4444-4444-4444-444444444444', 'Kuis Harian', 'Kuis Harian', 4)
 on conflict (id) do nothing;
+
+-- Baris "Kuis Harian" di atas BUKAN modul: tidak ada isyarat dan aplikasi
+-- menyaringnya dari daftar Belajar (LessonRepository). Baris ini hanya
+-- target foreign key quiz_results.lesson_id untuk hasil kuis harian —
+-- sebelumnya aplikasi memakai UUID kosong 00000000-... yang tidak ada di
+-- tabel ini, jadi INSERT hasil kuis harian selalu gagal dan tidak ada
+-- baris kuis harian yang pernah tersimpan. WAJIB menjalankan ulang file
+-- ini supaya barisnya ada; tanpa itu kuis harian tetap tidak tersimpan.
 
 -- Perluas judul modul lama ke cakupan penuh (A-Z dan 0-9). Aman dijalankan
 -- ulang; kalau judulnya sudah baru, update ini tidak mengubah apa-apa.

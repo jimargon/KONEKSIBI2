@@ -44,7 +44,13 @@ class LessonListViewModel extends ChangeNotifier {
       final results = await supabase.getQuizResults();
       final now = DateTime.now();
       for (final r in results) {
-        if (r.lessonId != 'daily_quiz_1') continue;
+        // Kuis harian dikenali dari quiz_id (lihat SupabaseService:
+        // lesson_id hasil kuis harian adalah UUID baris lesson
+        // "Kuis Harian", quiz_id-nya 'daily_quiz_1'). Cek lessonId
+        // juga dipertahankan untuk baris lama (kalau ada).
+        if (r.quizId != 'daily_quiz_1' && r.lessonId != 'daily_quiz_1') {
+          continue;
+        }
         final when = DateTime.tryParse(r.waktu);
         if (when == null) continue;
         final local = when.toLocal();

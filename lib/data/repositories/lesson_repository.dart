@@ -82,7 +82,13 @@ class LessonRepository {
     final lessons = await _enrichLessonSigns(
       dtos.map((dto) => dto.toDomain()).toList(),
     );
-    return _deduplicateLessons(_sortSignsByLabel(lessons), completedIds);
+    // Baris lesson "Kuis Harian" hanya target foreign key untuk
+    // hasil kuis harian (quiz_results.lesson_id) — bukan modul, jadi
+    // jangan tampilkan sebagai kartu modul di Belajar.
+    final modules = lessons
+        .where((l) => l.kategori.toLowerCase() != 'kuis harian')
+        .toList();
+    return _deduplicateLessons(_sortSignsByLabel(modules), completedIds);
   }
 
   /// Urutkan isyarat di dalam tiap modul berdasarkan label (huruf A–Z,

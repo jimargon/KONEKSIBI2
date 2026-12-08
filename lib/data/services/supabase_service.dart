@@ -160,14 +160,20 @@ class SupabaseService {
     ).hasMatch(value);
   }
 
-  /// UUID kosong untuk kuis harian: lesson_id di tabel quiz_results
-  /// bertipe UUID dan wajib diisi, sementara kuis harian memakai
-  /// lessonId 'daily_quiz_1' (bukan UUID). Hasil kuis harian tetap
-  /// dicatat dengan UUID ini (quiz_id menyimpan 'daily_quiz_1'
-  /// aslinya), supaya notifikasi "Kuis Pertama Selesai" dan lencana
-  /// juga muncul untuk kuis harian.
+  /// ID baris lesson "Kuis Harian" di tabel lessons (seed
+  /// supabase_schema_demo.sql, id 44444444-...): dipakai sebagai
+  /// lesson_id hasil kuis harian, supaya INSERT tidak melanggar
+  /// foreign key quiz_results.lesson_id -> lessons(id).
+  /// Sebelumnya dipakai UUID kosong 00000000-... yang TIDAK ADA di
+  /// tabel lessons, jadi INSERT hasil kuis harian selalu gagal (dan
+  /// gagalnya ditelan catch diam-diam) — tidak ada baris kuis harian
+  /// yang pernah tersimpan, kartu Beranda tidak pernah menampilkan
+  /// "Sudah selesai hari ini", pengulangan kuis harian selalu dapat
+  /// XP penuh, dan kuis harian tidak pernah muncul di notifikasi.
+  /// Baris lesson ini wajib ada di database: jalankan ulang
+  /// supabase_schema_demo.sql.
   static const String _dailyQuizLessonId =
-      '00000000-0000-0000-0000-000000000000';
+      '44444444-4444-4444-4444-444444444444';
 
   Future<QuizResultDto> saveQuizResult(QuizResultDto result) async {
     final user = currentAuthUser;
@@ -184,11 +190,23 @@ class SupabaseService {
       if (user != null) 'user_id': user.id,
     };
 
-    final inserted = await _client
-        .from('quiz_results')
-        .insert(payload)
-        .select()
-        .single();
+    // Jangan telan kegagalan simpan diam-diam: kegagalan INSERT
+    // hasil kuis harian pernah tidak ketahuan dua ronde (lesson_id
+    // UUID kosong melanggar FK). Log yang jelas + lempar lagi supaya
+    // pemanggil tahu simpan gagal, bukan mengira sudah tersimpan.
+    late final Map<String, dynamic> inserted;
+    try {
+      inserted = await _client
+          .from('quiz_results')
+          .insert(payload)
+          .select()
+          .single();
+    } catch (e) {
+      debugPrint(
+        'saveQuizResult GAGAL (lessonId=$lessonId, quizId=${result.quizId}): $e',
+      );
+      rethrow;
+    }
 
     return QuizResultDto(
       id: inserted['id'].toString(),
@@ -222,6 +240,12 @@ class SupabaseService {
         skor: int.tryParse(map['skor'].toString()) ?? 0,
         totalSoal: int.tryParse(map['total_soal'].toString()) ?? 0,
         waktu: map['created_at'].toString(),
+        // quiz_id WAJIB dipetakan: kuis harian dikenali dari
+        // quiz_id 'daily_quiz_1' — lesson_id-nya adalah UUID baris
+        // lesson "Kuis Harian", bukan 'daily_quiz_1'. Sebelumnya
+        // kolom ini dibuang di sini, jadi semua pengecekan kuis
+        // harian (lessonId == 'daily_quiz_1') selalu gagal.
+        quizId: map['quiz_id']?.toString(),
       );
     }).toList();
   }

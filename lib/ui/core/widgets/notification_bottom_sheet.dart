@@ -82,8 +82,13 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
       results = await supabase.getQuizResults();
       hasFinishedQuiz = results.isNotEmpty;
       quizCount = results.length;
-      hasDailyQuiz =
-          results.any((r) => r.lessonId == 'daily_quiz_1');
+      // Kuis harian dikenali dari quiz_id (bukan lessonId): hasil
+      // kuis harian tersimpan dengan lesson_id UUID baris lesson
+      // "Kuis Harian" dan quiz_id 'daily_quiz_1'. Cek lessonId juga
+      // dipertahankan untuk baris lama (kalau ada).
+      hasDailyQuiz = results.any(
+        (r) => r.quizId == 'daily_quiz_1' || r.lessonId == 'daily_quiz_1',
+      );
       hasPerfectQuiz = results.any(
         (r) => r.totalSoal > 0 && r.skor >= r.totalSoal,
       );
@@ -153,7 +158,8 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
       for (final r in results) {
         final itemId = 'quiz_${r.id}';
         if (!seenQuizIds.add(itemId)) continue;
-        final isDaily = r.lessonId == 'daily_quiz_1';
+        final isDaily = r.quizId == 'daily_quiz_1' ||
+            r.lessonId == 'daily_quiz_1';
         final kategori = lessonKategoriById[r.lessonId];
         final label = isDaily
             ? 'Kuis Harian'
@@ -164,12 +170,13 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
           id: itemId,
           title: 'Kuis Selesai',
           message:
-              '$label \u2014 ${r.skor}/${r.totalSoal} benar \u2022 ${_formatShortDate(r.waktu)}',
+              '$label \u2014 ${r.skor}/${r.totalSoal} benar \u2022 ${_formatShortDateTime(r.waktu)}',
           time: '',
           icon: Icons.quiz_outlined,
           iconColor: AppColors.primary,
           isUnread: !readIds.contains(itemId),
           lessonId: r.lessonId,
+          quizId: r.quizId ?? '',
         ));
       }
     }
@@ -228,7 +235,7 @@ class _NotificationBottomSheetState extends State<NotificationBottomSheet> {
     // Item per penyelesaian kuis (ronde 8) membawa lessonId-nya:
     // kuis harian dibuka ke kuis harian, kuis modul dibuka ke daftar
     // Belajar (bukan ke kuis harian seperti template 'Kuis ...').
-    if (item.lessonId == 'daily_quiz_1') {
+    if (item.quizId == 'daily_quiz_1' || item.lessonId == 'daily_quiz_1') {
       await Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => const QuizView(
@@ -475,6 +482,19 @@ String _formatShortDate(String iso) {
   return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
+/// Format tanggal + jam pendek Indonesia, mis. '7 Des 2026 • 15:58'.
+/// Dipakai pesan notifikasi per penyelesaian kuis: dua penyelesaian
+/// modul yang sama dengan skor sama di hari yang sama sebelumnya
+/// tampil identik (pesan hanya memakai tanggal) dan terlihat seperti
+/// duplikat — dengan jamnya, keduanya bisa dibedakan.
+String _formatShortDateTime(String iso) {
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return '';
+  final hh = d.hour.toString().padLeft(2, '0');
+  final mm = d.minute.toString().padLeft(2, '0');
+  return '${_formatShortDate(iso)} • $hh:$mm';
+}
+
 class _NotificationItem {
   final String id;
   final String title;
@@ -487,6 +507,10 @@ class _NotificationItem {
   // _openNotification untuk membuka tempat yang tepat. Kosong untuk
   // item template (navigasi ikut judul seperti sebelumnya).
   final String lessonId;
+  // Id kuis (kolom quiz_id, mis. 'daily_quiz_1'): dipakai untuk
+  // mengenali item kuis harian — lessonId hasil kuis harian adalah
+  // UUID baris lesson "Kuis Harian", bukan 'daily_quiz_1'.
+  final String quizId;
 
   _NotificationItem({
     required this.id,
@@ -497,5 +521,6 @@ class _NotificationItem {
     required this.iconColor,
     required this.isUnread,
     this.lessonId = '',
+    this.quizId = '',
   });
 }

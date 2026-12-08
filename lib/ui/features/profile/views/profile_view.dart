@@ -447,7 +447,11 @@ class _ProfileContent extends StatelessWidget {
       mainAxisSpacing: AppSpacing.sm,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.45,
+      // Tinggi tetap, bukan dari lebar layar: childAspectRatio membuat
+      // tinggi sel = lebar ÷ rasio, jadi di layar lebar kartu setinggi
+      // ~316 px padahal isinya cuma ~120 px (kosong ~62%). Dengan
+      // mainAxisExtent, tinggi kartu selalu ~132 px di layar apa pun.
+      mainAxisExtent: 132,
       children: [
         // 1. Total XP
         _metricCard(
@@ -1143,12 +1147,13 @@ class _ProfileContent extends StatelessWidget {
                     crossAxisCount: wide ? 4 : 2,
                     crossAxisSpacing: AppSpacing.sm,
                     mainAxisSpacing: AppSpacing.sm,
-                    // Sel dibuat lebih tinggi (dulu 1.45): judul lencana
-                    // sempat tidak terlihat di kartu grid pada lebar web —
-                    // isi kartu lebih tinggi dari selnya sehingga teks di
-                    // bawah terpotong, sementara di halaman "Lihat Semua"
-                    // nama yang sama tampil normal.
-                    childAspectRatio: wide ? 1.35 : 1.15,
+                    // Tinggi tetap, bukan dari lebar layar: childAspectRatio
+                    // membuat tinggi sel = lebar ÷ rasio — di layar lebar
+                    // sel setinggi ~339 px padahal isinya cuma ~134 px
+                    // (kosong ~61%). Ronde 8 sempat mengubah rasio ke
+                    // arah yang salah (1.15 → 1.35 = sel makin tinggi).
+                    // Dengan mainAxisExtent, tinggi kartu selalu ~150 px.
+                    mainAxisExtent: 150,
                   ),
                   itemBuilder: (ctx, index) {
                     return _badgeItem(gridBadges[index]);

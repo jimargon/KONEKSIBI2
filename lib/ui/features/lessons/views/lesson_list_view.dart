@@ -387,8 +387,15 @@ class _LessonListViewState extends State<LessonListView> {
                         // Menit hari ini (live, sumber yang sama
                         // dengan Profil) / target harian 15 menit.
                         // Sebelumnya selalu tampil '0 / 15 Menit'.
+                        // Selama data belum dimuat (headerLoaded false),
+                        // tampilkan '…' — jangan angka 0, supaya sesaat
+                        // setelah reload tidak terlihat seperti ke-reset.
                         children: [
-                          TextSpan(text: '${vm.todayStudyMinutes} '),
+                          TextSpan(
+                            text: vm.headerLoaded
+                                ? '${vm.todayStudyMinutes} '
+                                : '… ',
+                          ),
                           TextSpan(
                             text: '/ ${vm.dailyTargetMinutes} Menit',
                             style: const TextStyle(
@@ -419,9 +426,14 @@ class _LessonListViewState extends State<LessonListView> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      vm.todayStudyMinutes >= vm.dailyTargetMinutes
-                          ? 'Target harian tercapai!'
-                          : '${vm.dailyTargetMinutes - vm.todayStudyMinutes} menit lagi menuju target harian!',
+                      // Selama data belum dimuat, jangan tulis
+                      // "15 menit lagi" (angka awal) — tulis sedang
+                      // memuat, supaya tidak terlihat seperti ke-reset.
+                      !vm.headerLoaded
+                          ? 'Memuat progres hari ini…'
+                          : vm.todayStudyMinutes >= vm.dailyTargetMinutes
+                              ? 'Target harian tercapai!'
+                              : '${vm.dailyTargetMinutes - vm.todayStudyMinutes} menit lagi menuju target harian!',
                       style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
                     ),
                     Text(
@@ -803,7 +815,14 @@ class _LessonListViewState extends State<LessonListView> {
                 size: 20,
               ),
               label: Text(
-                doneToday ? 'Latihan Lagi' : 'Mulai Kuis Sekarang',
+                // Selama status hari ini belum dimuat, jangan tulis
+                // "Mulai Kuis Sekarang" (nilai awal) — tombol
+                // dinonaktifkan dengan label "Memuat…" sampai data tiba.
+                !viewModel.headerLoaded
+                    ? 'Memuat…'
+                    : doneToday
+                        ? 'Latihan Lagi'
+                        : 'Mulai Kuis Sekarang',
                 style: AppTypography.labelMd.copyWith(
                   fontWeight: FontWeight.bold,
                   color: AppColors.onSecondary,
@@ -818,16 +837,18 @@ class _LessonListViewState extends State<LessonListView> {
                 ),
                 elevation: 0,
               ),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const QuizView(
-                      chapterTitle: 'Tantangan Harian',
-                      lessonId: 'daily_quiz_1',
-                    ),
-                  ),
-                );
-              },
+              onPressed: !viewModel.headerLoaded
+                  ? null
+                  : () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const QuizView(
+                            chapterTitle: 'Tantangan Harian',
+                            lessonId: 'daily_quiz_1',
+                          ),
+                        ),
+                      );
+                    },
             ),
           ),
           if (doneToday) ...[

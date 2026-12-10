@@ -133,6 +133,15 @@ class LessonListViewModel extends ChangeNotifier {
   int? get dailyQuizTodayTotal => _dailyQuizTodayTotal;
   bool get hasDoneDailyQuizToday => _dailyQuizTodayScore != null;
 
+  /// True kalau menit hari ini + status kuis harian sudah dimuat sekali
+  /// dari Supabase. Sebelum itu, Beranda JANGAN menampilkan nilai awal
+  /// (0/15, "Mulai Kuis Sekarang") — sesaat setelah reload, nilai awal
+  /// itu sempat tampil beberapa detik sebelum data tiba dan terlihat
+  /// seperti ke-reset, padahal datanya tidak hilang. Sama polanya dengan
+  /// streakLoaded untuk pill streak di atas. (Ronde 11.)
+  bool _headerLoaded = false;
+  bool get headerLoaded => _headerLoaded;
+
   /// Target harian (menit) — satu nilai dengan Profil, lihat
   /// DatabaseService.dailyTargetMinutes (15 menit).
   int get dailyTargetMinutes => DatabaseService.dailyTargetMinutes;
@@ -258,6 +267,9 @@ class LessonListViewModel extends ChangeNotifier {
       // menit dari memori yang sama.
       await _loadTodayStudyMinutes();
       await _loadDailyQuizToday();
+      // Menit hari ini + status kuis harian sudah dimuat: Beranda boleh
+      // menampilkan angkanya (lihat headerLoaded).
+      _headerLoaded = true;
 
       _isLoading = false;
       notifyListeners();
@@ -267,6 +279,9 @@ class LessonListViewModel extends ChangeNotifier {
       }
     } catch (e) {
       _isLoading = false;
+      // Gagal memuat: jangan biarkan Beranda menampilkan "Memuat…"
+      // selamanya — tampilkan nilai awal seperti sebelumnya.
+      _headerLoaded = true;
       _errorMessage = 'Gagal memuat materi: ${e.toString()}';
       notifyListeners();
     }

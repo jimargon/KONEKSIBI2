@@ -297,6 +297,11 @@ class QuizViewModel extends ChangeNotifier {
 
   void selectOption(int index) {
     if (_isAnswerChecked) return;
+    // Jangan beri tahu pendengar dua kali untuk pilihan yang sama:
+    // ketukan pada kartu pilihan bisa sampai lewat dua jalur
+    // (InkWell dan Listener di quiz_view.dart) — memilih pilihan yang
+    // sama tidak perlu membangun ulang layar dua kali.
+    if (_selectedOptionIndex == index) return;
     _selectedOptionIndex = index;
     _userAnswers[_currentIndex] = index;
     notifyListeners();

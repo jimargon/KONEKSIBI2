@@ -38,8 +38,13 @@ class SignDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void togglePlay() {
-    _isPlaying = !_isPlaying;
+  /// Atur status putar/jeda secara eksplisit (bukan toggle): dipakai
+  /// pemutar video supaya tombol play di bilah bawah, ketukan pada
+  /// video, dan putar-otomatis semuanya membaca/mengubah satu status
+  /// yang sama.
+  void setPlaying(bool value) {
+    if (_isPlaying == value) return;
+    _isPlaying = value;
     notifyListeners();
   }
 

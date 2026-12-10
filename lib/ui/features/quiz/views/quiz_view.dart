@@ -154,6 +154,12 @@ class _QuizContentState extends State<_QuizContent> {
   /// atau soal dijawab / berganti.
   bool _showNoAnswerHint = false;
 
+  /// Posisi pointer-down per kartu pilihan (kunci: id pointer).
+  /// Dipakai Listener pada kartu pilihan supaya ketukan tetap memilih
+  /// jawaban walau recognizer geser ikut berebut pointer yang sama
+  /// (lihat komentar pada Listener di bawah).
+  final Map<int, Offset> _optionPointerDown = {};
+
   /// Selesai kuis: simpan hasil ke database (quiz_results) dan progres
   /// modul, lalu BERI TAHU semua layar (Profil, Belajar, Beranda)
   /// supaya angkanya langsung berubah tanpa perlu pindah halaman atau
@@ -859,9 +865,43 @@ class _QuizContentState extends State<_QuizContent> {
                         );
                       }
 
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Material(
+                      // Listener: jaring pengaman ketukan kartu pilihan.
+                      // Ronde 11 hanya membuat klik MOUSE tidak bisa
+                      // dianggap awal geseran (lihat _QuizScrollBehavior
+                      // di atas). Di layar sentuh / trackpad, recognizer
+                      // geser scroll masih ikut berebut pointer yang
+                      // sama — ketukan yang sedikit bergeser dianggap
+                      // geseran, pilihan tidak terpilih, lalu ketukan
+                      // "Periksa Jawaban" berikutnya hanya menampilkan
+                      // petunjuk "Pilih jawaban dulu yuk!" (dan tercatat
+                      // "butuh 2 ketukan"). Listener menerima event
+                      // pointer mentah di luar arena gesture: kalau
+                      // pointer naik tidak jauh dari posisi turunnya,
+                      // itu ketukan — pilih jawaban ini, apa pun kata
+                      // arena. Kalau pointer digeser jauh (pengguna
+                      // memang menggulir), jangan pilih apa-apa.
+                      // InkWell di bawah tetap jadi jalur utama (efek
+                      // ripple + mouse); pilihan yang sama tidak
+                      // dibangun ulang dua kali (guard di selectOption).
+                      return Listener(
+                        onPointerDown: (event) {
+                          _optionPointerDown[event.pointer] = event.position;
+                        },
+                        onPointerUp: (event) {
+                          final down =
+                              _optionPointerDown.remove(event.pointer);
+                          if (down == null || vm.isAnswerChecked) return;
+                          if ((event.position - down).distance < 24) {
+                            vm.selectOption(index);
+                          }
+                        },
+                        onPointerCancel: (event) {
+                          _optionPointerDown.remove(event.pointer);
+                        },
+                        child: Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Material(
                           color: bgColor,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -931,6 +971,7 @@ class _QuizContentState extends State<_QuizContent> {
                               ),
                             ),
                           ),
+                        ),
                         ),
                       );
                     }),
@@ -1030,28 +1071,36 @@ class _QuizContentState extends State<_QuizContent> {
                   // Petunjuk inline "Pilih jawaban dulu yuk!": tampil
                   // DI ATAS tombol dan tidak pernah menutupi tombol
                   // (akar masalah 1 — lihat komentar di atas Container).
-                  if (_showNoAnswerHint && !vm.isAnswerChecked) ...[
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.info_outline,
-                          size: 18,
-                          color: AppColors.primary,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            'Pilih jawaban dulu yuk!',
-                            style: AppTypography.labelMd.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                  ],
+                  // Ruangnya dicadangkan TETAP supaya tombol dan isi
+                  // soal tidak pernah bergeser saat petunjuk muncul /
+                  // hilang — di layar kecil, area scroll menyusut saat
+                  // petunjuk muncul dan isi soal bisa melompat, lalu
+                  // ketukan berikutnya meleset dari sasaran.
+                  SizedBox(
+                    height: 20,
+                    child: (_showNoAnswerHint && !vm.isAnswerChecked)
+                        ? Row(
+                            children: [
+                              const Icon(
+                                Icons.info_outline,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  'Pilih jawaban dulu yuk!',
+                                  style: AppTypography.labelMd.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
                   // Selama hasil disimpan, tombol diganti indikator
                   // loading supaya ketukan pertama langsung terlihat
                   // dan tidak diketuk dua kali.

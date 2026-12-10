@@ -19,10 +19,44 @@ class LocalStorageService {
   static const String _keyBookmarkedSigns = 'key_bookmarked_signs';
 
   // --- Bookmark Kamus ---
+  // Kunci per akun: bookmark dan pelajaran selesai disimpan per
+  // pengguna yang sedang login (id pengguna ditambahkan ke kunci),
+  // supaya akun baru / akun lain di perangkat yang sama TIDAK
+  // mewarisi bintang dan progres akun sebelumnya. Sebelumnya
+  // kuncinya sama untuk semua akun, jadi akun baru langsung
+  // menampilkan bintang + modul 100% milik akun lama (ditemukan
+  // 10 Des 2026 pada akun Muse Test 4). Kalau belum ada pengguna
+  // yang login, dipakai kunci lama (tanpa akhiran).
+
+  String _perUserKey(String base) {
+    final userId = getUser()?.id;
+    if (userId == null || userId.isEmpty) return base;
+    return '${base}_$userId';
+  }
+
+  String get _bookmarksKey => _perUserKey(_keyBookmarkedSigns);
+  String get _completedLessonsKey => _perUserKey(_keyCompletedLessons);
 
   Set<String> getBookmarkedSignIds() {
-    final list = _prefs.getStringList(_keyBookmarkedSigns);
+    final list = _prefs.getStringList(_bookmarksKey);
     return list != null ? list.toSet() : <String>{};
+  }
+
+  /// Tulis ulang seluruh daftar bookmark akun yang sedang login.
+  /// Dipakai saat masuk/daftar untuk menyelaraskan cache lokal
+  /// dengan tabel bookmarks di Supabase (sumber data per akun).
+  Future<bool> replaceBookmarkedSignIds(Set<String> ids) async {
+    return await _prefs.setStringList(_bookmarksKey, ids.toList());
+  }
+
+  /// Tulis ulang seluruh daftar pelajaran selesai akun yang
+  /// sedang login. Dipakai saat masuk/daftar untuk menyelaraskan
+  /// cache lokal dengan tabel user_progress di Supabase.
+  Future<bool> replaceCompletedLessonIds(Set<String> ids) async {
+    return await _prefs.setStringList(
+      _completedLessonsKey,
+      ids.toList(),
+    );
   }
 
   bool isSignBookmarked(String signId) {
@@ -36,7 +70,7 @@ class LocalStorageService {
     } else {
       set.add(signId);
     }
-    return await _prefs.setStringList(_keyBookmarkedSigns, set.toList());
+    return await _prefs.setStringList(_bookmarksKey, set.toList());
   }
 
   // --- Onboarding ---
@@ -118,11 +152,14 @@ class LocalStorageService {
   Future<bool> markLessonCompleted(String lessonId) async {
     final completed = getCompletedLessonIds();
     completed.add(lessonId);
-    return await _prefs.setStringList(_keyCompletedLessons, completed.toList());
+    return await _prefs.setStringList(
+      _completedLessonsKey,
+      completed.toList(),
+    );
   }
 
   Set<String> getCompletedLessonIds() {
-    final list = _prefs.getStringList(_keyCompletedLessons);
+    final list = _prefs.getStringList(_completedLessonsKey);
     return list != null ? list.toSet() : <String>{};
   }
 

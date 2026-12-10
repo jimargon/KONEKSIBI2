@@ -52,6 +52,7 @@ class SupabaseService {
 
     await _storage.saveUser(userDto);
     await ensureProfile(nama: nama);
+    await _syncLocalAccountData();
     return userDto;
   }
 
@@ -98,12 +99,33 @@ class SupabaseService {
 
     await _storage.saveUser(userDto);
     await ensureProfile(nama: nama);
+    await _syncLocalAccountData();
     return userDto;
   }
 
   Future<void> signOut() async {
     await _client.auth.signOut();
     await _storage.clearSession();
+  }
+
+  /// Selaraskan cache lokal per akun (bintang Kamus + pelajaran
+  /// selesai) dengan data Supabase milik pengguna yang baru masuk /
+  /// mendaftar. Tanpa ini, cache lokal di perangkat ini masih berisi
+  /// data akun sebelumnya, jadi akun baru langsung menampilkan
+  /// bintang dan progres akun lama. Server yang menang: kalau
+  /// pengambilan data gagal (mis. offline), cache lokal dibiarkan
+  /// apa adanya dan proses masuk tetap berhasil.
+  Future<void> _syncLocalAccountData() async {
+    try {
+      final bookmarked = await getBookmarkedSignIds();
+      await _storage.replaceBookmarkedSignIds(bookmarked);
+      final progress = await getUserProgress();
+      final done = <String>{
+        for (final entry in progress.entries)
+          if (entry.value['selesai'] == true) entry.key,
+      };
+      await _storage.replaceCompletedLessonIds(done);
+    } catch (_) {}
   }
 
   // --- 2. Materi Pelajaran (/lessons) & Cache Offline ---

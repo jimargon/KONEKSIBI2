@@ -80,7 +80,9 @@ class _EditProfileViewState extends State<EditProfileView> {
 
   String? _validatePhone(String? value) {
     final text = (value ?? '').trim();
-    if (text.isEmpty) return 'Nomor HP harus diisi.';
+    // Nomor HP BOLEH KOSONG saat mengedit (mis. hanya ganti nama).
+    // Kalau diisi, formatnya tetap dicek di bawah.
+    if (text.isEmpty) return null;
     final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length < 9) {
       return 'Nomor HP kurang lengkap (minimal 9 angka).';
@@ -283,7 +285,7 @@ class _EditProfileForm extends StatelessWidget {
               TextFormField(
                 controller: phoneController,
                 decoration: const InputDecoration(
-                  labelText: 'Nomor HP',
+                  labelText: 'Nomor HP (opsional)',
                   hintText: 'Contoh: 081234567890',
                   border: OutlineInputBorder(),
                 ),
@@ -295,7 +297,7 @@ class _EditProfileForm extends StatelessWidget {
               DropdownButtonFormField<String>(
                 value: gender,
                 decoration: const InputDecoration(
-                  labelText: 'Jenis Kelamin',
+                  labelText: 'Jenis Kelamin (opsional)',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
@@ -309,12 +311,9 @@ class _EditProfileForm extends StatelessWidget {
                   ),
                 ],
                 onChanged: onGenderChanged,
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Pilih jenis kelamin.';
-                  }
-                  return null;
-                },
+                // Jenis kelamin BOLEH KOSONG saat mengedit: tidak
+                // ada validator wajib di sini (nama harus tetap
+                // bisa disimpan sendirian).
               ),
               const SizedBox(height: AppSpacing.md),
               Container(

@@ -96,6 +96,12 @@ class _QuizContentState extends State<_QuizContent> {
   /// membuat dua penulisan XP yang saling menimpa).
   bool _isFinishing = false;
 
+  /// True setelah tombol "Periksa Jawaban" diketuk tanpa ada pilihan:
+  /// petunjuk "Pilih jawaban dulu yuk!" tampil sebagai teks inline DI
+  /// ATAS tombol (bukan SnackBar — lihat komentar di area tombol
+  /// bawah kenapa SnackBar dihapus). Hilang begitu jawaban dipilih
+  /// atau soal dijawab / berganti.
+
   /// Selesai kuis: simpan hasil ke database (quiz_results), tambah XP
   /// (10 XP per jawaban benar), dan catat hari belajar + streak
   /// (aturan hari berturut-turut, dari Supabase).
@@ -1003,7 +1009,16 @@ class _QuizContentState extends State<_QuizContent> {
                             borderRadius: BorderRadius.circular(AppRadius.md),
                             onTap: vm.isAnswerChecked
                                 ? null
-                                : () => vm.selectOption(index),
+                                : () {
+                                    // Petunjuk "Pilih jawaban dulu" hilang
+                                    // begitu jawaban dipilih.
+                                    if (_showNoAnswerHint) {
+                                      setState(
+                                        () => _showNoAnswerHint = false,
+                                      );
+                                    }
+                                    vm.selectOption(index);
+                                  },
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
@@ -1062,6 +1077,29 @@ class _QuizContentState extends State<_QuizContent> {
             ),
 
             // Bottom Feedback Drawer or Check Button
+            // AKAR MASALAH TOMBOL (retest ronde 9, 10 Des 2026):
+            // "Periksa Jawaban" butuh 2-4 ketukan. Perbaikan ronde 9
+            // (tombol selalu aktif + hapus jeda 80 px) hanya menyentuh
+            // gejala. Dua akar masalahnya di kode ini:
+            //   1. SnackBar "Pilih jawaban dulu yuk!" (perilaku fixed)
+            //      menempel di bawah Scaffold dan MENUTUPI tombol
+            //      selama 2 detik — tinggal celah ~20 px yang bisa
+            //      diklik. Satu ketukan yang gagal memilih jawaban
+            //      berubah menjadi zona mati 2 detik di atas tombol.
+            //      Perbaikan: petunjuknya sekarang teks inline DI ATAS
+            //      tombol (_showNoAnswerHint), tidak pernah menutupi
+            //      apa pun dan hilang begitu jawaban dipilih.
+            //   2. Tombol "Periksa Jawaban" dan tombol "Lanjut"/"Lihat
+            //      Hasil" adalah DUA widget berbeda di dua cabang
+            //      if/else — setiap checkAnswer() membongkar tombol
+            //      lama dan memasang tombol baru (gesture recognizer
+            //      ikut dibuat ulang tepat saat pengguna berinteraksi).
+            //      Perbaikan: SATU PrimaryButton dengan key tetap di
+            //      slot yang sama; hanya label dan aksinya yang
+            //      berganti sesuai keadaan, jadi recognizer-nya tidak
+            //      pernah dibongkar saat soal dijawab.
+            // Catatan: overlay "Powered by Netlify" dari hosting tetap
+            // di luar kode — hilang hanya kalau situs diklaim.
             Container(
               padding: const EdgeInsets.all(AppSpacing.margin),
               decoration: BoxDecoration(
@@ -1173,69 +1211,89 @@ class _QuizContentState extends State<_QuizContent> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
 
-                    // Selama hasil disimpan, tombol diganti indikator
-                    // loading supaya ketukan pertama langsung terlihat
-                    // dan tidak diketuk dua kali.
-                    if (_isFinishing)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              SizedBox(width: 12),
-                              Text('Menyiapkan hasil...'),
-                            ],
+                  ],
+                  // Petunjuk inline "Pilih jawaban dulu yuk!": tampil
+                  // DI ATAS tombol dan tidak pernah menutupi tombol
+                  // (akar masalah 1 — lihat komentar di atas Container).
+                  if (_showNoAnswerHint && !vm.isAnswerChecked) ...[
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            'Pilih jawaban dulu yuk!',
+                            style: AppTypography.labelMd.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      )
-                    else
-                      PrimaryButton(
-                        label: vm.isLastQuestion || vm.isGameOver
-                            ? 'Lihat Hasil Kuis'
-                            : 'Lanjut Pertanyaan Berikutnya',
-                        icon: Icons.arrow_forward,
-                        onPressed: () {
-                          if (vm.isLastQuestion || vm.isGameOver) {
-                            _finishQuiz(context, vm);
-                          } else {
-                            vm.nextQuestion();
-                          }
-                        },
-                      ),
-                  ] else ...[
-                    // Tombol SELALU aktif: sebelumnya tombol nonaktif
-                    // (alpha 0.5, masih terlihat seperti tombol biasa)
-                    // sampai ada pilihan — ketukan pada tombol nonaktif
-                    // tidak menghasilkan apa-apa tanpa pesan, dan ketukan
-                    // pada pilihan kadang hilang karena dianggap geseran
-                    // scroll, jadi "Periksa Jawaban" terasa butuh 2-4
-                    // ketukan. Sekarang ketukan tanpa pilihan menampilkan
-                    // petunjuk "Pilih jawaban dulu".
-                    PrimaryButton(
-                      label: 'Periksa Jawaban',
-                      icon: Icons.check,
-                      onPressed: () {
-                        if (vm.selectedOptionIndex == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Pilih jawaban dulu yuk!'),
-                              duration: Duration(seconds: 2),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  // Selama hasil disimpan, tombol diganti indikator
+                  // loading supaya ketukan pertama langsung terlihat
+                  // dan tidak diketuk dua kali.
+                  if (_isFinishing)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
                             ),
-                          );
-                          return;
+                            SizedBox(width: 12),
+                            Text('Menyiapkan hasil...'),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    // SATU tombol aksi dengan key tetap di slot yang
+                    // sama, untuk keadaan belum dijawab maupun sudah
+                    // dijawab — hanya label dan aksinya yang berganti
+                    // (akar masalah 2 — lihat komentar di atas
+                    // Container). Tombol tetap SELALU aktif: ketukan
+                    // tanpa pilihan menampilkan petunjuk inline di
+                    // atas, bukan diam.
+                    PrimaryButton(
+                      key: const ValueKey('quiz_action_button'),
+                      label: !vm.isAnswerChecked
+                          ? 'Periksa Jawaban'
+                          : (vm.isLastQuestion || vm.isGameOver
+                              ? 'Lihat Hasil Kuis'
+                              : 'Lanjut Pertanyaan Berikutnya'),
+                      icon: vm.isAnswerChecked
+                          ? Icons.arrow_forward
+                          : Icons.check,
+                      onPressed: () {
+                        if (!vm.isAnswerChecked) {
+                          if (vm.selectedOptionIndex == null) {
+                            setState(() => _showNoAnswerHint = true);
+                            return;
+                          }
+                          setState(() => _showNoAnswerHint = false);
+                          vm.checkAnswer();
+                        } else if (vm.isLastQuestion || vm.isGameOver) {
+                          _finishQuiz(context, vm);
+                        } else {
+                          setState(() => _showNoAnswerHint = false);
+                          vm.nextQuestion();
                         }
-                        vm.checkAnswer();
                       },
                     ),
-                  ],
                 ],
               ),
             ),

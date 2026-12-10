@@ -109,25 +109,6 @@ class LocalStorageService {
     return await _prefs.setString(_keyStudySecondsDate, _todayKey());
   }
 
-  // --- Notifikasi yang sudah dibaca ---
-
-  static const String _keyReadNotifications = 'key_read_notifications';
-
-  Set<String> getReadNotificationIds() {
-    final list = _prefs.getStringList(_keyReadNotifications);
-    return list != null ? list.toSet() : <String>{};
-  }
-
-  Future<bool> markNotificationRead(String id) async {
-    final set = getReadNotificationIds()..add(id);
-    return await _prefs.setStringList(_keyReadNotifications, set.toList());
-  }
-
-  Future<bool> markAllNotificationsRead(Iterable<String> ids) async {
-    final set = getReadNotificationIds()..addAll(ids);
-    return await _prefs.setStringList(_keyReadNotifications, set.toList());
-  }
-
   // --- Bookmark Kamus ---
 
   Set<String> getBookmarkedSignIds() {

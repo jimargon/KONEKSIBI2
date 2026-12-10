@@ -542,35 +542,7 @@ class SupabaseService {
     return newly;
   }
 
-  // --- 8. Notifikasi (/notifications) ---
-
-  /// Template notifikasi dari database (hanya yang aktif).
-  /// Isinya 4 template "pertama kali" — tidak ada "Modul Bab 4 Tersedia".
-  /// Baris duplikat per judul dibuang (yang pertama menang): file SQL
-  /// demo pernah dijalankan dua kali sebelum ada batas unik di judul,
-  /// jadi tabel bisa berisi template yang sama lebih dari sekali.
-  Future<List<Map<String, dynamic>>> getNotifications() async {
-    try {
-      final data = await _client
-          .from('notifications')
-          .select('*')
-          .eq('aktif', true)
-          .order('created_at', ascending: true);
-      final seenTitles = <String>{};
-      final unique = <Map<String, dynamic>>[];
-      for (final item in (data as List)) {
-        final row = Map<String, dynamic>.from(item as Map);
-        final title = (row['judul']?.toString() ?? '').trim();
-        if (title.isEmpty || !seenTitles.add(title)) continue;
-        unique.add(row);
-      }
-      return unique;
-    } catch (_) {
-      return [];
-    }
-  }
-
-  // --- 9. Progres belajar (/user_progress) ---
+  // --- 8. Progres belajar (/user_progress) ---
 
   Future<Map<String, Map<String, dynamic>>> getUserProgress() async {
     final user = currentAuthUser;
@@ -609,7 +581,7 @@ class SupabaseService {
     } catch (_) {}
   }
 
-  // --- 10. Riwayat Penerjemah (/translation_history) ---
+  // --- 9. Riwayat Penerjemah (/translation_history) ---
 
   Future<void> saveTranslationHistory({
     String? teksAsli,
@@ -644,7 +616,7 @@ class SupabaseService {
     }
   }
 
-  // --- 11. Bookmark Kamus (/bookmarks) ---
+  // --- 10. Bookmark Kamus (/bookmarks) ---
 
   Future<void> saveBookmark(String signId) async {
     final user = currentAuthUser;

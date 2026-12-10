@@ -10,7 +10,6 @@ import 'package:isyarat/ui/core/theme/app_spacing.dart';
 import 'package:isyarat/ui/core/theme/app_typography.dart';
 import 'package:isyarat/ui/core/widgets/primary_button.dart';
 import 'package:isyarat/ui/core/widgets/status_chip.dart';
-import 'package:isyarat/ui/core/widgets/notification_bottom_sheet.dart';
 import 'package:isyarat/ui/core/widgets/camera_feed/camera_feed_view.dart';
 import 'package:isyarat/ui/features/practice/widgets/hand_skeleton_painter.dart';
 import 'package:isyarat/ui/features/profile/views/profile_view.dart';
@@ -406,11 +405,6 @@ class _TranslatorContentState extends State<_TranslatorContent>
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_none),
-            tooltip: 'Notifikasi',
-            onPressed: () => showNotificationsModal(context),
-          ),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: Tooltip(

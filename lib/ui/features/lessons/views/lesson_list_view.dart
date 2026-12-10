@@ -8,7 +8,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../core/widgets/notification_bottom_sheet.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../quiz/views/quiz_view.dart';
 import '../view_models/lesson_list_view_model.dart';
@@ -120,12 +119,6 @@ class _LessonListViewState extends State<LessonListView> {
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_none_outlined),
-            tooltip: 'Pemberitahuan',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => showNotificationsModal(context),
-          ),
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: Tooltip(

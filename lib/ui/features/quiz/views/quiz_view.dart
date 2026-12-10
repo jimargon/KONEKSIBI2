@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:isyarat/data/models/lesson_dto.dart';
@@ -19,6 +20,35 @@ import 'package:isyarat/ui/core/theme/app_typography.dart';
 import 'package:isyarat/ui/core/widgets/primary_button.dart';
 import 'package:isyarat/ui/features/practice/views/practice_result_view.dart';
 import 'package:isyarat/ui/features/quiz/view_models/quiz_view_model.dart';
+
+/// Perilaku scroll kuis: klik mouse TIDAK BOLEH dianggap awal geseran.
+///
+/// Akar masalah ketukan yang tertelan (ronde 11): kartu pilihan ada di
+/// dalam SingleChildScrollView. Di Web, recognizer geser (drag) scroll
+/// dan recognizer ketuk (tap) kartu pilihan berebut pointer yang sama —
+/// kalau pointer bergerak sedikit saja saat klik, geseran menang dan
+/// ketukan pilihan hilang (pilihan tidak terpilih). Akibat berantainya:
+/// "Periksa Jawaban" diketuk padahal belum ada pilihan → hanya tampil
+/// petunjuk, jadi tercatat "butuh 2 ketukan". Dengan perilaku ini,
+/// mouse tidak bisa memulai geseran (roda mouse tetap bisa menggulir;
+/// jari di layar sentuh tetap bisa menggeser seperti biasa), jadi
+/// setiap klik mouse di kartu pilihan adalah ketukan bersih. Tombol
+/// aksi di bawah TIDAK ada di dalam area scroll, jadi ketukannya tidak
+/// pernah berebut dengan geseran — untuk ketukan tombol, yang diduga
+/// menelan adalah frame gambar yang baru selesai dimuat di tengah kuis
+/// (lihat precache di _loadQuestions dan gaplessPlayback di bawah);
+/// mekanisme pastinya tidak bisa dibuktikan dari kode saja, jadi
+/// perbaikan ini menghilangkan dua pemicu yang paling mungkin.
+class _QuizScrollBehavior extends MaterialScrollBehavior {
+  const _QuizScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.trackpad,
+      };
+}
 
 class QuizView extends StatefulWidget {
   final String chapterTitle;
@@ -69,6 +99,24 @@ class _QuizViewState extends State<QuizView> {
     );
     if (mounted) {
       setState(() => _vm = vm);
+      // Gambar soal dimuat dulu semuanya (precache) supaya saat soal
+      // berganti tidak ada lagi gambar yang baru mulai diunduh dan
+      // didekode di tengah kuis. Di browser yang lambat, gambar yang
+      // selesai dimuat tepat di tengah ketukan membuat frame tambahan
+      // dan ketukan itu bisa hilang — dan di kuis modul SEMUA soal
+      // punya gambar (di kuis harian hanya separuh), jadi kuis modul
+      // paling sering kena. Kalau satu gambar gagal dimuat, abaikan
+      // saja (soal tetap tampil placeholder saat dibuka).
+      for (final q in vm.questions) {
+        final url = q.visualAssetUrl;
+        if (url == null || url.isEmpty) continue;
+        unawaited(
+          precacheImage(NetworkImage(url), context).then(
+            (_) {},
+            onError: (_) {},
+          ),
+        );
+      }
     }
   }
 
@@ -824,7 +872,9 @@ class _QuizContentState extends State<_QuizContent> {
 
             // Scrollable Question & Options
             Expanded(
-              child: SingleChildScrollView(
+              child: ScrollConfiguration(
+                behavior: const _QuizScrollBehavior(),
+                child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.margin,
                   vertical: AppSpacing.sm,
@@ -912,6 +962,14 @@ class _QuizContentState extends State<_QuizContent> {
                                       fit: BoxFit.contain,
                                       width: double.infinity,
                                       height: double.infinity,
+                                      // Jangan kosongkan gambar saat soal
+                                      // berganti: tampilkan gambar soal
+                                      // sebelumnya sampai gambar baru siap,
+                                      // supaya tidak ada frame kosong dan
+                                      // gambar yang selesai dimuat tidak
+                                      // memicu pembangunan ulang di tengah
+                                      // ketukan (lihat precache di atas).
+                                      gaplessPlayback: true,
                                       errorBuilder: (
                                         context,
                                         error,
@@ -1106,6 +1164,7 @@ class _QuizContentState extends State<_QuizContent> {
                     // pilihan dianggap geseran dan tidak terpilih.
                   ],
                 ),
+              ),
               ),
             ),
 

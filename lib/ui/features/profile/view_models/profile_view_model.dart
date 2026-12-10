@@ -110,15 +110,23 @@ class ProfileViewModel extends ChangeNotifier {
     // supaya label "Rekor" tidak ikut turun saat streak reset.
     final cachedBest = storageService.getBestStreak();
     final bestStreak = cachedBest > streak ? cachedBest : streak;
-    final tierInfo = DatabaseService.calculateTierAndTitle(1);
+    // Keadaan awal dari level + XP terakhir yang diketahui (ronde 10):
+    // sebelumnya gelar selalu dihitung dari Level 1 ("Penjelajah
+    // Isyarat Pemula") di sini, lalu berubah sendiri menjadi gelar
+    // level sebenarnya setelah refresh — gelar harus diturunkan dari
+    // level yang SAMA di semua tempat. Nilai ini hanya placeholder
+    // pemuatan; refreshStats() langsung menimpanya dari database.
+    final cachedLevel = storageService.getCachedLevel();
+    final cachedXp = storageService.getCachedXp();
+    final tierInfo = DatabaseService.calculateTierAndTitle(cachedLevel);
 
     _stats = UserProfileStats(
-      level: 1,
+      level: cachedLevel,
       honorTitle: tierInfo['honorTitle'] ?? _stats.honorTitle,
       tier: tierInfo['tier'] ?? _stats.tier,
       joinDateText: formattedJoinDate,
-      totalXp: 0,
-      weekRank: 'Level 1',
+      totalXp: cachedXp,
+      weekRank: 'Level $cachedLevel',
       streakDays: streak,
       streakRecord: 'Rekor $bestStreak hr',
       masteredSignsCount: 0,
@@ -205,8 +213,6 @@ class ProfileViewModel extends ChangeNotifier {
     int localMaxStreak = _stats.streakDays;
     int localXp = _stats.totalXp;
     int localLevel = _stats.level;
-    String localTier = _stats.tier;
-    String localHonorTitle = _stats.honorTitle;
     double cameraAcc = _stats.cameraAccuracy;
     int movementAcc = _stats.movementAccuracyPercentage;
     String weeklyStudyDuration = _stats.weeklyStudyDuration;
@@ -229,9 +235,6 @@ class ProfileViewModel extends ChangeNotifier {
       localMaxStreak = streakData['maxStreak'] ?? localStreak;
       localXp = xpLevelData['totalXp'] as int? ?? localXp;
       localLevel = xpLevelData['level'] as int? ?? localLevel;
-      localTier = xpLevelData['tier'] as String? ?? localTier;
-      localHonorTitle =
-          xpLevelData['honorTitle'] as String? ?? localHonorTitle;
       weeklyStudyDuration =
           studyData['weeklyStudyDuration'] as String? ?? weeklyStudyDuration;
       dailyTarget = studyData['dailyTarget'] as String? ?? dailyTarget;
@@ -350,6 +353,22 @@ class ProfileViewModel extends ChangeNotifier {
       masteryLabel = 'Taraf Madya';
     }
 
+    // Gelar + tier diturunkan dari level yang SAMA dengan yang
+    // ditampilkan avatar dan kartu XP (shownLevel — level Supabase,
+    // cadangan level lokal). Sebelumnya gelar diambil dari jalur
+    // lokal (SQLite / memori) yang levelnya bisa berbeda dari level
+    // Supabase, jadi gelar berubah-ubah sendiri ("Penjelajah Isyarat
+    // Pemula" vs "Pembelajar Isyarat Gigih") — ronde 10.
+    final shownTierInfo = DatabaseService.calculateTierAndTitle(shownLevel);
+
+    // Simpan level + XP terakhir ke cache lokal untuk keadaan awal
+    // Profil berikutnya (ronde 10 — gelar tidak kembali ke Level 1
+    // setiap Profil dibuka ulang).
+    try {
+      await storageService.setCachedLevel(shownLevel);
+      await storageService.setCachedXp(supabaseXp ?? localXp);
+    } catch (_) {}
+
     _stats = _stats.copyWith(
       masteredSignsCount: masteredCount ?? _stats.masteredSignsCount,
       totalXp: supabaseXp ?? localXp,
@@ -360,8 +379,8 @@ class ProfileViewModel extends ChangeNotifier {
       // tertulis "Lv. 2" tapi kartu XP masih "Level 1". Satu sumber:
       // level yang sama dengan yang ditampilkan avatar.
       weekRank: 'Level $shownLevel',
-      tier: localTier,
-      honorTitle: localHonorTitle,
+      tier: shownTierInfo['tier']!,
+      honorTitle: shownTierInfo['honorTitle']!,
       cameraAccuracy: cameraAcc,
       movementAccuracyPercentage: movementAcc,
       masteryTierLabel: masteryLabel,

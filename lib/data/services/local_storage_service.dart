@@ -49,6 +49,35 @@ class LocalStorageService {
     return await _prefs.setInt(_keyBestStreak, days);
   }
 
+  // --- Level & XP terakhir (keadaan awal Profil) ---
+
+  static const String _keyCachedLevel = 'key_cached_level';
+  static const String _keyCachedXp = 'key_cached_xp';
+
+  /// Level terakhir yang diketahui dari database. Dipakai keadaan
+  /// awal Profil supaya gelar kehormatan tidak sempat kembali ke
+  /// Level 1 ("Penjelajah Isyarat Pemula") setiap Profil dibuka
+  /// ulang, lalu berubah sendiri setelah refresh (ronde 10).
+  /// Hanya placeholder pemuatan — langsung ditimpa refreshStats().
+  int getCachedLevel() {
+    return _prefs.getInt(_keyCachedLevel) ?? 1;
+  }
+
+  Future<bool> setCachedLevel(int level) async {
+    return await _prefs.setInt(_keyCachedLevel, level);
+  }
+
+  /// XP terakhir yang diketahui dari database (pasangan level di
+  /// atas, supaya keadaan awal konsisten: Level 8 dengan XP 700,
+  /// bukan Level 8 dengan XP 0).
+  int getCachedXp() {
+    return _prefs.getInt(_keyCachedXp) ?? 0;
+  }
+
+  Future<bool> setCachedXp(int xp) async {
+    return await _prefs.setInt(_keyCachedXp, xp);
+  }
+
   // --- Waktu belajar hari ini (tahan reload di Web) ---
 
   static const String _keyStudySecondsToday = 'key_study_seconds_today';

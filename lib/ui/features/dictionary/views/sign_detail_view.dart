@@ -32,6 +32,11 @@ class _SignDetailViewState extends State<SignDetailView> {
   // ditampilkan di bilah pemutar, bukan disembunyikan.
   String? _videoError;
 
+  // True selama video masih dimuat: ketukan pada media sebelum siap
+  // memicu _initVideo() lagi (lihat GestureDetector di bawah) — tanpa
+  // penjaga ini, ketukan cepat bisa membuat dua controller sekaligus.
+  bool _isVideoInitializing = false;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +70,8 @@ class _SignDetailViewState extends State<SignDetailView> {
   Future<void> _initVideo() async {
     final url = widget.sign.videoUrl;
     if (url == null || url.isEmpty) return;
+    if (_isVideoInitializing || _videoController != null) return;
+    _isVideoInitializing = true;
     try {
       final controller = VideoPlayerController.networkUrl(Uri.parse(url));
       await controller.initialize();
@@ -102,6 +109,8 @@ class _SignDetailViewState extends State<SignDetailView> {
       if (mounted) {
         setState(() => _videoError = 'Video gagal dimuat');
       }
+    } finally {
+      _isVideoInitializing = false;
     }
   }
 
@@ -280,8 +289,16 @@ class _SignDetailViewState extends State<SignDetailView> {
                                 // atas dan bilah bawah tidak ikut ketukan
                                 // ganda.
                                 GestureDetector(
+                                  // Sebelum video siap, ketukan memicu
+                                  // pemuatan video (bukan diam); sesudah
+                                  // siap, ketukan putar/jeda seperti biasa.
                                   onTap: _videoController == null
-                                      ? null
+                                      ? () {
+                                          setState(
+                                            () => _videoError = null,
+                                          );
+                                          _initVideo();
+                                        }
                                       : _togglePlay,
                                   child: AspectRatio(
                                     aspectRatio: _videoReady &&
@@ -302,6 +319,42 @@ class _SignDetailViewState extends State<SignDetailView> {
                                     ),
                                   ),
                                 ),
+
+                                // Selama video dimuat: penanda loading —
+                                // sebelumnya hanya foto diam tanpa tombol
+                                // apa pun, jadi video terlihat rusak dan
+                                // tombol play besar pun belum muncul.
+                                if (widget.sign.videoUrl != null &&
+                                    widget.sign.videoUrl!.isNotEmpty &&
+                                    _videoController == null &&
+                                    _videoError == null)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const SizedBox(
+                                              width: 40,
+                                              height: 40,
+                                              child: CircularProgressIndicator(
+                                                color: Colors.white,
+                                                strokeWidth: 3,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              'Memuat video…',
+                                              style: AppTypography.labelMd
+                                                  .copyWith(
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
 
                                 // Tombol play besar di tengah video saat
                                 // jeda — penanda yang jelas bahwa ini
@@ -428,7 +481,9 @@ class _SignDetailViewState extends State<SignDetailView> {
                                               )
                                             else
                                               Text(
-                                                'Video belum tersedia',
+                                                _isVideoInitializing
+                                                    ? 'Memuat video…'
+                                                    : 'Video belum tersedia',
                                                 style: AppTypography.labelSm.copyWith(color: Colors.white70),
                                               ),
                                           ],

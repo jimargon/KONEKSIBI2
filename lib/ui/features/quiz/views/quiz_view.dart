@@ -160,6 +160,29 @@ class _QuizContentState extends State<_QuizContent> {
   /// (lihat komentar pada Listener di bawah).
   final Map<int, Offset> _optionPointerDown = {};
 
+  /// Scroll area soal & pilihan: dipakai untuk menggulir otomatis ke
+  /// banner feedback begitu jawaban diperiksa (banner kini ada DI
+  /// DALAM area scroll, bukan di atas tombol — lihat komentar di area
+  /// tombol bawah).
+  final ScrollController _scrollController = ScrollController();
+
+  /// Posisi pointer-down di area tombol aksi bawah (kunci: id pointer).
+  /// Dipakai Listener pada area tombol supaya ketukan tetap menjalankan
+  /// aksi walau mendarat sedikit di luar tombol (petunjuk / padding) —
+  /// lihat komentar pada Listener di bawah.
+  final Map<int, Offset> _actionPointerDown = {};
+
+  /// Waktu aksi tombol terakhir dijalankan: satu ketukan fisik bisa
+  /// sampai lewat dua jalur (Listener area tombol + onPressed tombol
+  /// itu sendiri) — yang kedua diabaikan kalau < 200 ms.
+  DateTime? _lastActionAt;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   /// Selesai kuis: simpan hasil ke database (quiz_results) dan progres
   /// modul, lalu BERI TAHU semua layar (Profil, Belajar, Beranda)
   /// supaya angkanya langsung berubah tanpa perlu pindah halaman atau
@@ -442,6 +465,48 @@ class _QuizContentState extends State<_QuizContent> {
     );
   }
 
+  /// Aksi tombol bawah — SATU jalur untuk tombol itu sendiri maupun
+  /// Listener area tombol (lihat komentar di area tombol bawah).
+  /// Ketukan ganda < 200 ms diabaikan supaya satu ketukan fisik yang
+  /// sampai lewat dua jalur tidak menjalankan aksi dua kali (mis.
+  /// "Lanjut" dua kali akan melompati satu soal). Petunjuk tanpa
+  /// pilihan tidak mengunci jeda ini (hanya tampil, bukan aksi).
+  void _onActionPressed(BuildContext context, QuizViewModel vm) {
+    if (_isFinishing) return;
+    final now = DateTime.now();
+    if (_lastActionAt != null &&
+        now.difference(_lastActionAt!).inMilliseconds < 200) {
+      return;
+    }
+    if (!vm.isAnswerChecked) {
+      if (vm.selectedOptionIndex == null) {
+        setState(() => _showNoAnswerHint = true);
+        return;
+      }
+      _lastActionAt = now;
+      setState(() => _showNoAnswerHint = false);
+      vm.checkAnswer();
+      // Banner feedback kini ada di dalam area scroll: gulir otomatis
+      // ke sana supaya terlihat tanpa pengguna menggulir sendiri.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    } else if (vm.isLastQuestion || vm.isGameOver) {
+      _lastActionAt = now;
+      _finishQuiz(context, vm);
+    } else {
+      _lastActionAt = now;
+      setState(() => _showNoAnswerHint = false);
+      vm.nextQuestion();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<QuizViewModel>();
@@ -659,6 +724,7 @@ class _QuizContentState extends State<_QuizContent> {
               child: ScrollConfiguration(
                 behavior: const _QuizScrollBehavior(),
                 child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.margin,
                   vertical: AppSpacing.sm,
@@ -880,6 +946,8 @@ class _QuizContentState extends State<_QuizContent> {
                       // itu ketukan — pilih jawaban ini, apa pun kata
                       // arena. Kalau pointer digeser jauh (pengguna
                       // memang menggulir), jangan pilih apa-apa.
+                      // Pointer yang dibatalkan juga dihitung ketukan
+                      // kalau tidak jauh (lihat onPointerCancel).
                       // InkWell di bawah tetap jadi jalur utama (efek
                       // ripple + mouse); pilihan yang sama tidak
                       // dibangun ulang dua kali (guard di selectOption).
@@ -896,7 +964,17 @@ class _QuizContentState extends State<_QuizContent> {
                           }
                         },
                         onPointerCancel: (event) {
-                          _optionPointerDown.remove(event.pointer);
+                          // Pointer yang dibatalkan (mis. geseran
+                          // menang di tengah ketukan sentuh) tetap
+                          // dihitung sebagai ketukan kalau tidak jauh
+                          // dari posisi turunnya — sebelumnya dibuang
+                          // diam-diam, jadi pilihan tidak terpilih.
+                          final down =
+                              _optionPointerDown.remove(event.pointer);
+                          if (down == null || vm.isAnswerChecked) return;
+                          if ((event.position - down).distance < 24) {
+                            vm.selectOption(index);
+                          }
                         },
                         child: Padding(
                           padding:
@@ -975,6 +1053,68 @@ class _QuizContentState extends State<_QuizContent> {
                         ),
                       );
                     }),
+                    // Banner feedback jawaban — DULU di area tombol
+                    // bawah (di atas tombol, di luar scroll): setiap
+                    // kali muncul, tombol bergeser naik ~60-90 px dan
+                    // ketukan "Lanjut" yang dibidik dari posisi lama
+                    // mendarat di ruang kosong. Sekarang banner ada DI
+                    // DALAM area scroll (di bawah pilihan) dan tombol
+                    // tidak pernah bergeser; begitu jawaban diperiksa,
+                    // area scroll digulir otomatis ke banner ini (lihat
+                    // _onActionPressed).
+                    if (vm.isAnswerChecked) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.md),
+                          border:
+                              Border.all(color: AppColors.outlineVariant),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  vm.isCurrentCorrect
+                                      ? Icons.check_circle
+                                      : Icons.cancel,
+                                  color: vm.isCurrentCorrect
+                                      ? AppColors.successGreen
+                                      : AppColors.error,
+                                  size: 24,
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    vm.isCurrentCorrect
+                                        ? 'Luar Biasa, Jawaban Tepat! 🎉'
+                                        : 'Kurang Tepat!',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.labelLg.copyWith(
+                                      color: vm.isCurrentCorrect
+                                          ? AppColors.successGreen
+                                          : AppColors.error,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              q.explanation,
+                              style: AppTypography.bodyMd.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     // Jeda 80 px di bawah pilihan dihapus: tombol
                     // "Periksa Jawaban" berada DI LUAR area scroll
                     // (di bawah Expanded), jadi jeda ini hanya membuat
@@ -987,31 +1127,60 @@ class _QuizContentState extends State<_QuizContent> {
               ),
             ),
 
-            // Bottom Feedback Drawer or Check Button
-            // AKAR MASALAH TOMBOL (retest ronde 9, 10 Des 2026):
-            // "Periksa Jawaban" butuh 2-4 ketukan. Perbaikan ronde 9
-            // (tombol selalu aktif + hapus jeda 80 px) hanya menyentuh
-            // gejala. Dua akar masalahnya di kode ini:
-            //   1. SnackBar "Pilih jawaban dulu yuk!" (perilaku fixed)
-            //      menempel di bawah Scaffold dan MENUTUPI tombol
-            //      selama 2 detik — tinggal celah ~20 px yang bisa
-            //      diklik. Satu ketukan yang gagal memilih jawaban
-            //      berubah menjadi zona mati 2 detik di atas tombol.
-            //      Perbaikan: petunjuknya sekarang teks inline DI ATAS
-            //      tombol (_showNoAnswerHint), tidak pernah menutupi
-            //      apa pun dan hilang begitu jawaban dipilih.
-            //   2. Tombol "Periksa Jawaban" dan tombol "Lanjut"/"Lihat
-            //      Hasil" adalah DUA widget berbeda di dua cabang
-            //      if/else — setiap checkAnswer() membongkar tombol
-            //      lama dan memasang tombol baru (gesture recognizer
-            //      ikut dibuat ulang tepat saat pengguna berinteraksi).
-            //      Perbaikan: SATU PrimaryButton dengan key tetap di
-            //      slot yang sama; hanya label dan aksinya yang
-            //      berganti sesuai keadaan, jadi recognizer-nya tidak
-            //      pernah dibongkar saat soal dijawab.
+            // Area tombol aksi bawah — TINGGINYA TETAP (petunjuk 20 px
+            // + tombol 54 px + padding), jadi tombol TIDAK PERNAH
+            // bergeser apa pun keadaannya. Akar masalah ketukan tombol
+            // (retest 10 Des 2026, 23:00 WIB — dc609d8 gagal):
+            //   1. Banner feedback dulu ada DI SINI, di atas tombol:
+            //      begitu jawaban diperiksa, banner muncul dan tombol
+            //      bergeser naik ~60-90 px. Ketukan "Lanjut" yang
+            //      dibidik dari posisi tombol SEBELUM banner muncul
+            //      mendarat di ruang kosong di bawah tombol. Banner
+            //      kini ada di dalam area scroll (di bawah pilihan),
+            //      dan area scroll digulir otomatis ke sana begitu
+            //      jawaban diperiksa.
+            //   2. Di atas tombol ada ~40 px ruang kosong tanpa
+            //      handler (padding 16 + petunjuk 20 + jeda 4): ketukan
+            //      yang mendarat sedikit di atas tombol tidak berbuat
+            //      apa-apa. Listener di bawah membuat SELURUH area
+            //      ini (petunjuk + padding + tombol) menjalankan aksi
+            //      yang sama; tombol itu sendiri tetap jalur utama.
+            //   3. Diagnosis dc609d8 salah sasaran: ia mengira arena
+            //      gesture scroll yang menelan ketukan — padahal tombol
+            //      ini DI LUAR SingleChildScrollView dan tidak punya
+            //      pesaing arena sama sekali (tombol polos, key tetap,
+            //      onPressed sinkron, tanpa timer). Yang menelan
+            //      ketukan adalah tombol yang BERGESER (poin 1) dan
+            //      ruang kosong di atasnya (poin 2).
             // Catatan: overlay "Powered by Netlify" dari hosting tetap
             // di luar kode — hilang hanya kalau situs diklaim.
-            Container(
+            Listener(
+              // SELURUH area tombol (petunjuk + padding +
+              // tombol) menjalankan aksi yang sama: ketukan
+              // yang mendarat sedikit di luar tombol (mis.
+              // di petunjuk / padding di atasnya) tidak lagi
+              // hilang diam-diam. Satu ketukan fisik bisa
+              // sampai lewat dua jalur (Listener ini +
+              // onPressed tombol); yang kedua diabaikan oleh
+              // jeda 200 ms di _onActionPressed.
+              onPointerDown: (event) {
+                _actionPointerDown[event.pointer] = event.position;
+              },
+              onPointerUp: (event) {
+                final down = _actionPointerDown.remove(event.pointer);
+                if (down == null || _isFinishing) return;
+                if ((event.position - down).distance < 24) {
+                  _onActionPressed(context, vm);
+                }
+              },
+              onPointerCancel: (event) {
+                final down = _actionPointerDown.remove(event.pointer);
+                if (down == null || _isFinishing) return;
+                if ((event.position - down).distance < 24) {
+                  _onActionPressed(context, vm);
+                }
+              },
+              child: Container(
               padding: const EdgeInsets.all(AppSpacing.margin),
               decoration: BoxDecoration(
                 color: AppColors.surface,
@@ -1027,50 +1196,9 @@ class _QuizContentState extends State<_QuizContent> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (vm.isAnswerChecked) ...[
-                    // Success or Wrong Banner
-                    Row(
-                      children: [
-                        Icon(
-                          vm.isCurrentCorrect
-                              ? Icons.check_circle
-                              : Icons.cancel,
-                          color: vm.isCurrentCorrect
-                              ? AppColors.successGreen
-                              : AppColors.error,
-                          size: 24,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            vm.isCurrentCorrect
-                                ? 'Luar Biasa, Jawaban Tepat! 🎉'
-                                : 'Kurang Tepat!',
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.labelLg.copyWith(
-                              color: vm.isCurrentCorrect
-                                  ? AppColors.successGreen
-                                  : AppColors.error,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      q.explanation,
-                      style: AppTypography.bodyMd.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-
-
-                  ],
                   // Petunjuk inline "Pilih jawaban dulu yuk!": tampil
                   // DI ATAS tombol dan tidak pernah menutupi tombol
-                  // (akar masalah 1 — lihat komentar di atas Container).
+                  // (dulu SnackBar yang menutupi tombol 2 detik).
                   // Ruangnya dicadangkan TETAP supaya tombol dan isi
                   // soal tidak pernah bergeser saat petunjuk muncul /
                   // hilang — di layar kecil, area scroll menyusut saat
@@ -1128,8 +1256,7 @@ class _QuizContentState extends State<_QuizContent> {
                     // SATU tombol aksi dengan key tetap di slot yang
                     // sama, untuk keadaan belum dijawab maupun sudah
                     // dijawab — hanya label dan aksinya yang berganti
-                    // (akar masalah 2 — lihat komentar di atas
-                    // Container). Tombol tetap SELALU aktif: ketukan
+                    // (perbaikan ronde 10). Tombol tetap SELALU aktif: ketukan
                     // tanpa pilihan menampilkan petunjuk inline di
                     // atas, bukan diam.
                     PrimaryButton(
@@ -1142,24 +1269,11 @@ class _QuizContentState extends State<_QuizContent> {
                       icon: vm.isAnswerChecked
                           ? Icons.arrow_forward
                           : Icons.check,
-                      onPressed: () {
-                        if (!vm.isAnswerChecked) {
-                          if (vm.selectedOptionIndex == null) {
-                            setState(() => _showNoAnswerHint = true);
-                            return;
-                          }
-                          setState(() => _showNoAnswerHint = false);
-                          vm.checkAnswer();
-                        } else if (vm.isLastQuestion || vm.isGameOver) {
-                          _finishQuiz(context, vm);
-                        } else {
-                          setState(() => _showNoAnswerHint = false);
-                          vm.nextQuestion();
-                        }
-                      },
+                      onPressed: () => _onActionPressed(context, vm),
                     ),
                 ],
               ),
+            ),
             ),
           ],
         ),

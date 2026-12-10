@@ -1014,21 +1014,35 @@ create policy "Pengguna dapat memperbarui progres sendiri"
 --    security definer: fungsi berjalan dengan hak pemilik supaya baca
 --    + tulis terjadi dalam satu transaksi; tetap hanya menyentuh
 --    baris milik pengguna yang memanggil (auth.uid()).
+--    PERBAIKAN RONDE 10 (10 Des 2026) — rekor streak: sebelumnya
+--    tidak ada angka rekor yang tersimpan di mana pun; Profil
+--    menampilkan "Rekor" = streak SAAT INI, jadi saat streak reset
+--    karena jeda hari (2 -> 1), rekor ikut turun (2 -> 1) — padahal
+--    rekor tidak boleh pernah turun. Sekarang fungsi ini juga menjaga
+--    best_streak di kolom progres: best_streak = max(best_streak
+--    lama, streak baru). Jeda hari yang sah tetap me-reset streak ke
+--    1, tapi best_streak tetap. Fungsi mengembalikan kolom keempat
+--    best_streak; karena tipe kembalian berubah, fungsi lama di-DROP
+--    dulu baru dibuat lagi (DROP + CREATE dalam file ini, aman
+--    dijalankan ulang).
 -- -----------------------------------------------------------------------------
-create or replace function public.tambah_xp(p_xp integer)
-returns table (xp integer, level integer, streak integer)
+drop function if exists public.tambah_xp(integer);
+create function public.tambah_xp(p_xp integer)
+returns table (xp integer, level integer, streak integer, best_streak integer)
 language plpgsql
 security definer
 as $$
 declare
   v_xp integer;
   v_streak integer;
+  v_best integer;
   v_last date;
   v_today date := current_date;
 begin
   select p.xp, p.streak,
-         (p.progres ->> 'last_study_date')::date
-    into v_xp, v_streak, v_last
+         (p.progres ->> 'last_study_date')::date,
+         coalesce((p.progres ->> 'best_streak')::int, 0)
+    into v_xp, v_streak, v_last, v_best
     from public.profiles p
    where p.id = auth.uid();
 
@@ -1040,6 +1054,7 @@ begin
     on conflict (id) do nothing;
     v_xp := 0;
     v_streak := 0;
+    v_best := 0;
     v_last := null;
   end if;
 
@@ -1048,6 +1063,9 @@ begin
   elsif v_today - v_last = 1 then
     v_streak := v_streak + 1;
   end if;
+  -- Rekor tidak pernah turun: hanya naik kalau streak baru
+  -- melampaui rekor lama.
+  v_best := greatest(v_best, v_streak);
   v_xp := v_xp + p_xp;
 
   update public.profiles
@@ -1055,14 +1073,18 @@ begin
          level = public.hitung_level_dari_xp(v_xp),
          streak = v_streak,
          progres = jsonb_set(
-           coalesce(progres, '{}'::jsonb),
-           '{last_study_date}',
-           to_jsonb(v_today::text)
+           jsonb_set(
+             coalesce(progres, '{}'::jsonb),
+             '{last_study_date}',
+             to_jsonb(v_today::text)
+           ),
+           '{best_streak}',
+           to_jsonb(v_best)
          )
    where id = auth.uid();
 
   return query
-    select v_xp, public.hitung_level_dari_xp(v_xp), v_streak;
+    select v_xp, public.hitung_level_dari_xp(v_xp), v_streak, v_best;
 end;
 $$;
 

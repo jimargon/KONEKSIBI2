@@ -37,6 +37,17 @@ class _SignDetailViewState extends State<SignDetailView> {
   // penjaga ini, ketukan cepat bisa membuat dua controller sekaligus.
   bool _isVideoInitializing = false;
 
+  /// Posisi pointer-down di area video (kunci: id pointer).
+  /// Dipakai Listener pada area video supaya ketukan tetap putar/jeda
+  /// walau ditelan elemen <video> DOM di Flutter web (lihat komentar
+  /// pada Listener di bawah).
+  final Map<int, Offset> _videoPointerDown = {};
+
+  /// Waktu putar/jeda terakhir: satu ketukan fisik bisa sampai lewat
+  /// dua jalur (Listener area video + GestureDetector) — yang kedua
+  /// diabaikan kalau < 200 ms (pola yang sama seperti tombol aksi kuis).
+  DateTime? _lastToggleAt;
+
   @override
   void initState() {
     super.initState();
@@ -47,20 +58,78 @@ class _SignDetailViewState extends State<SignDetailView> {
   }
 
   /// Putar/jeda video — SATU jalur untuk semua kontrol (tombol play
-  /// di bilah bawah, ketukan pada video, tombol putar lambat, dan
-  /// pilihan kecepatan). Status putar dibaca dari view model supaya
-  /// ikon play/pause di bilah bawah selalu cocok dengan keadaan
-  /// video yang sebenarnya.
-  void _togglePlay() {
+  /// di bilah bawah, ketukan pada video, dan pilihan kecepatan).
+  /// Status putar dibaca dari controller video itu sendiri
+  /// (value.isPlaying) supaya ikon play/pause di bilah bawah selalu
+  /// cocok dengan keadaan video yang sebenarnya.
+  ///
+  /// Akar masalah spinner macet: sebelumnya status "sedang putar"
+  /// dicatat dulu (setPlaying(true)) SEBELUM play() selesai, dan
+  /// play() dipanggil tanpa await / try-catch. Kalau play() macet
+  /// (mis. video sudah di frame akhir klip yang sangat pendek, atau
+  /// jaringan tersendat), statusnya tidak sinkron: tombol play besar
+  /// hilang, bilah bawah menampilkan ikon pause, spinner buffering
+  /// tampil tanpa pesan error dan tanpa jalan pemulihan — ketukan
+  /// pertama untuk pulih pun tidak terlihat ada efeknya. Sekarang
+  /// play() ditunggu sampai selesai; kalau gagal, status dikembalikan
+  /// ke jeda dan muncul pesan singkat supaya kegagalan terlihat.
+  ///
+  /// Satu ketukan fisik bisa sampai lewat dua jalur (Listener area
+  /// video + GestureDetector di bawah): yang kedua diabaikan kalau
+  /// < 200 ms (pola yang sama seperti tombol aksi kuis).
+  Future<void> _togglePlay() async {
     final controller = _videoController;
     if (controller == null) return;
+    final now = DateTime.now();
+    if (_lastToggleAt != null &&
+        now.difference(_lastToggleAt!).inMilliseconds < 200) {
+      return;
+    }
+    _lastToggleAt = now;
     final viewModel = context.read<SignDetailViewModel>();
-    if (viewModel.isPlaying) {
+    // Status putar dibaca dari controller (keadaan video yang
+    // sebenarnya), bukan dari flag view model yang bisa tidak
+    // sinkron kalau play() gagal.
+    if (controller.value.isPlaying) {
+      try {
+        await controller.pause();
+      } catch (_) {
+        // Gagal jeda: biarkan apa adanya, jangan ubah status.
+        return;
+      }
       viewModel.setPlaying(false);
-      controller.pause();
     } else {
+      try {
+        await controller.play();
+      } catch (_) {
+        // Gagal putar: JANGAN catat "sedang putar". Tampilkan pesan
+        // singkat supaya kegagalan terlihat — sebelumnya diam-diam
+        // macet dengan spinner tanpa tombol coba lagi.
+        viewModel.setPlaying(false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Video gagal diputar — ketuk lagi'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
       viewModel.setPlaying(true);
-      controller.play();
+    }
+  }
+
+  /// Aksi ketukan pada area video — dipakai Listener (cadangan) dan
+  /// GestureDetector di bawah: sebelum video siap, ketukan memicu
+  /// pemuatan video (bukan diam); sesudah siap, ketukan putar/jeda
+  /// seperti biasa.
+  void _onVideoTapped() {
+    if (_videoController == null) {
+      setState(() => _videoError = null);
+      _initVideo();
+    } else {
+      _togglePlay();
     }
   }
 
@@ -216,26 +285,6 @@ class _SignDetailViewState extends State<SignDetailView> {
                                   ),
                                 ],
                               ),
-                              Row(
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.slow_motion_video, color: AppColors.secondary),
-                                    tooltip: 'Putar Lambat',
-                                    onPressed: () {
-                                      viewModel.setSpeed('0.5x');
-                                      _videoController?.setPlaybackSpeed(0.5);
-                                      // Kalau video sedang jeda, tombol ini
-                                      // sebelumnya tidak menimbulkan apa-apa
-                                      // yang terlihat (hanya mengubah angka
-                                      // kecepatan) — putar juga videonya.
-                                      if (_videoController != null &&
-                                          !viewModel.isPlaying) {
-                                        _togglePlay();
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -280,41 +329,75 @@ class _SignDetailViewState extends State<SignDetailView> {
                                 // Ketuk video untuk putar/jeda — sebelumnya
                                 // area video tidak bisa diketuk sama sekali:
                                 // satu-satunya kontrol putar adalah ikon
-                                // kecil di bilah bawah, dan ikon play
-                                // oranye di header ("Putar Lambat") hanya
-                                // mengubah kecepatan, bukan memutar. Wajar
-                                // kalau video dikira rusak. Detector ini
-                                // hanya membungkus area media (bukan
-                                // seluruh Stack) supaya tombol cermin di
-                                // atas dan bilah bawah tidak ikut ketukan
-                                // ganda.
-                                GestureDetector(
-                                  // Sebelum video siap, ketukan memicu
-                                  // pemuatan video (bukan diam); sesudah
-                                  // siap, ketukan putar/jeda seperti biasa.
-                                  onTap: _videoController == null
-                                      ? () {
-                                          setState(
-                                            () => _videoError = null,
-                                          );
-                                          _initVideo();
-                                        }
-                                      : _togglePlay,
-                                  child: AspectRatio(
-                                    aspectRatio: _videoReady &&
-                                            _videoController != null
-                                        ? _videoController!.value.aspectRatio
-                                        : 4 / 3,
-                                    child: Container(
-                                      color: Colors.black87,
-                                      child: Transform(
-                                        alignment: Alignment.center,
-                                        transform: Matrix4.diagonal3Values(
-                                          viewModel.isMirrored ? -1.0 : 1.0,
-                                          1.0,
-                                          1.0,
+                                // kecil di bilah bawah. Wajar kalau video
+                                // dikira rusak. Detector ini hanya membungkus
+                                // area media (bukan seluruh Stack) supaya
+                                // tombol cermin di atas dan bilah bawah
+                                // tidak ikut ketukan ganda. (Tombol putar
+                                // lambat oranye di header sudah dihapus:
+                                // pilihan kecepatan 0.5x/0.75x/1.0x di
+                                // bilah bawah sudah mencakup fungsinya.)
+                                Listener(
+                                  // Cadangan GestureDetector: di Flutter
+                                  // web, VideoPlayer dirender sebagai
+                                  // elemen <video> DOM, dan ketukan yang
+                                  // mendarat tepat di frame video bisa
+                                  // ditelan elemen itu tanpa pernah sampai
+                                  // ke GestureDetector — inilah yang diduga
+                                  // membuat ketuk-jeda video A gagal (2
+                                  // percobaan). Listener membaca pointer
+                                  // mentah di luar arena gesture, jadi
+                                  // ketukan tetap tertangkap. Satu ketukan
+                                  // fisik bisa sampai lewat dua jalur
+                                  // (Listener ini + GestureDetector di
+                                  // bawah); yang kedua diabaikan oleh jeda
+                                  // 200 ms di _togglePlay. Pointer yang
+                                  // dibatalkan tetap dihitung ketukan kalau
+                                  // tidak jauh dari posisi turunnya (pola
+                                  // yang sama seperti tombol aksi kuis).
+                                  onPointerDown: (event) {
+                                    _videoPointerDown[event.pointer] =
+                                        event.position;
+                                  },
+                                  onPointerUp: (event) {
+                                    final down = _videoPointerDown
+                                        .remove(event.pointer);
+                                    if (down == null) return;
+                                    if ((event.position - down).distance <
+                                        24) {
+                                      _onVideoTapped();
+                                    }
+                                  },
+                                  onPointerCancel: (event) {
+                                    final down = _videoPointerDown
+                                        .remove(event.pointer);
+                                    if (down == null) return;
+                                    if ((event.position - down).distance <
+                                        24) {
+                                      _onVideoTapped();
+                                    }
+                                  },
+                                  child: GestureDetector(
+                                    // Sebelum video siap, ketukan memicu
+                                    // pemuatan video (bukan diam); sesudah
+                                    // siap, ketukan putar/jeda seperti biasa.
+                                    onTap: _onVideoTapped,
+                                    child: AspectRatio(
+                                      aspectRatio: _videoReady &&
+                                              _videoController != null
+                                          ? _videoController!.value.aspectRatio
+                                          : 4 / 3,
+                                      child: Container(
+                                        color: Colors.black87,
+                                        child: Transform(
+                                          alignment: Alignment.center,
+                                          transform: Matrix4.diagonal3Values(
+                                            viewModel.isMirrored ? -1.0 : 1.0,
+                                            1.0,
+                                            1.0,
+                                          ),
+                                          child: _buildSignMedia(widget.sign),
                                         ),
-                                        child: _buildSignMedia(widget.sign),
                                       ),
                                     ),
                                   ),
@@ -499,8 +582,7 @@ class _SignDetailViewState extends State<SignDetailView> {
                                                     ) ??
                                                     1.0;
                                                 _videoController?.setPlaybackSpeed(rate);
-                                                // Seperti tombol putar lambat:
-                                                // memilih kecepatan saat video
+                                                // Memilih kecepatan saat video
                                                 // jeda juga memutar videonya.
                                                 if (_videoController != null &&
                                                     !viewModel.isPlaying) {

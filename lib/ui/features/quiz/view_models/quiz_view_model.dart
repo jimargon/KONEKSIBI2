@@ -17,7 +17,6 @@ class QuizViewModel extends ChangeNotifier {
   int _earnedXp = 0;
   int _correctCount = 0;
   int _wrongCount = 0;
-  bool _isPlayingAudio = false;
   final Map<int, int> _userAnswers = {};
   bool _isLoading = true;
   bool _hasQuestions = false;
@@ -290,7 +289,6 @@ class QuizViewModel extends ChangeNotifier {
   int get earnedXp => _earnedXp;
   int get correctCount => _correctCount;
   int get wrongCount => _wrongCount;
-  bool get isPlayingAudio => _isPlayingAudio;
   Map<int, int> get userAnswers => Map.unmodifiable(_userAnswers);
   int? getUserAnswer(int questionIndex) => _userAnswers[questionIndex];
 
@@ -338,16 +336,6 @@ class QuizViewModel extends ChangeNotifier {
       _isAnswerChecked = false;
       notifyListeners();
     }
-  }
-
-  Future<void> playAudio() async {
-    _isPlayingAudio = true;
-    notifyListeners();
-    // Masih jeda simulasi: belum ada plugin audio, jadi tidak ada suara
-    // yang benar-benar diputar. Durasi 1500 ms sengaja tidak diubah.
-    await Future.delayed(const Duration(milliseconds: 1500));
-    _isPlayingAudio = false;
-    notifyListeners();
   }
 
   void restartQuiz() {

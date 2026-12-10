@@ -1039,19 +1039,6 @@ class _DictionaryViewState extends State<DictionaryView> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.volume_up, size: 18, color: AppColors.onSurfaceVariant),
-                        tooltip: 'Putar Suara',
-                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                        padding: const EdgeInsets.all(4),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Audio: ${sign.label}'), duration: const Duration(seconds: 1)),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 2),
                       ElevatedButton.icon(
                         icon: const Icon(Icons.play_arrow, size: 15),
                         label: const Text('Detail'),

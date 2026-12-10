@@ -9,7 +9,6 @@ import '../data/services/database_service.dart';
 import '../data/services/local_storage_service.dart';
 import '../data/services/study_session_tracker.dart';
 import '../data/services/supabase_service.dart';
-import '../data/services/tts_service.dart';
 import '../ui/features/auth/view_models/auth_view_model.dart';
 import '../ui/features/dictionary/view_models/dictionary_view_model.dart';
 import '../ui/features/dictionary/view_models/sign_detail_view_model.dart';
@@ -46,7 +45,6 @@ class AppInjection extends StatelessWidget {
         // --- 1. Services ---
         Provider<LocalStorageService>.value(value: localStorageService),
         Provider<ApiClient>.value(value: apiClient),
-        Provider<TtsService>(create: (_) => TtsService()),
         if (databaseService != null)
           Provider<DatabaseService>.value(value: databaseService!),
         if (supabaseService != null)

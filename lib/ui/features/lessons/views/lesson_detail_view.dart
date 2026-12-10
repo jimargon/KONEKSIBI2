@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../data/repositories/dictionary_repository.dart';
-import '../../../../data/services/tts_service.dart';
 import '../../../../domain/models/lesson.dart';
 import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
@@ -84,22 +83,6 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                   ),
                 ),
               );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.volume_up_outlined),
-            tooltip: 'Putar Suara Kata',
-            onPressed: () async {
-              final ok = await context
-                  .read<TtsService>()
-                  .speak(currentSign?.label ?? '');
-              if (!ok && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Suara belum tersedia di perangkat ini.'),
-                  ),
-                );
-              }
             },
           ),
           IconButton(
@@ -510,51 +493,6 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Flexible(
-                                child: ValueListenableBuilder<bool>(
-                                  // Status bicara dari TtsService: selama suara
-                                  // sedang dibacakan, tombol menampilkan
-                                  // "Membacakan..." dan nonaktif — sebelumnya
-                                  // tidak ada tanda apa pun saat berbicara,
-                                  // jadi gagal diam-diam tidak terlihat.
-                                  valueListenable:
-                                      context.read<TtsService>().speaking,
-                                  builder: (context, isSpeaking, _) {
-                                    return TextButton.icon(
-                                      icon: const Icon(Icons.volume_up,
-                                          size: 18,
-                                          color: AppColors.primary),
-                                      label: Text(
-                                        isSpeaking
-                                            ? 'Membacakan...'
-                                            : 'Dengarkan Kata',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      onPressed: isSpeaking
-                                          ? null
-                                          : () async {
-                                              final ok = await context
-                                                  .read<TtsService>()
-                                                  .speak(
-                                                      currentSign?.label ?? '');
-                                              if (!ok && context.mounted) {
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Suara belum tersedia di perangkat ini.',
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                    );
-                                  },
-                                ),
-                              ),
                               IconButton(
                                 icon: Icon(
                                   currentSign != null &&

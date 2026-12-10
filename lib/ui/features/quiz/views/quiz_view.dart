@@ -1247,61 +1247,6 @@ class _QuizContentState extends State<_QuizContent> {
                     ),
                     const SizedBox(height: AppSpacing.xs),
 
-                    // Audio Pronunciation strip
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              vm.isPlayingAudio
-                                  ? Icons.pause_circle_filled
-                                  : Icons.play_circle_filled,
-                              color: AppColors.primary,
-                            ),
-                            onPressed: vm.playAudio,
-                            constraints: const BoxConstraints(),
-                            padding: EdgeInsets.zero,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Row(
-                              children: List.generate(
-                                12,
-                                (i) => Container(
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  width: 3,
-                                  height: 8 + (i % 4) * 4.0,
-                                  decoration: BoxDecoration(
-                                    color: vm.isPlayingAudio
-                                        ? AppColors.primary
-                                        : AppColors.outlineSoft,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            q.audioPronunciationDuration ?? '0:02',
-                            style: AppTypography.bodyMd.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
 
                   ],
                   // Petunjuk inline "Pilih jawaban dulu yuk!": tampil

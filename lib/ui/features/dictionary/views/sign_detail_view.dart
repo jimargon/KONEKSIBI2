@@ -180,18 +180,6 @@ class _SignDetailViewState extends State<SignDetailView> {
                               Row(
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.volume_up, color: AppColors.primary),
-                                    tooltip: 'Pengucapan Suara',
-                                    onPressed: () {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Audio: ${widget.sign.label}'),
-                                          duration: const Duration(seconds: 1),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  IconButton(
                                     icon: const Icon(Icons.slow_motion_video, color: AppColors.secondary),
                                     tooltip: 'Putar Lambat',
                                     onPressed: () {

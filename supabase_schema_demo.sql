@@ -2,9 +2,10 @@
 -- SKEMA DATABASE DEMO: KONEKSIBI (Kamus Isyarat BISINDO)
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
--- Versi lengkap: 12 tabel, 45 isyarat, 45+ pelajaran (3 modul),
--- 15 soal kuis, 12 lencana, 4 notifikasi. Semua data aplikasi ada di database,
--- bukan lagi ditulis di dalam kode aplikasi.
+-- Versi REDESAIN (10 Desember 2026): 8 tabel, 45 isyarat, 45+ pelajaran
+-- (3 modul), 15 soal kuis. Tanpa XP/level/streak/lencana/notifikasi/
+-- pengaturan/TTS. Semua data aplikasi ada di database, bukan lagi ditulis
+-- di dalam kode aplikasi.
 -- ==============================================================================
 --
 -- CARA PAKAI (baca dulu, pelan-pelan):
@@ -12,24 +13,38 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek 12 tabel: profiles, lessons, signs,
+-- 5. Buka "Table Editor" dan cek 8 tabel: profiles, lessons, signs,
 --    quiz_results, quiz_questions, translation_history, bookmarks,
---    badges, user_badges, notifications, user_progress, user_settings.
+--    user_progress.
 --
--- FILE INI SUDAH DIJALANKAN Azis (4 Desember 2026, malam, hasil:
--- "Success. No rows returned"). Kalau file ini dijalankan ulang,
--- isinya aman (lihat AMAN DIJALANKAN ULANG di bawah). Atau jalankan
--- HANYA bagian UPDATE LINK STORAGE di akhir file, supaya link lama
--- diganti jadi link Supabase Storage. Tabel quiz_results,
--- translation_history, bookmarks, user_badges, dan user_progress
+-- FILE INI SUDAH DIJALANKAN Azis berkali-kali (terakhir 10 Desember 2026).
+-- Versi REDESAIN ini WAJIB dijalankan ulang (lihat PERINGATAN REDESAIN
+-- di bawah). Atau jalankan HANYA bagian UPDATE LINK STORAGE di akhir
+-- file, supaya link lama diganti jadi link Supabase Storage. Tabel
+-- quiz_results, translation_history, bookmarks, dan user_progress
 -- masih kosong sampai ada pengguna yang daftar, mengerjakan kuis,
 -- menerjemahkan, atau menyimpan bookmark — itu normal.
---
--- AMAN DIJALANKAN ULANG:
--- File ini memakai CREATE TABLE IF NOT EXISTS dan ADD COLUMN IF NOT EXISTS,
--- jadi TIDAK menghapus tabel yang sudah ada dan TIDAK menghapus data lama
--- di isyarat_app. Seed di bawah memakai ON CONFLICT DO NOTHING / DO UPDATE,
--- jadi data yang sudah ada tidak jadi ganda.
+
+-- PERINGATAN REDESAIN (10 Desember 2026) — BACA DULU SEBELUM KLIK RUN:
+-- Menjalankan ulang file ini MENGHAPUS data lama berikut (itu memang
+-- tujuan perombakan ini, bukan kesalahan):
+--   * tabel notifications, badges, user_badges, user_settings (beserta
+--     semua isinya: template notifikasi, lencana, pengaturan),
+--   * kolom level, xp, streak, progres di tabel profiles (jadi XP,
+--     level, streak, dan rekor lama hilang),
+--   * fungsi tambah_xp, hitung_level_dari_xp, dan trigger
+--     perbarui_level_profiles.
+-- Data lain (akun, modul, isyarat, hasil kuis, riwayat terjemahan,
+-- bookmark, progres modul) TIDAK dihapus. Seed di bawah memakai
+-- ON CONFLICT DO NOTHING / DO UPDATE, jadi data yang sudah ada tidak
+-- jadi ganda. Bagian lain file ini memakai CREATE TABLE IF NOT EXISTS
+-- dan ADD COLUMN IF NOT EXISTS, jadi aman dijalankan ulang.
+
+-- PRASYARAT REDESAIN: buat dulu bucket Storage publik bernama 'avatars'
+-- di dashboard Supabase (Storage -> New bucket -> public, nama: avatars)
+-- SEBELUM menjalankan file ini — foto profil diunggah ke bucket itu.
+-- SQL tidak bisa membuat bucket. Kebijakan Storage untuk bucket 'avatars'
+-- ada di bagian akhir file ini.
 --
 -- PERINGATAN:
 -- Jangan pakai kunci SECRET Supabase di aplikasi Flutter. Kunci secret
@@ -49,15 +64,31 @@
 -- ==============================================================================
 
 -- ==============================================================================
+-- REDESAIN (10 Desember 2026) — HAPUS GAMIFIKASI / NOTIFIKASI / PENGATURAN
+-- Blok ini membersihkan database lama supaya cocok dengan aplikasi hasil
+-- redesain. Dijalankan duluan, sebelum tabel dibuat ulang di bawah.
+-- Aman dijalankan ulang: semua perintah pakai IF EXISTS.
+-- ==============================================================================
+drop table if exists public.notifications cascade;
+drop table if exists public.user_badges cascade;
+drop table if exists public.badges cascade;
+drop table if exists public.user_settings cascade;
+drop function if exists public.tambah_xp(integer);
+drop trigger if exists perbarui_level_profiles on public.profiles;
+drop function if exists public.perbarui_level_profiles();
+drop function if exists public.hitung_level_dari_xp(integer);
+alter table public.profiles drop column if exists level;
+alter table public.profiles drop column if exists xp;
+alter table public.profiles drop column if exists streak;
+alter table public.profiles drop column if exists progres;
+
+-- ==============================================================================
 -- 1. TABEL profiles — data tiap pengguna
---    Kolom baru (level, xp, streak, progres) ditambahkan ke tabel lama
---    tanpa menghapus kolom nama dan email yang sudah ada. Akun baru
---    mulai dari level 1, xp 0, streak 0 — tidak ada lagi angka awal palsu.
---    ATURAN STREAK (kata Azis): streak bertambah 1 kalau belajar di hari
---    berikutnya secara berturut-turut. Kalau ada 1 hari yang terlewat
---    tanpa belajar, streak kembali ke 0. Kolom streak default 0.
---    Tidak ada trigger streak di file ini — aturannya dijalankan aplikasi
---    saat pengguna menyelesaikan pelajaran/kuis hari itu.
+--    REDESAIN (10 Des 2026): kolom gamifikasi (level, xp, streak, progres)
+--    DIHAPUS (lihat blok REDESAIN di atas). Kolom baru: avatar_url, phone,
+--    gender — untuk halaman Profil yang bisa diedit. Nama dan email tetap
+--    ada seperti sebelumnya. Email hanya ditampilkan, tidak bisa diubah.
+--    Tanpa kolom bio (Azis: "bio gausah").
 -- ==============================================================================
 create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
@@ -66,12 +97,13 @@ create table if not exists public.profiles (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table public.profiles add column if not exists level integer not null default 1;
-alter table public.profiles add column if not exists xp integer not null default 0;
-alter table public.profiles add column if not exists streak integer not null default 0;
-alter table public.profiles add column if not exists progres jsonb not null default '{}'::jsonb;
--- Contoh isi progres: {"Abjad BISINDO Dasar (A - E)": 80, "Angka Dasar (1 - 5)": 45}
--- Diisi aplikasi saat pengguna menyelesaikan pelajaran. Bukan angka contoh.
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists gender text;
+-- avatar_url: URL foto profil di Supabase Storage bucket "avatars" (publik).
+--    Foto diunggah aplikasi ke <id pengguna>/avatar_<waktu>.<ekstensi>.
+-- phone: nomor HP pengguna, bisa diisi/diubah di halaman Profil.
+-- gender: jenis kelamin, 'Laki-laki' atau 'Perempuan', dipilih di halaman Profil.
 
 -- Trigger: profile otomatis dibuat saat registrasi baru via Supabase Auth.
 -- (Sama seperti di supabase_schema.sql yang lama.)
@@ -178,9 +210,8 @@ alter table public.signs alter column gambar_url drop not null;
 --    Kolom lesson_id tetap wajib (not null) seperti skema lama: isi dengan
 --    id lesson dari modul kuisnya. Kolom baru: quiz_id (nama kuis, misal
 --    'kuis-abjad'), jawaban_benar, dan jawaban_salah.
---    ATURAN XP KUIS (kata Azis): jawaban benar = 10 XP. Kuis 5 soal,
---    kalau 5/5 benar = 50 XP. XP ini yang menaikkan level (tiap 100 XP
---    naik 1 level, lihat fungsi hitung_level_dari_xp di akhir file).
+--    REDESAIN (10 Des 2026): hasil kuis hanya skor — skor, total_soal,
+--    jawaban_benar, jawaban_salah. Tanpa XP, tanpa level, tanpa lencana.
 -- ==============================================================================
 create table if not exists public.quiz_results (
   id uuid default gen_random_uuid() primary key,
@@ -242,50 +273,7 @@ create table if not exists public.bookmarks (
 
 
 -- ==============================================================================
--- 8. TABEL badges — daftar lencana (BARU)
---    Satu baris = satu lencana. Isinya dibaca semua pengguna yang login.
---    Lencana hanya diberikan lewat database, bukan ditulis di kode aplikasi.
--- ==============================================================================
-create table if not exists public.badges (
-  id uuid default gen_random_uuid() primary key,
-  nama text not null,
-  deskripsi text,
-  syarat text,
-  ikon text,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 9. TABEL user_badges — lencana yang didapat tiap pengguna (BARU)
--- ==============================================================================
-create table if not exists public.user_badges (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  badge_id uuid references public.badges(id) on delete cascade not null,
-  didapat_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 10. TABEL notifications — pemberitahuan di aplikasi (BARU)
---     Isinya 4 template notifikasi "pertama kali" dari database:
---     selamat datang, pertama kali selesai kuis, pertama kali selesai
---     modul, pertama kali kuis sempurna. Aplikasi menampilkan
---     masing-masing notifikasi ini sekali, saat kejadiannya pertama
---     kali terjadi untuk pengguna itu.
---     Jangan pernah seed notifikasi "Modul Bab 4 Tersedia" — modul itu
---     tidak ada di daftar Belajar.
--- ==============================================================================
-create table if not exists public.notifications (
-  id uuid default gen_random_uuid() primary key,
-  judul text not null,
-  isi text not null,
-  modul text,
-  aktif boolean not null default true,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 11. TABEL user_progress — progres belajar tiap pengguna (BARU)
+-- 8. TABEL user_progress — progres belajar tiap pengguna (BARU)
 --     Satu baris = satu pengguna + satu modul. persen 0-100.
 -- ==============================================================================
 create table if not exists public.user_progress (
@@ -294,23 +282,6 @@ create table if not exists public.user_progress (
   lesson_id uuid references public.lessons(id) on delete cascade not null,
   persen integer not null default 0,
   selesai boolean not null default false,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 12. TABEL user_settings — pengaturan tiap pengguna (BARU)
---     Satu baris = satu pengguna. Nilai default = pengaturan awal aplikasi.
--- ==============================================================================
-create table if not exists public.user_settings (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  tangan_dominan text not null default 'Kanan',
-  kecepatan_putar numeric not null default 1.0,
-  tts boolean not null default true,
-  ukuran_teks text not null default 'Normal',
-  pengingat_harian boolean not null default true,
-  pengingat_jam time not null default '19:30',
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -325,14 +296,8 @@ create unique index if not exists ux_quiz_questions_modul_pertanyaan
   on public.quiz_questions (modul, pertanyaan);
 create unique index if not exists ux_bookmarks_user_sign
   on public.bookmarks (user_id, sign_id);
-create unique index if not exists ux_badges_nama
-  on public.badges (nama);
-create unique index if not exists ux_user_badges_user_badge
-  on public.user_badges (user_id, badge_id);
 create unique index if not exists ux_user_progress_user_lesson
   on public.user_progress (user_id, lesson_id);
-create unique index if not exists ux_user_settings_user
-  on public.user_settings (user_id);
 
 -- ==============================================================================
 -- KEAMANAN: Row Level Security (RLS)
@@ -353,11 +318,7 @@ alter table public.quiz_results enable row level security;
 alter table public.quiz_questions enable row level security;
 alter table public.translation_history enable row level security;
 alter table public.bookmarks enable row level security;
-alter table public.badges enable row level security;
-alter table public.user_badges enable row level security;
-alter table public.notifications enable row level security;
 alter table public.user_progress enable row level security;
-alter table public.user_settings enable row level security;
 
 do $$
 begin
@@ -423,27 +384,11 @@ begin
   end if;
 end $$;
 
--- RLS untuk 5 tabel baru (blok kedua, supaya aman dijalankan ulang).
+-- RLS untuk tabel user_progress (blok kedua, supaya aman dijalankan ulang).
+-- REDESAIN (10 Des 2026): policy lencana/notifikasi/pengaturan dihapus
+-- bersama tabelnya (lihat blok REDESAIN di atas).
 do $$
 begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'badges' and policyname = 'Lencana dapat dibaca semua pengguna login') then
-    create policy "Lencana dapat dibaca semua pengguna login"
-      on public.badges for select using (auth.role() = 'authenticated');
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'notifications' and policyname = 'Notifikasi dapat dibaca semua pengguna login') then
-    create policy "Notifikasi dapat dibaca semua pengguna login"
-      on public.notifications for select using (auth.role() = 'authenticated');
-  end if;
-
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_badges' and policyname = 'Pengguna dapat membaca lencana sendiri') then
-    create policy "Pengguna dapat membaca lencana sendiri"
-      on public.user_badges for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_badges' and policyname = 'Pengguna dapat menyimpan lencana sendiri') then
-    create policy "Pengguna dapat menyimpan lencana sendiri"
-      on public.user_badges for insert with check (auth.uid() = user_id);
-  end if;
-
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat membaca progres sendiri') then
     create policy "Pengguna dapat membaca progres sendiri"
       on public.user_progress for select using (auth.uid() = user_id);
@@ -457,18 +402,6 @@ begin
       on public.user_progress for update using (auth.uid() = user_id);
   end if;
 
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat membaca pengaturan sendiri') then
-    create policy "Pengguna dapat membaca pengaturan sendiri"
-      on public.user_settings for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat menyimpan pengaturan sendiri') then
-    create policy "Pengguna dapat menyimpan pengaturan sendiri"
-      on public.user_settings for insert with check (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_settings' and policyname = 'Pengguna dapat memperbarui pengaturan sendiri') then
-    create policy "Pengguna dapat memperbarui pengaturan sendiri"
-      on public.user_settings for update using (auth.uid() = user_id);
-  end if;
 end $$;
 
 -- ==============================================================================
@@ -663,80 +596,7 @@ insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban
   ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Di mana posisi awal tangan untuk isyarat HALO?', '["Di dekat pelipis", "Di dekat dagu", "Di depan dada", "Di atas kepala"]', 'Di dekat pelipis', 'HALO: tangan terbuka di dekat pelipis, lalu dilambaikan perlahan ke kanan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
 on conflict (modul, pertanyaan) do nothing;
 
--- ==============================================================================
--- SEED — LENCANA (badges, 12 lencana)
--- Hanya lencana yang syaratnya jelas dari namanya. Lencana yang syaratnya
--- tidak jelas DIHAPUS (Tangan Cepat, Kamera Master, Sahabat Tuli,
--- Pembaca Kamus, Penanda 10 Isyarat, Level 5).
--- 9 lencana yang disisakan + 3 lencana "pertama kali" baru (Modul Pertama
--- Selesai, Penerjemah Pertama, Bookmark Pertama). 4 lencana "pertama kali"
--- di sini cocok dengan 4 notifikasi di bawah (selamat datang, pertama kali
--- selesai kuis, pertama kali selesai modul, pertama kali kuis sempurna).
--- Ikon diisi nama ikon sederhana (misal: 'star'), bukan file gambar.
--- ==============================================================================
-insert into public.badges (nama, deskripsi, syarat, ikon) values
-  ('Langkah Perdana', 'Lencana pertama kali daftar dan mulai belajar.', 'Daftar pertama kali dan selesaikan pelajaran pertama.', 'star'),
-  ('Pelajar Abjad', 'Lencana untuk menyelesaikan modul Abjad.', 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'book'),
-  ('Pelajar Angka', 'Lencana untuk menyelesaikan modul Angka.', 'Selesaikan modul Angka Dasar (0 - 9).', 'book'),
-  ('Penyapa Ramah', 'Lencana untuk menyelesaikan modul Sapaan.', 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'smile'),
-  ('Modul Pertama Selesai', 'Lencana pertama kali menyelesaikan satu modul.', 'Selesaikan satu modul pertama kali (modul mana saja).', 'flag'),
-  ('Kuis Pertama', 'Lencana pertama kali menyelesaikan satu kuis.', 'Selesaikan satu kuis pertama kali, walaupun ada jawaban yang salah.', 'check'),
-  ('Kuis Sempurna', 'Lencana pertama kali mendapat nilai kuis sempurna.', 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis, pertama kali.', 'trophy'),
-  ('Penerjemah Pertama', 'Lencana pertama kali memakai Penerjemah.', 'Pakai Penerjemah pertama kali (satu terjemahan selesai).', 'translate'),
-  ('Bookmark Pertama', 'Lencana pertama kali menyimpan isyarat ke bookmark.', 'Simpan satu isyarat pertama kali ke bookmark.', 'bookmark'),
-  ('Streak 7 Hari', 'Lencana untuk belajar 7 hari berturut-turut.', 'Belajar 7 hari berturut-turut.', 'flame'),
-  ('Streak 14 Hari', 'Lencana untuk belajar 14 hari berturut-turut.', 'Belajar 14 hari berturut-turut.', 'flame'),
-  ('Streak 30 Hari', 'Lencana untuk belajar 30 hari berturut-turut.', 'Belajar 30 hari berturut-turut.', 'flame')
-on conflict (nama) do nothing;
 
--- ==============================================================================
--- SEED — NOTIFIKASI (notifications, 4 notifikasi "pertama kali")
--- 4 template notifikasi dari database, cocok dengan 4 lencana
--- "pertama kali" di atas. TIDAK ADA notifikasi "Modul Bab 4 Tersedia"
--- — modul itu tidak ada di daftar Belajar.
--- PENTING: sebelum insert, hapus dulu baris duplikat per judul (simpan
--- baris yang pertama dibuat). File ini pernah dijalankan dua kali
--- sebelum ada batas unik di judul, jadi tabel bisa berisi template
--- yang sama lebih dari sekali — itu sumber lonceng 9 notifikasi.
-delete from public.notifications a
-using public.notifications b
-where a.judul = b.judul
-  and a.ctid > b.ctid;
--- Batas unik judul notifikasi: tanpa ini, menjalankan file ini dua kali
--- menyisipkan template yang sama dua kali (itu yang membuat lonceng
--- menampilkan 9 notifikasi dari 4 template yang berulang). Index ini
--- dibuat SETELAH duplikat dihapus di atas, supaya tidak gagal.
-create unique index if not exists ux_notifications_judul
-  on public.notifications (judul);
-insert into public.notifications (judul, isi, modul, aktif) values
-  ('Selamat Datang di KONEKSIBI', 'Selamat datang di KONEKSIBI! Yuk mulai belajar Bahasa Isyarat BISINDO, mulai dari Abjad, Angka, dan Sapaan.', null, true),
-  ('Kuis Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan kuis pertamamu. Tidak apa-apa kalau ada jawaban yang salah, terus belajar ya.', null, true),
-  ('Modul Pertama Selesai', 'Selamat! Kamu sudah menyelesaikan modul pertamamu. Lanjutkan ke modul berikutnya.', null, true),
-  ('Kuis Sempurna!', 'Hebat! Kamu mendapatkan nilai sempurna 5 dari 5 di kuis. Pertahankan ya.', null, true),
-  -- Template per lencana (ditambah 6 Des 2026, ronde 6) — aplikasi hanya
-  -- menampilkan template ini kalau lencananya sudah didapat (sekali untuk
-  -- tiap prestasi, tanpa duplikat — judul unik). Jalankan ulang file ini
-  -- di SQL Editor supaya template baru ini masuk ke tabel notifications.
-  ('Pelajar Abjad', 'Selamat! Lencana "Pelajar Abjad" terbuka — kamu sudah menyelesaikan modul Abjad.', null, true),
-  ('Pelajar Angka', 'Selamat! Lencana "Pelajar Angka" terbuka — kamu sudah menyelesaikan modul Angka.', null, true),
-  ('Penyapa Ramah', 'Selamat! Lencana "Penyapa Ramah" terbuka — kamu sudah menyelesaikan modul Sapaan.', null, true),
-  ('Langkah Perdana', 'Selamat! Lencana "Langkah Perdana" terbuka — kamu sudah mulai belajar.', null, true),
-  ('Bookmark Pertama', 'Selamat! Lencana "Bookmark Pertama" terbuka — kamu sudah menyimpan isyarat pertamamu.', null, true),
-  ('Penerjemah Pertama', 'Selamat! Lencana "Penerjemah Pertama" terbuka — kamu sudah memakai Penerjemah.', null, true),
-  ('Streak 7 Hari', 'Hebat! Kamu sudah belajar 7 hari berturut-turut.', null, true),
-  ('Streak 14 Hari', 'Hebat! Kamu sudah belajar 14 hari berturut-turut.', null, true),
-  ('Streak 30 Hari', 'Luar biasa! Kamu sudah belajar 30 hari berturut-turut.', null, true),
-  -- Template berbasis hitungan (ditambah 7 Des 2026, ronde 7) — untuk
-  -- capaian kedua dan seterusnya, yang sebelumnya tidak punya template
-  -- sama sekali (lembar notifikasi hanya kenal "pertama kali" + per
-  -- lencana). Aplikasi menampilkan template ini sekali tiap capaian
-  -- tercapai (judul unik). Jalankan ulang file ini di SQL Editor supaya
-  -- template baru ini masuk ke tabel notifications.
-  ('Modul Kedua Selesai', 'Selamat! Kamu sudah menyelesaikan modul keduamu. Satu lagi menuju semua modul selesai.', null, true),
-  ('Semua Modul Selesai', 'Luar biasa! Semua modul sudah selesai. Kamu sudah menguasai Abjad, Angka, dan Sapaan.', null, true),
-  ('Kuis Harian Selesai', 'Selamat! Kamu sudah menyelesaikan kuis harian hari ini.', null, true),
-  ('Kuis ke-10 Selesai', 'Hebat! Kamu sudah menyelesaikan 10 kuis. Terus pertahankan semangat belajarmu.', null, true)
-on conflict (judul) do nothing;
 
 -- ==============================================================================
 -- VIDEO ISYARAT (video_url) — dari Wikimedia Commons
@@ -827,42 +687,6 @@ update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/st
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg' where label = 'TERIMA KASIH';
 
 -- ==============================================================================
--- ATURAN NAIK LEVEL OTOMATIS — tiap 100 XP naik 1 level
--- Aturan yang diminta Azis: tiap 100 XP naik 1 level. Akun baru mulai
--- level 1, XP 0. Rumusnya: level = 1 + floor(xp / 100).
--- Contoh hitungannya:
---   XP 0    = level 1  (0-99)
---   XP 100  = level 2  (100-199)
---   XP 250  = level 3  (200-299)
---   XP 4850 = level 49 (4800-4899)
--- Level dihitung ulang otomatis setiap kali XP di tabel profiles berubah,
--- jadi aplikasi tidak perlu menghitung level sendiri.
--- ==============================================================================
-create or replace function public.hitung_level_dari_xp(p_xp integer)
-returns integer as $$
-begin
-  return 1 + floor(greatest(coalesce(p_xp, 0), 0) / 100);
-end;
-$$ language plpgsql immutable;
-
-create or replace function public.perbarui_level_profiles()
-returns trigger as $$
-begin
-  new.level := public.hitung_level_dari_xp(new.xp);
-  return new;
-end;
-$$ language plpgsql;
-
-drop trigger if exists perbarui_level_profiles on public.profiles;
-create trigger perbarui_level_profiles
-  before update on public.profiles
-  for each row execute procedure public.perbarui_level_profiles();
-
--- Perbaiki level yang sudah ada: hitung ulang level semua akun dari XP-nya.
-update public.profiles
-set level = public.hitung_level_dari_xp(xp);
-
--- ==============================================================================
 -- UPDATE LINK STORAGE — ganti link gambar/video lama jadi link Supabase Storage
 --
 -- CARA PAKAI BAGIAN INI (baca dulu, pelan-pelan):
@@ -914,20 +738,19 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
 -- ==============================================================================
 -- SELESAI.
--- Cek di Table Editor proyek isyarat_app (12 tabel):
+-- Cek di Table Editor proyek isyarat_app (8 tabel, REDESAIN 10 Des 2026):
 --   profiles, lessons, signs, quiz_results, quiz_questions,
---   translation_history, bookmarks, badges, user_badges,
---   notifications, user_progress, user_settings.
+--   translation_history, bookmarks, user_progress.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
--- (5 Abjad, 5 Angka, 5 Sapaan), 12 lencana, 4 notifikasi
--- (4 template notifikasi "pertama kali" dari database).
--- Tabel quiz_results, translation_history, bookmarks, user_badges,
+-- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
+-- Tabel quiz_results, translation_history, bookmarks,
 -- dan user_progress masih kosong sampai ada pengguna yang daftar,
 -- mengerjakan kuis, menerjemahkan, atau menyimpan bookmark — itu normal.
--- File ini SUDAH dijalankan Azis (4 Desember 2026). Kalau dijalankan
--- ulang, isinya aman. Atau jalankan HANYA bagian UPDATE LINK STORAGE
--- di akhir file, supaya link lama diganti jadi link Storage.
+-- File ini SUDAH dijalankan Azis berkali-kali (terakhir 10 Desember 2026,
+-- versi REDESAIN). Kalau dijalankan ulang, baca dulu PERINGATAN REDESAIN
+-- di atas: tabel/kolom gamifikasi lama ikut terhapus. Atau jalankan HANYA
+-- bagian UPDATE LINK STORAGE di atas, supaya link lama diganti jadi link Storage.
 -- Kalau ada error saat Run, baca pesan errornya: biasanya karena tabel
 -- lama di isyarat_app punya kolom yang beda nama. Jangan hapus tabel
 -- yang sudah ada untuk memperbaikinya — kabari dulu, lalu perbaiki
@@ -942,13 +765,13 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 -- yang benar tidak pernah dibuat — dan penulisan ke database diam-diam
 -- ditolak (update mengembalikan sukses tapi 0 baris berubah). Itu salah
 -- satu penyebab XP kuis tidak tersimpan di ronde lalu.
--- Perbaikan: HAPUS dulu policy lama untuk 4 tabel yang ditulis aplikasi
--- (profiles, quiz_results, user_badges, user_progress), lalu BUAT ULANG
--- tanpa pengecekan. Aman dijalankan ulang: DROP ... IF EXISTS tidak error
+-- Perbaikan: HAPUS dulu policy lama untuk 3 tabel yang ditulis aplikasi
+-- (profiles, quiz_results, user_progress), lalu BUAT ULANG tanpa
+-- pengecekan. Aman dijalankan ulang: DROP ... IF EXISTS tidak error
 -- kalau policy-nya memang belum ada.
--- Catatan: tabel notifications hanya dibaca aplikasi (4 template), jadi
--- tidak butuh policy insert. Tabel lessons/signs/quiz_questions/badges
--- hanya dibaca aplikasi, isinya diubah lewat SQL Editor.
+-- REDESAIN (10 Des 2026): policy user_badges dihapus (tabelnya dihapus).
+-- Catatan: tabel lessons/signs/quiz_questions hanya dibaca aplikasi,
+-- isinya diubah lewat SQL Editor.
 -- ==============================================================================
 drop policy if exists "Pengguna dapat membaca profil sendiri" on public.profiles;
 drop policy if exists "Pengguna dapat memperbarui profil sendiri" on public.profiles;
@@ -967,13 +790,6 @@ create policy "Pengguna dapat membaca hasil kuis sendiri"
 create policy "Pengguna dapat menyimpan hasil kuis sendiri"
   on public.quiz_results for insert with check (auth.uid() = user_id);
 
-drop policy if exists "Pengguna dapat membaca lencana sendiri" on public.user_badges;
-drop policy if exists "Pengguna dapat menyimpan lencana sendiri" on public.user_badges;
-create policy "Pengguna dapat membaca lencana sendiri"
-  on public.user_badges for select using (auth.uid() = user_id);
-create policy "Pengguna dapat menyimpan lencana sendiri"
-  on public.user_badges for insert with check (auth.uid() = user_id);
-
 drop policy if exists "Pengguna dapat membaca progres sendiri" on public.user_progress;
 drop policy if exists "Pengguna dapat menyimpan progres sendiri" on public.user_progress;
 drop policy if exists "Pengguna dapat memperbarui progres sendiri" on public.user_progress;
@@ -985,107 +801,38 @@ create policy "Pengguna dapat memperbarui progres sendiri"
   on public.user_progress for update using (auth.uid() = user_id);
 
 -- ==============================================================================
--- PERBAIKAN RONDE 4 (6 Desember 2026) — hasil retest ronde 3.
--- Bagian ini HARUS ikut dijalankan (jalankan ulang seluruh file ini di
--- SQL Editor proyek isyarat_app). Isinya fungsi RPC tambah_xp (item 1:
--- layar hasil kuis lambat ~15 detik). Dua hal lain sudah beres di file
--- ini tanpa tambahan di sini:
---   * Batas unik (user_id, badge_id) di user_badges SUDAH ADA di bagian
---     INDEKS ANTI-DUPLIKAT di atas (ux_user_badges_user_badge) — upsert
---     "beri lencana sekali saja" di aplikasi memakainya.
---   * Perbaikan URL video TERIMA KASIH (item 4) sudah di atas, di baris
---     video_url TERIMA KASIH (spasi -> garis bawah).
--- Aman dijalankan ulang: create or replace, grant yang sama.
+-- KEBIJAKAN STORAGE — bucket "avatars" (foto profil)
+-- REDESAIN (10 Des 2026). PRASYARAT: bucket publik bernama 'avatars'
+-- HARUS dibuat dulu secara manual di dashboard Supabase
+-- (Storage -> New bucket -> public, nama: avatars) — SQL tidak bisa
+-- membuat bucket. Kebijakan di bawah ini mengatur siapa yang boleh
+-- apa di bucket itu, setelah bucket dibuat:
+--   * semua pengguna yang login boleh MELIHAT foto profil (bucket publik),
+--   * tiap pengguna hanya boleh mengunggah / mengubah / menghapus foto
+--     di foldernya sendiri (folder = id pengguna, sesuai path yang
+--     dipakai aplikasi: <id pengguna>/avatar_<waktu>.<ekstensi>).
+-- Aman dijalankan ulang: tiap policy dibuat hanya kalau belum ada.
 -- ==============================================================================
-
--- -----------------------------------------------------------------------------
--- Fungsi RPC tambah_xp(p_xp) — tambah XP + streak secara atomik.
---    Sebelumnya aplikasi menghitung XP lewat loop baca-update-verifikasi-
---    ulangi (sampai 7 kali bolak-balik ke database), itu salah satu
---    penyebab layar hasil kuis menunggu ~15 detik. Sekarang satu
---    panggilan RPC melakukan semuanya di dalam database:
---      * baca XP + streak + tanggal belajar terakhir pengguna,
---      * streak +1 kalau belajar di hari berikutnya berturut-turut,
---        tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada
---        hari yang terlewat,
---      * XP ditambah, level dihitung ulang (1 + floor(xp/100)),
---      * tanggal belajar terakhir disimpan di kolom progres.
---    Mengembalikan satu baris: xp, level, streak (yang baru).
---    security definer: fungsi berjalan dengan hak pemilik supaya baca
---    + tulis terjadi dalam satu transaksi; tetap hanya menyentuh
---    baris milik pengguna yang memanggil (auth.uid()).
---    PERBAIKAN RONDE 10 (10 Des 2026) — rekor streak: sebelumnya
---    tidak ada angka rekor yang tersimpan di mana pun; Profil
---    menampilkan "Rekor" = streak SAAT INI, jadi saat streak reset
---    karena jeda hari (2 -> 1), rekor ikut turun (2 -> 1) — padahal
---    rekor tidak boleh pernah turun. Sekarang fungsi ini juga menjaga
---    best_streak di kolom progres: best_streak = max(best_streak
---    lama, streak baru). Jeda hari yang sah tetap me-reset streak ke
---    1, tapi best_streak tetap. Fungsi mengembalikan kolom keempat
---    best_streak; karena tipe kembalian berubah, fungsi lama di-DROP
---    dulu baru dibuat lagi (DROP + CREATE dalam file ini, aman
---    dijalankan ulang).
--- -----------------------------------------------------------------------------
-drop function if exists public.tambah_xp(integer);
-create function public.tambah_xp(p_xp integer)
-returns table (xp integer, level integer, streak integer, best_streak integer)
-language plpgsql
-security definer
-as $$
-declare
-  v_xp integer;
-  v_streak integer;
-  v_best integer;
-  v_last date;
-  v_today date := current_date;
+do $$
 begin
-  select p.xp, p.streak,
-         (p.progres ->> 'last_study_date')::date,
-         coalesce((p.progres ->> 'best_streak')::int, 0)
-    into v_xp, v_streak, v_last, v_best
-    from public.profiles p
-   where p.id = auth.uid();
-
-  if not found then
-    -- Profil belum ada (akun baru yang baris profilnya belum sempat
-    -- dibuat): buat dulu, lalu tambah XP di atas nilai awal.
-    insert into public.profiles (id, xp, level, streak, progres)
-    values (auth.uid(), 0, 1, 0, '{}'::jsonb)
-    on conflict (id) do nothing;
-    v_xp := 0;
-    v_streak := 0;
-    v_best := 0;
-    v_last := null;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'Foto profil dapat dibaca semua pengguna login') then
+    create policy "Foto profil dapat dibaca semua pengguna login"
+      on storage.objects for select
+      using (bucket_id = 'avatars');
   end if;
-
-  if v_last is null or v_today - v_last > 1 then
-    v_streak := 1;
-  elsif v_today - v_last = 1 then
-    v_streak := v_streak + 1;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'Pengguna dapat mengunggah foto profil sendiri') then
+    create policy "Pengguna dapat mengunggah foto profil sendiri"
+      on storage.objects for insert
+      with check (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
   end if;
-  -- Rekor tidak pernah turun: hanya naik kalau streak baru
-  -- melampaui rekor lama.
-  v_best := greatest(v_best, v_streak);
-  v_xp := v_xp + p_xp;
-
-  update public.profiles
-     set xp = v_xp,
-         level = public.hitung_level_dari_xp(v_xp),
-         streak = v_streak,
-         progres = jsonb_set(
-           jsonb_set(
-             coalesce(progres, '{}'::jsonb),
-             '{last_study_date}',
-             to_jsonb(v_today::text)
-           ),
-           '{best_streak}',
-           to_jsonb(v_best)
-         )
-   where id = auth.uid();
-
-  return query
-    select v_xp, public.hitung_level_dari_xp(v_xp), v_streak, v_best;
-end;
-$$;
-
-grant execute on function public.tambah_xp(integer) to authenticated;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'Pengguna dapat memperbarui foto profil sendiri') then
+    create policy "Pengguna dapat memperbarui foto profil sendiri"
+      on storage.objects for update
+      using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'Pengguna dapat menghapus foto profil sendiri') then
+    create policy "Pengguna dapat menghapus foto profil sendiri"
+      on storage.objects for delete
+      using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
+  end if;
+end $$;

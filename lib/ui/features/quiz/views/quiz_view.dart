@@ -160,8 +160,9 @@ class _QuizContentState extends State<_QuizContent> {
   /// login ulang. (Redesain: tanpa XP, streak, dan lencana.)
   ///
   /// Setiap langkah punya try/catch sendiri: sebelumnya satu try/catch
-  /// besar membuat satu langkah gagal ikut menggagalkan lencana dan
-  /// progres. Tombol hasil juga dikunci selama menyimpan.
+  /// besar membuat satu langkah gagal ikut menggagalkan langkah lain
+  /// (mis. hasil kuis dan progres modul). Tombol hasil juga dikunci
+  /// selama menyimpan.
   /// Selesai kuis: langsung pindah ke layar hasil dengan skor yang
   /// dihitung lokal, lalu simpan ke Supabase DI BELAKANG LAYAR
   /// (tanpa await). Sebelumnya semua simpan (~20-25 kali bolak-balik

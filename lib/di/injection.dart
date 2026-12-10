@@ -7,7 +7,6 @@ import '../data/repositories/user_repository.dart';
 import '../data/services/api_client.dart';
 import '../data/services/database_service.dart';
 import '../data/services/local_storage_service.dart';
-import '../data/services/study_session_tracker.dart';
 import '../data/services/supabase_service.dart';
 import '../ui/features/auth/view_models/auth_view_model.dart';
 import '../ui/features/dictionary/view_models/dictionary_view_model.dart';

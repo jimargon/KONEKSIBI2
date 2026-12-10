@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/lesson_dto.dart';
@@ -250,22 +252,19 @@ class SupabaseService {
     }).toList();
   }
 
-  // --- 5. Profil pengguna (/profiles): XP, level, streak ---
-
-  /// Level dari total XP: tiap 100 XP naik 1 level.
-  /// XP 0-99 = level 1, 100-199 = level 2, dan seterusnya.
-  /// Rumus ini sama dengan fungsi hitung_level_dari_xp di database.
-  static int levelForXp(int xp) => 1 + (xp < 0 ? 0 : xp) ~/ 100;
+  // --- 5. Profil pengguna (/profiles): identitas, bukan gamifikasi ---
+  // (Redesain 10 Des 2026: XP/level/streak dihapus. Profil hanya berisi
+  // identitas yang bisa diedit: foto, nama, nomor HP, jenis kelamin.
+  // Email ditampilkan dari pendaftaran dan tidak bisa diubah.)
 
   /// Ambil baris profil pengguna yang sedang login.
-  /// Akun baru: level 1, xp 0, streak 0 (sesuai default database).
   Future<Map<String, dynamic>?> getProfile() async {
     final user = currentAuthUser;
     if (user == null) return null;
     try {
       final row = await _client
           .from('profiles')
-          .select('id, nama, email, level, xp, streak, progres')
+          .select('id, nama, email, avatar_url, phone, gender, created_at')
           .eq('id', user.id)
           .maybeSingle();
       if (row == null) return null;
@@ -277,10 +276,8 @@ class SupabaseService {
 
   /// Pastikan baris profiles ada untuk pengguna yang sedang login.
   /// Kalau barisnya belum ada (misalnya trigger handle_new_user belum
-  /// sempat membuatkan saat daftar), update XP/streak di recordStudyDay
-  /// tidak mengubah apa pun karena tidak ada baris yang di-update —
-  /// dan kegagalan itu tidak terlihat karena ditelan catch. Jadi di
-  /// sini barisnya dibuat dulu (upsert) kalau belum ada.
+  /// sempat membuatkan saat daftar), barisnya dibuat dulu (upsert)
+  /// kalau belum ada.
   Future<void> ensureProfile({String? nama}) async {
     final user = currentAuthUser;
     if (user == null) return;
@@ -295,128 +292,71 @@ class SupabaseService {
         'id': user.id,
         'nama': nama ?? user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat',
         'email': user.email ?? '',
-        'level': 1,
-        'xp': 0,
-        'streak': 0,
-        'progres': <String, dynamic>{},
       }, onConflict: 'id');
     } catch (_) {}
   }
 
-  /// Catat satu hari belajar + tambah XP (boleh 0).
-  /// Streak: +1 kalau belajar di hari berikutnya secara berturut-turut,
-  /// tetap kalau sudah belajar hari ini, kembali ke 1 kalau ada hari
-  /// yang terlewat. Tanggal belajar terakhir disimpan di kolom progres.
-  ///
-  /// Jalur cepat: satu panggilan RPC atomik `tambah_xp` (baca + tambah +
-  /// streak + tulis dalam satu round trip). Sebelumnya fungsi ini
-  /// melakukan loop baca-update-verifikasi-ulangi (sampai 7 kali
-  /// bolak-balik) — itu salah satu penyebab layar hasil kuis lambat
-  /// ~15 detik. Kalau fungsi RPC belum ada di database (Azis belum
-  /// menjalankan ulang supabase_schema_demo.sql), dipakai jalur
-  /// cadangan: satu baca + satu tulis, tanpa loop verifikasi
-  /// (aturan RLS yang dulu memblokir tulis diam-diam sudah diperbaiki).
-  /// 'saved' = 1 kalau XP di database benar-benar sudah naik.
-  Future<Map<String, int>> recordStudyDay({int xpToAdd = 0}) async {
+  /// Perbarui data profil yang bisa diedit (nama, nomor HP, jenis
+  /// kelamin, foto). Hanya kolom yang diisi yang diubah. Email tidak
+  /// bisa diubah dari sini (ditampilkan saja dari pendaftaran).
+  /// Mengembalikan true kalau penyimpanan berhasil.
+  Future<bool> updateProfile({
+    String? nama,
+    String? phone,
+    String? gender,
+    String? avatarUrl,
+  }) async {
     final user = currentAuthUser;
-    if (user == null) return {'xp': 0, 'level': 1, 'streak': 0, 'saved': 0};
-    await ensureProfile();
-    // Simpan streak ke cache lokal juga: Beranda menampilkan cache ini
-    // sebagai cadangan sebelum fetchLessons selesai — sebelumnya cache
-    // tidak pernah diperbarui oleh recordStudyDay, jadi Beranda sempat
-    // menampilkan streak basi (1 Hari) padahal hasil kuis dan Profil
-    // sudah 2 Hari.
-    // Rekor (best_streak) ikut dijaga di cache yang sama: rekor tidak
-    // pernah turun — hanya naik kalau streak saat ini (atau angka
-    // best_streak dari database) melampauinya (ronde 10: sebelumnya
-    // tidak ada rekor tersimpan di mana pun, Profil menampilkan
-    // "Rekor" = streak saat ini).
-    Future<void> cacheStreak(int streak, {int? bestStreak}) async {
-      try {
-        await _storage.setDailyStreak(streak);
-        var best = _storage.getBestStreak();
-        if (streak > best) best = streak;
-        if (bestStreak != null && bestStreak > best) best = bestStreak;
-        await _storage.setBestStreak(best);
-      } catch (_) {}
-    }
+    if (user == null) return false;
+    final data = <String, dynamic>{};
+    if (nama != null) data['nama'] = nama;
+    if (phone != null) data['phone'] = phone;
+    if (gender != null) data['gender'] = gender;
+    if (avatarUrl != null) data['avatar_url'] = avatarUrl;
+    if (data.isEmpty) return true;
     try {
-      final res = await _client.rpc('tambah_xp', params: {'p_xp': xpToAdd});
-      if (res is List && res.isNotEmpty) {
-        final row = res.first as Map<String, dynamic>;
-        final streak = int.tryParse(row['streak']?.toString() ?? '') ?? 0;
-        // Kolom best_streak hanya ada kalau SQL ronde 10 sudah
-        // dijalankan ulang; kalau belum, nilainya null dan cache
-        // memakai streak saat ini sebagai rekor sementara.
-        final bestStreak =
-            int.tryParse(row['best_streak']?.toString() ?? '');
-        await cacheStreak(streak, bestStreak: bestStreak);
-        return {
-          'xp': int.tryParse(row['xp']?.toString() ?? '') ?? 0,
-          'level': int.tryParse(row['level']?.toString() ?? '') ?? 1,
-          'streak': streak,
-          'bestStreak': bestStreak ?? streak,
-          'saved': 1,
-        };
-      }
-      debugPrint('recordStudyDay: RPC tambah_xp tidak mengembalikan baris.');
+      await ensureProfile();
+      await _client.from('profiles').update(data).eq('id', user.id);
+      return true;
     } catch (e) {
-      debugPrint('recordStudyDay: RPC tambah_xp gagal, pakai jalur cadangan: $e');
+      debugPrint('updateProfile gagal: $e');
+      return false;
     }
+  }
+
+  /// Unggah foto profil ke Storage bucket 'avatars' (bucket publik
+  /// yang dibuat manual di dashboard Supabase) dan kembalikan URL
+  /// publiknya. Foto disimpan di server dengan nama unik per
+  /// unggahan, jadi foto lama tidak tertimpa dan cache tidak
+  /// menampilkan foto lama. Mengembalikan null kalau gagal.
+  Future<String?> uploadAvatar({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final user = currentAuthUser;
+    if (user == null) return null;
     try {
-      final profile = await getProfile();
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      var xp = int.tryParse(profile?['xp']?.toString() ?? '0') ?? 0;
-      var streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
-      final progres = profile?['progres'] is Map
-          ? Map<String, dynamic>.from(profile!['progres'] as Map)
-          : <String, dynamic>{};
-      final lastStr = progres['last_study_date']?.toString();
-      final last = lastStr == null ? null : DateTime.tryParse(lastStr);
-      final lastDay =
-          last == null ? null : DateTime(last.year, last.month, last.day);
-      if (lastDay == null || today.difference(lastDay).inDays > 1) {
-        streak = 1;
-      } else if (today.difference(lastDay).inDays == 1) {
-        streak = streak + 1;
-      }
-      // Jalur cadangan ini dipakai kalau RPC tambah_xp belum ada di
-      // database (SQL belum dijalankan ulang): rekor dijaga di sini
-      // dengan aturan yang sama seperti di fungsi RPC (ronde 10).
-      final oldBest =
-          int.tryParse(progres['best_streak']?.toString() ?? '') ?? 0;
-      final bestStreak = streak > oldBest ? streak : oldBest;
-      xp = xp + xpToAdd;
-      progres['last_study_date'] = today.toIso8601String();
-      progres['best_streak'] = bestStreak;
-      await _client.from('profiles').update({
-        'xp': xp,
-        'level': levelForXp(xp),
-        'streak': streak,
-        'progres': progres,
-      }).eq('id', user.id);
-      await cacheStreak(streak, bestStreak: bestStreak);
-      return {
-        'xp': xp,
-        'level': levelForXp(xp),
-        'streak': streak,
-        'bestStreak': bestStreak,
-        'saved': 1,
-      };
+      final ext = fileName.contains('.')
+          ? fileName.split('.').last.toLowerCase()
+          : 'jpg';
+      final safeExt =
+          ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
+      final contentType =
+          safeExt == 'jpg' ? 'image/jpeg' : 'image/$safeExt';
+      final path =
+          '${user.id}/avatar_${DateTime.now().millisecondsSinceEpoch}.$safeExt';
+      await _client.storage.from('avatars').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: contentType,
+              upsert: true,
+            ),
+          );
+      return _client.storage.from('avatars').getPublicUrl(path);
     } catch (e) {
-      debugPrint('recordStudyDay: jalur cadangan gagal: $e');
-      final current = await getProfile();
-      final streak =
-          int.tryParse(current?['streak']?.toString() ?? '0') ?? 0;
-      await cacheStreak(streak);
-      return {
-        'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
-        'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
-        'streak': streak,
-        'bestStreak': _storage.getBestStreak(),
-        'saved': 0,
-      };
+      debugPrint('uploadAvatar gagal: $e');
+      return null;
     }
   }
 

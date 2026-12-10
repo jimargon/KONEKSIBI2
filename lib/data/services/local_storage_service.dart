@@ -32,6 +32,23 @@ class LocalStorageService {
     return await _prefs.setInt(_keyDailyStreak, days);
   }
 
+  // --- Rekor Streak (tidak pernah turun) ---
+
+  static const String _keyBestStreak = 'key_best_streak';
+
+  /// Rekor streak tertinggi yang pernah dicapai. Tidak pernah turun:
+  /// hanya naik kalau streak saat ini (atau angka best_streak dari
+  /// database) melampauinya. Dipakai Profil untuk label "Rekor x hr"
+  /// — sebelumnya label itu diisi dari streak SAAT INI, jadi ikut
+  /// turun saat streak reset (ronde 10).
+  int getBestStreak() {
+    return _prefs.getInt(_keyBestStreak) ?? 0;
+  }
+
+  Future<bool> setBestStreak(int days) async {
+    return await _prefs.setInt(_keyBestStreak, days);
+  }
+
   // --- Waktu belajar hari ini (tahan reload di Web) ---
 
   static const String _keyStudySecondsToday = 'key_study_seconds_today';

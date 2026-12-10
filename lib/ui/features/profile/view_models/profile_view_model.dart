@@ -106,6 +106,10 @@ class ProfileViewModel extends ChangeNotifier {
     // Angka sebenarnya dimuat dari database Supabase di refreshStats().
     // completedCount hanya dipakai untuk motivasi, bukan untuk mengarang XP.
     final streak = storageService.getDailyStreak();
+    // Rekor awal dari cache lokal (ronde 10): bukan streak saat ini,
+    // supaya label "Rekor" tidak ikut turun saat streak reset.
+    final cachedBest = storageService.getBestStreak();
+    final bestStreak = cachedBest > streak ? cachedBest : streak;
     final tierInfo = DatabaseService.calculateTierAndTitle(1);
 
     _stats = UserProfileStats(
@@ -116,7 +120,7 @@ class ProfileViewModel extends ChangeNotifier {
       totalXp: 0,
       weekRank: 'Level 1',
       streakDays: streak,
-      streakRecord: 'Rekor $streak hr',
+      streakRecord: 'Rekor $bestStreak hr',
       masteredSignsCount: 0,
       cameraAccuracy: 0.0,
       weeklyStudyDuration: '0m',
@@ -299,6 +303,35 @@ class ProfileViewModel extends ChangeNotifier {
         : int.tryParse(supabaseProfile['streak']?.toString() ?? '');
     final shownStreak = supabaseStreak ?? localStreak;
     final shownLevel = supabaseLevel ?? localLevel;
+
+    // Rekor streak (ronde 10): SATU angka yang tidak pernah turun.
+    // Sebelumnya label "Rekor" diisi dari streak SAAT INI
+    // (supabaseStreak), jadi saat streak reset karena jeda hari,
+    // rekor ikut turun. Sekarang rekor = nilai terbesar dari semua
+    // sumber yang ada: best_streak di kolom progres Supabase
+    // (dijaga fungsi tambah_xp), cache lokal, max lokal, dan streak
+    // saat ini. Kalau database belum dijalankan ulang (best_streak
+    // belum ada di progres), cache lokal tetap menjaga rekor.
+    final progresRaw = supabaseProfile?['progres'];
+    final progresMap = progresRaw is Map
+        ? Map<String, dynamic>.from(progresRaw)
+        : <String, dynamic>{};
+    final supabaseBest =
+        int.tryParse(progresMap['best_streak']?.toString() ?? '');
+    final storedBest = storageService.getBestStreak();
+    var bestStreak = shownStreak;
+    for (final candidate in [supabaseBest, storedBest, localMaxStreak]) {
+      if (candidate != null && candidate > bestStreak) {
+        bestStreak = candidate;
+      }
+    }
+    // Simpan kembali ke cache lokal supaya rekor tetap benar walau
+    // database belum di-run ulang.
+    if (bestStreak > storedBest) {
+      try {
+        await storageService.setBestStreak(bestStreak);
+      } catch (_) {}
+    }
     final bisindo = mastery['bisindoMasteryPercentage'] ??
         _stats.bisindoMasteryPercentage;
     final finger = mastery['fingerAlphabetPercentage'] ??
@@ -333,7 +366,7 @@ class ProfileViewModel extends ChangeNotifier {
       movementAccuracyPercentage: movementAcc,
       masteryTierLabel: masteryLabel,
       streakDays: shownStreak,
-      streakRecord: 'Rekor ${supabaseStreak ?? localMaxStreak} hr',
+      streakRecord: 'Rekor $bestStreak hr',
       weeklyStudyDuration: weeklyStudyDuration,
       dailyTarget: dailyTarget,
       dailyTargetMet: dailyTargetMet,

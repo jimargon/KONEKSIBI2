@@ -326,9 +326,18 @@ class SupabaseService {
     // tidak pernah diperbarui oleh recordStudyDay, jadi Beranda sempat
     // menampilkan streak basi (1 Hari) padahal hasil kuis dan Profil
     // sudah 2 Hari.
-    Future<void> cacheStreak(int streak) async {
+    // Rekor (best_streak) ikut dijaga di cache yang sama: rekor tidak
+    // pernah turun — hanya naik kalau streak saat ini (atau angka
+    // best_streak dari database) melampauinya (ronde 10: sebelumnya
+    // tidak ada rekor tersimpan di mana pun, Profil menampilkan
+    // "Rekor" = streak saat ini).
+    Future<void> cacheStreak(int streak, {int? bestStreak}) async {
       try {
         await _storage.setDailyStreak(streak);
+        var best = _storage.getBestStreak();
+        if (streak > best) best = streak;
+        if (bestStreak != null && bestStreak > best) best = bestStreak;
+        await _storage.setBestStreak(best);
       } catch (_) {}
     }
     try {
@@ -336,11 +345,17 @@ class SupabaseService {
       if (res is List && res.isNotEmpty) {
         final row = res.first as Map<String, dynamic>;
         final streak = int.tryParse(row['streak']?.toString() ?? '') ?? 0;
-        await cacheStreak(streak);
+        // Kolom best_streak hanya ada kalau SQL ronde 10 sudah
+        // dijalankan ulang; kalau belum, nilainya null dan cache
+        // memakai streak saat ini sebagai rekor sementara.
+        final bestStreak =
+            int.tryParse(row['best_streak']?.toString() ?? '');
+        await cacheStreak(streak, bestStreak: bestStreak);
         return {
           'xp': int.tryParse(row['xp']?.toString() ?? '') ?? 0,
           'level': int.tryParse(row['level']?.toString() ?? '') ?? 1,
           'streak': streak,
+          'bestStreak': bestStreak ?? streak,
           'saved': 1,
         };
       }
@@ -366,19 +381,27 @@ class SupabaseService {
       } else if (today.difference(lastDay).inDays == 1) {
         streak = streak + 1;
       }
+      // Jalur cadangan ini dipakai kalau RPC tambah_xp belum ada di
+      // database (SQL belum dijalankan ulang): rekor dijaga di sini
+      // dengan aturan yang sama seperti di fungsi RPC (ronde 10).
+      final oldBest =
+          int.tryParse(progres['best_streak']?.toString() ?? '') ?? 0;
+      final bestStreak = streak > oldBest ? streak : oldBest;
       xp = xp + xpToAdd;
       progres['last_study_date'] = today.toIso8601String();
+      progres['best_streak'] = bestStreak;
       await _client.from('profiles').update({
         'xp': xp,
         'level': levelForXp(xp),
         'streak': streak,
         'progres': progres,
       }).eq('id', user.id);
-      await cacheStreak(streak);
+      await cacheStreak(streak, bestStreak: bestStreak);
       return {
         'xp': xp,
         'level': levelForXp(xp),
         'streak': streak,
+        'bestStreak': bestStreak,
         'saved': 1,
       };
     } catch (e) {
@@ -391,6 +414,7 @@ class SupabaseService {
         'xp': int.tryParse(current?['xp']?.toString() ?? '0') ?? 0,
         'level': int.tryParse(current?['level']?.toString() ?? '1') ?? 1,
         'streak': streak,
+        'bestStreak': _storage.getBestStreak(),
         'saved': 0,
       };
     }

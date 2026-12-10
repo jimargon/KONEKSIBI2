@@ -7,6 +7,7 @@ import '../../../../data/repositories/user_repository.dart';
 import '../../../../data/services/local_storage_service.dart';
 import '../../../../data/services/profile_sync.dart';
 import '../../../../data/services/supabase_service.dart';
+import '../../../auth/view_models/auth_view_model.dart';
 
 /// ViewModel Profil (redesain 10 Des 2026): profil berisi identitas yang
 /// BISA DIEDIT — foto, nama, nomor HP, jenis kelamin. Email hanya
@@ -23,6 +24,10 @@ class ProfileViewModel extends ChangeNotifier {
   final LessonRepository? lessonRepository;
   final UserRepository? userRepository;
   final LocalStorageService storageService;
+  // AuthViewModel dipakai untuk memberitahu Beranda saat profil
+  // diubah (nama/foto baru) — lihat saveProfile. Boleh null
+  // (mis. di tes) supaya konstruktor lama tetap jalan.
+  final AuthViewModel? authViewModel;
 
   ProfileViewModel({
     required this.authRepository,
@@ -30,6 +35,7 @@ class ProfileViewModel extends ChangeNotifier {
     this.lessonRepository,
     this.userRepository,
     required this.storageService,
+    this.authViewModel,
   }) {
     // Profil hidup di IndexedStack dan tidak dibuat ulang saat pindah
     // tab: dengarkan sinyal perubahan progres (misalnya setelah kuis
@@ -247,6 +253,7 @@ class ProfileViewModel extends ChangeNotifier {
 
     // Nama baru juga disimpan ke cache sesi lokal, supaya sapaan di
     // Beranda dan nama di mana pun langsung berubah tanpa reload.
+    // Foto baru ikut disimpan di cache (UserDto membawa avatarUrl).
     try {
       final cached = storageService.getUser();
       if (cached != null) {
@@ -257,9 +264,20 @@ class ProfileViewModel extends ChangeNotifier {
             email: cached.email,
             passwordHash: cached.passwordHash,
             dibuatPada: cached.dibuatPada,
+            avatarUrl: _avatarUrl,
           ),
         );
       }
+    } catch (_) {}
+
+    // Beritahu AuthViewModel supaya sapaan + avatar di Beranda
+    // langsung memakai nama/foto baru tanpa reload. Sebelumnya
+    // hanya cache lokal yang diperbarui, tapi Beranda membaca
+    // pengguna dari AuthViewModel (data saat login) yang tidak
+    // pernah diperbarui setelah login — di situlah rantai
+    // pembaruan dari Ubah Profil ke Beranda putus.
+    try {
+      authViewModel?.updateCurrentUser(nama: _nama, avatarUrl: _avatarUrl);
     } catch (_) {}
 
     _isSaving = false;

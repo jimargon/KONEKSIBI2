@@ -27,6 +27,23 @@ class AuthViewModel extends ChangeNotifier {
   User? _currentUser;
   User? get currentUser => _currentUser ?? authRepository.currentUser;
 
+  /// Perbarui pengguna yang sedang login setelah profil diubah
+  /// (nama/foto), supaya layar yang mendengarkan AuthViewModel —
+  /// mis. sapaan "Halo, ..." dan avatar di Beranda — langsung
+  /// menampilkan data baru tanpa reload. Sebelumnya, Beranda terus
+  /// memakai data dari saat login, karena _currentUser ini tidak
+  /// pernah diperbarui setelah login; di situlah rantai pembaruan
+  /// dari halaman Ubah Profil ke Beranda putus.
+  void updateCurrentUser({String? nama, String? avatarUrl}) {
+    final base = _currentUser ?? authRepository.currentUser;
+    if (base == null) return;
+    _currentUser = base.copyWith(
+      nama: nama ?? base.nama,
+      avatarUrl: avatarUrl ?? base.avatarUrl,
+    );
+    notifyListeners();
+  }
+
   void setTab(AuthTab tab) {
     if (_currentTab != tab) {
       _currentTab = tab;

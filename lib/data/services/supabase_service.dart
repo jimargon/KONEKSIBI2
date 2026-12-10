@@ -71,15 +71,18 @@ class SupabaseService {
 
     // Ambil data profil dari public.profiles
     String nama = 'Pengguna Isyarat';
+    String? avatarUrl;
     try {
       final profile = await _client
           .from('profiles')
-          .select('nama')
+          .select('nama, avatar_url')
           .eq('id', user.id)
           .maybeSingle();
       if (profile != null && profile['nama'] != null) {
         nama = profile['nama'].toString();
       }
+      final rowAvatar = profile?['avatar_url']?.toString().trim() ?? '';
+      if (rowAvatar.isNotEmpty) avatarUrl = rowAvatar;
     } catch (_) {
       nama = user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat';
     }
@@ -90,6 +93,7 @@ class SupabaseService {
       email: user.email ?? email,
       passwordHash: '',
       dibuatPada: user.createdAt,
+      avatarUrl: avatarUrl,
     );
 
     await _storage.saveUser(userDto);

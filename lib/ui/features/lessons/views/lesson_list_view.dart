@@ -117,13 +117,26 @@ class _LessonListViewState extends State<LessonListView> {
                   child: CircleAvatar(
                     radius: 17,
                     backgroundColor: AppColors.primaryFixed,
-                    child: Text(
-                      userInitial,
-                      style: AppTypography.labelMd.copyWith(
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    // Tampilkan foto profil kalau sudah ada (URL dari
+                    // profil); kalau belum ada foto, tampilkan huruf
+                    // awal nama seperti sebelumnya. Foto ikut berubah
+                    // tanpa reload karena Beranda mendengarkan
+                    // AuthViewModel yang diperbarui saat profil
+                    // disimpan.
+                    backgroundImage: (user?.avatarUrl != null &&
+                            user!.avatarUrl!.isNotEmpty)
+                        ? NetworkImage(user.avatarUrl!)
+                        : null,
+                    child: (user?.avatarUrl == null ||
+                            user!.avatarUrl!.isEmpty)
+                        ? Text(
+                            userInitial,
+                            style: AppTypography.labelMd.copyWith(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          )
+                        : null,
                   ),
                 ),
               ),

@@ -6,6 +6,7 @@ class User {
   final String email;
   final String passwordHash;
   final DateTime dibuatPada;
+  final String? avatarUrl;
 
   const User({
     required this.id,
@@ -13,7 +14,20 @@ class User {
     required this.email,
     required this.passwordHash,
     required this.dibuatPada,
+    this.avatarUrl,
   });
+
+  /// Salinan dengan nama/foto baru (mis. setelah profil diubah).
+  User copyWith({String? nama, String? avatarUrl}) {
+    return User(
+      id: id,
+      nama: nama ?? this.nama,
+      email: email,
+      passwordHash: passwordHash,
+      dibuatPada: dibuatPada,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

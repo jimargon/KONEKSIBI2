@@ -9,6 +9,7 @@ import 'package:isyarat/ui/core/theme/app_colors.dart';
 import 'package:isyarat/ui/core/theme/app_radius.dart';
 import 'package:isyarat/ui/core/theme/app_spacing.dart';
 import 'package:isyarat/ui/core/theme/app_typography.dart';
+import 'package:isyarat/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:isyarat/ui/features/profile/view_models/profile_view_model.dart';
 import 'package:isyarat/ui/features/profile/views/edit_profile_view.dart';
 
@@ -37,12 +38,17 @@ class ProfileView extends StatelessWidget {
         try {
           supabase = ctx.read<SupabaseService>();
         } catch (_) {}
+        AuthViewModel? authVm;
+        try {
+          authVm = ctx.read<AuthViewModel>();
+        } catch (_) {}
         return ProfileViewModel(
           authRepository: ctx.read<AuthRepository>(),
           storageService: ctx.read<LocalStorageService>(),
           userRepository: userRepo,
           lessonRepository: lessonRepo,
           supabaseService: supabase,
+          authViewModel: authVm,
         );
       },
       child: _ProfileContent(onSignOut: onSignOut),

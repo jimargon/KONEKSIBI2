@@ -6,6 +6,7 @@ class UserDto {
   final String email;
   final String passwordHash;
   final String dibuatPada;
+  final String? avatarUrl;
 
   const UserDto({
     required this.id,
@@ -13,6 +14,7 @@ class UserDto {
     required this.email,
     required this.passwordHash,
     required this.dibuatPada,
+    this.avatarUrl,
   });
 
   factory UserDto.fromJson(Map<String, dynamic> json) {
@@ -22,6 +24,7 @@ class UserDto {
       email: json['email']?.toString() ?? '',
       passwordHash: json['passwordHash']?.toString() ?? '',
       dibuatPada: json['dibuatPada']?.toString() ?? DateTime.now().toIso8601String(),
+      avatarUrl: json['avatarUrl']?.toString(),
     );
   }
 
@@ -32,6 +35,7 @@ class UserDto {
       'email': email,
       'passwordHash': passwordHash,
       'dibuatPada': dibuatPada,
+      if (avatarUrl != null && avatarUrl!.isNotEmpty) 'avatarUrl': avatarUrl,
     };
   }
 
@@ -42,6 +46,7 @@ class UserDto {
       email: email,
       passwordHash: passwordHash,
       dibuatPada: DateTime.tryParse(dibuatPada) ?? DateTime.now(),
+      avatarUrl: avatarUrl,
     );
   }
 
@@ -52,6 +57,7 @@ class UserDto {
       email: user.email,
       passwordHash: user.passwordHash,
       dibuatPada: user.dibuatPada.toIso8601String(),
+      avatarUrl: user.avatarUrl,
     );
   }
 }

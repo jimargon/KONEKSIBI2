@@ -61,6 +61,11 @@ class _QuizViewState extends State<QuizView> {
     final vm = await QuizViewModel.fromDatabase(
       supabase: supabase,
       lessonId: isModuleId ? widget.lessonId : null,
+      // Kuis harian (lessonId 'daily_quiz_1', bukan UUID) dibuka
+      // tanpa lessonId supaya soalnya dari bank soal — tapi tandai
+      // sebagai kuis harian supaya view model bisa mendeteksi
+      // pengulangan latihan sejak kuis dimuat (ronde 10).
+      isDailyQuiz: widget.lessonId == 'daily_quiz_1',
     );
     if (mounted) {
       setState(() => _vm = vm);
@@ -322,6 +327,10 @@ class _QuizContentState extends State<_QuizContent> {
         totalSoal: totalSoal,
         elapsedSeconds: elapsedSeconds,
         studyTimeRecorded: studyTimeRecorded,
+        // Teruskan status latihan: pengulangan tidak menyimpan baris
+        // hasil kuis baru (lihat langkah 2 di bawah) supaya tidak
+        // membuat item notifikasi kedua yang identik.
+        isDailyPracticeRepeat: isDailyPracticeRepeat,
       ),
     );
     if (!mounted) return;
@@ -434,6 +443,9 @@ class _QuizContentState extends State<_QuizContent> {
     required int totalSoal,
     required int elapsedSeconds,
     bool studyTimeRecorded = false,
+    // True kalau kuis ini pengulangan latihan kuis harian (bukan
+    // pengerjaan pertama hari ini).
+    bool isDailyPracticeRepeat = false,
   }) async {
     if (supabase == null) return;
 
@@ -456,6 +468,16 @@ class _QuizContentState extends State<_QuizContent> {
     // 2. Hasil kuis + lencana kuis, paralel (tidak saling tergantung).
     await Future.wait([
       () async {
+        // Pengulangan latihan TIDAK menyimpan baris hasil kuis baru
+        // (ronde 10): lembar notifikasi membuat satu item per baris
+        // quiz_results, jadi baris latihan tampil sebagai item
+        // "Kuis Harian" kedua yang identik dengan item kuis asli.
+        // Baris pengerjaan pertama hari ini sudah mewakili kuis
+        // harian hari ini (kartu Beranda + template "Kuis Harian
+        // Selesai" membacanya). Streak tetap dicatat (langkah 1,
+        // recordStudyDay) dan skor latihan tetap tampil di layar
+        // hasil (dihitung lokal di _finishQuiz).
+        if (isDailyPracticeRepeat) return;
         try {
           await supabase.saveQuizResult(
             QuizResultDto(
@@ -669,11 +691,16 @@ class _QuizContentState extends State<_QuizContent> {
                         Text('Aturan Kuis'),
                       ],
                     ),
-                    content: const Text(
-                      '• Anda memiliki 3 kesempatan (nyawa).\n'
-                      '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
-                      '• Setiap jawaban benar memberikan +10 XP.\n'
-                      '• Kuis berakhir jika kesempatan habis.',
+                    content: Text(
+                      vm.isPractice
+                          ? '• Anda memiliki 3 kesempatan (nyawa).\n'
+                              '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
+                              '• Kuis latihan: pengulangan hari ini tidak menambah XP.\n'
+                              '• Kuis berakhir jika kesempatan habis.'
+                          : '• Anda memiliki 3 kesempatan (nyawa).\n'
+                              '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
+                              '• Setiap jawaban benar memberikan +10 XP.\n'
+                              '• Kuis berakhir jika kesempatan habis.',
                     ),
                     actions: [
                       TextButton(
@@ -705,9 +732,14 @@ class _QuizContentState extends State<_QuizContent> {
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
-          // XP Badge
+          // XP Badge — saat latihan, pill menampilkan "Latihan" tanpa
+          // akumulasi XP (ronde 10): sebelumnya pill terus menambah
+          // +10 XP per jawaban benar sampai +60 XP padahal latihan
+          // memberi 0 XP.
           Tooltip(
-            message: '+10 XP per jawaban benar',
+            message: vm.isPractice
+                ? 'Kuis latihan — pengulangan hari ini tidak menambah XP'
+                : '+10 XP per jawaban benar',
             child: Container(
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -717,14 +749,14 @@ class _QuizContentState extends State<_QuizContent> {
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.bolt,
+                  Icon(
+                    vm.isPractice ? Icons.replay : Icons.bolt,
                     color: AppColors.secondaryDeep,
                     size: 16,
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    '+${vm.earnedXp} XP',
+                    vm.isPractice ? 'Latihan' : '+${vm.earnedXp} XP',
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.secondaryDeep,
                       fontWeight: FontWeight.bold,

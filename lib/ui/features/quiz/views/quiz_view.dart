@@ -106,6 +106,7 @@ class _QuizContentState extends State<_QuizContent> {
   /// ATAS tombol (bukan SnackBar — lihat komentar di area tombol
   /// bawah kenapa SnackBar dihapus). Hilang begitu jawaban dipilih
   /// atau soal dijawab / berganti.
+  bool _showNoAnswerHint = false;
 
   /// Selesai kuis: simpan hasil ke database (quiz_results), tambah XP
   /// (10 XP per jawaban benar), dan catat hari belajar + streak

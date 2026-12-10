@@ -1152,8 +1152,13 @@ class _ProfileContent extends StatelessWidget {
                     // sel setinggi ~339 px padahal isinya cuma ~134 px
                     // (kosong ~61%). Ronde 8 sempat mengubah rasio ke
                     // arah yang salah (1.15 → 1.35 = sel makin tinggi).
-                    // Dengan mainAxisExtent, tinggi kartu selalu ~150 px.
-                    mainAxisExtent: 150,
+                    // Ronde 10: 150 -> 136 px. Isi kartu paling tinggi
+                    // 130 px (padding 16 + ikon 36 + jeda 8 + judul
+                    // 2 baris 40 + jeda 2 + deskripsi 2 baris 28), jadi
+                    // 136 px masih muat dengan sisa 6 px — kartu yang
+                    // isinya 1 baris tetap menyisakan ruang kosong,
+                    // tapi jauh lebih sedikit dari sebelumnya.
+                    mainAxisExtent: 136,
                   ),
                   itemBuilder: (ctx, index) {
                     return _badgeItem(gridBadges[index]);

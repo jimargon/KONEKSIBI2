@@ -20,9 +20,6 @@ void main() async {
   await databaseService.migrateFromLocalStorage(localStorageService);
   final userRepository = UserRepository(
     databaseService: databaseService,
-    // Supaya waktu belajar hari ini tersimpan di SharedPreferences
-    // dan tahan reload di Web (lihat UserRepository).
-    storage: localStorageService,
   );
   final apiClient = ApiClient();
 

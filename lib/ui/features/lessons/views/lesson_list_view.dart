@@ -37,23 +37,6 @@ class _LessonListViewState extends State<LessonListView> {
     });
   }
 
-  int _resolveStreak(BuildContext context) {
-    // Streak dari Supabase (satu sumber kebenaran dengan Profil).
-    // Sebelumnya memakai streak lokal SharedPreferences yang tidak
-    // pernah diperbarui oleh recordStudyDay, sehingga Beranda
-    // menampilkan 0 Hari walau Profil menampilkan 1 Hari.
-    try {
-      final vm = Provider.of<LessonListViewModel>(context, listen: false);
-      if (vm.streakLoaded) return vm.streakDays;
-    } catch (_) {}
-    try {
-      final storage = Provider.of<LocalStorageService>(context, listen: true);
-      return storage.getDailyStreak();
-    } catch (_) {
-      return 0;
-    }
-  }
-
   User? _resolveUser(BuildContext context) {
     try {
       final authVm = Provider.of<AuthViewModel>(context, listen: true);
@@ -324,122 +307,7 @@ class _LessonListViewState extends State<LessonListView> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.secondaryFixed,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.local_fire_department, size: 18, color: AppColors.secondary),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_resolveStreak(context)} Hari',
-                      style: AppTypography.labelMd.copyWith(
-                        color: AppColors.onSecondaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.timer_outlined, size: 18, color: AppColors.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Target Harian Latihan',
-                          style: AppTypography.labelMd.copyWith(
-                            color: AppColors.onSurface,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    RichText(
-                      text: TextSpan(
-                        style: AppTypography.labelMd.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        // Menit hari ini (live, sumber yang sama
-                        // dengan Profil) / target harian 15 menit.
-                        // Sebelumnya selalu tampil '0 / 15 Menit'.
-                        // Selama data belum dimuat (headerLoaded false),
-                        // tampilkan '…' — jangan angka 0, supaya sesaat
-                        // setelah reload tidak terlihat seperti ke-reset.
-                        children: [
-                          TextSpan(
-                            text: vm.headerLoaded
-                                ? '${vm.todayStudyMinutes} '
-                                : '… ',
-                          ),
-                          TextSpan(
-                            text: '/ ${vm.dailyTargetMinutes} Menit',
-                            style: const TextStyle(
-                              color: AppColors.outline,
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: LinearProgressIndicator(
-                    value: (vm.todayStudyMinutes / vm.dailyTargetMinutes)
-                        .clamp(0.0, 1.0),
-                    minHeight: 8,
-                    backgroundColor: AppColors.surfaceContainerHighest,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      // Selama data belum dimuat, jangan tulis
-                      // "15 menit lagi" (angka awal) — tulis sedang
-                      // memuat, supaya tidak terlihat seperti ke-reset.
-                      !vm.headerLoaded
-                          ? 'Memuat progres hari ini…'
-                          : vm.todayStudyMinutes >= vm.dailyTargetMinutes
-                              ? 'Target harian tercapai!'
-                              : '${vm.dailyTargetMinutes - vm.todayStudyMinutes} menit lagi menuju target harian!',
-                      style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
-                    ),
-                    Text(
-                      '+50 XP',
-                      style: AppTypography.labelSm.copyWith(
-                        color: AppColors.secondary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -642,8 +510,8 @@ class _LessonListViewState extends State<LessonListView> {
     // Status jujur kuis harian hari ini (ronde 8): kalau sudah
     // dikerjakan hari ini, kartu menampilkan skornya dan tombolnya
     // jadi "Latihan Lagi" — bukan berpura-pura itu percobaan pertama.
-    // Pengulangan di hari yang sama adalah latihan dan TIDAK menambah
-    // XP (aturan di _finishQuiz); catatan itu ditulis di bawah tombol.
+    // Pengulangan di hari yang sama adalah latihan; catatan itu
+    // ditulis di bawah tombol.
     final doneToday = viewModel.hasDoneDailyQuizToday;
     final todayScore = viewModel.dailyQuizTodayScore ?? 0;
     final todayTotal = viewModel.dailyQuizTodayTotal ?? 0;
@@ -702,28 +570,6 @@ class _LessonListViewState extends State<LessonListView> {
                   ],
                 ),
               ),
-              const Spacer(),
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Text(
-                    // Jujur: +10 XP diberikan PER jawaban benar (14/15 =
-                    // +140 XP), bukan +10 XP untuk seluruh kuis. Sebelumnya
-                    // label ini menulis "+10 XP" saja.
-                    '+10 XP / jawaban benar',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.secondary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -756,7 +602,7 @@ class _LessonListViewState extends State<LessonListView> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Uji pemahaman visual dan tebak isyarat tangan untuk melipatgandakan XP belajarmu!',
+                      'Uji pemahaman visual dan tebak isyarat tangan!',
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
                       ),
@@ -856,7 +702,7 @@ class _LessonListViewState extends State<LessonListView> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Pengulangan hari ini adalah latihan \u2014 tidak menambah XP.',
+                    'Pengulangan hari ini adalah latihan.',
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),

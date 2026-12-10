@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../../data/services/study_session_tracker.dart';
 import '../../features/dictionary/views/dictionary_view.dart';
 import '../../features/lessons/views/lesson_list_view.dart';
 import '../../features/profile/views/profile_view.dart';
@@ -25,22 +23,6 @@ class MainShellView extends StatefulWidget {
 
 class _MainShellViewState extends State<MainShellView> {
   int _currentIndex = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    // Penghitung waktu belajar jalan selama aplikasi dipakai (bukan cuma
-    // saat kuis selesai). Shell ini hanya ada kalau pengguna sudah masuk.
-    context.read<StudySessionTracker>().start();
-  }
-
-  @override
-  void dispose() {
-    try {
-      context.read<StudySessionTracker>().stop();
-    } catch (_) {}
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {

@@ -231,17 +231,6 @@ class DictionaryRepository {
       } catch (_) {
         saved = isBookmarked(signId);
       }
-      // Lencana "Bookmark Pertama" diberikan saat bookmark benar-benar
-      // tersimpan. Sebelumnya tidak ada jalur yang memberikannya, jadi
-      // lencana ini tidak pernah terbuka walau sudah berkali-kali menyimpan.
-      // Sebelumnya pemberian ini ada SETELAH await saveSign tanpa
-      // try/catch sendiri — karena saveSign melempar di Web (throw
-      // SQLite), pemberian lencana tidak pernah tercapai saat menyimpan.
-      if (saved && supabaseService != null) {
-        try {
-          await supabaseService!.awardBadge('Bookmark Pertama');
-        } catch (_) {}
-      }
       return saved;
     } else {
       await deleteSavedSign(signId);

@@ -30,8 +30,6 @@ class PracticeEvaluation {
   final String lessonTitle;
   final int score;
   final int totalQuestions;
-  final int xpGained;
-  final int streakDays;
   final int durationSeconds;
   final int correctCount;
   final int needsImprovementCount;
@@ -39,15 +37,10 @@ class PracticeEvaluation {
   final String aiRecommendation;
   final String recommendationSign;
   final List<SignEvaluationItem> items;
-  /// Lencana yang BARU terbuka di sesi ini (untuk ditampilkan di
-  /// layar hasil + notifikasi). Kosong kalau tidak ada yang baru.
-  final List<String> newBadges;
-  /// False kalau XP gagal tersimpan ke database (layar hasil harus
-  /// jujur, bukan menampilkan +XP seolah sudah tersimpan).
-  final bool xpSaved;
   /// True kalau kuis harian ini pengulangan di hari yang sama (latihan):
-  /// skor tetap tersimpan tapi XP 0. Layar hasil menampilkan catatan
-  /// ini supaya tidak berpura-pura itu pengerjaan pertama hari ini.
+  /// skor latihan tidak disimpan sebagai pengerjaan baru. Layar hasil
+  /// menampilkan catatan ini supaya tidak berpura-pura itu pengerjaan
+  /// pertama hari ini.
   final bool isPracticeRepeat;
 
   const PracticeEvaluation({
@@ -56,8 +49,6 @@ class PracticeEvaluation {
     required this.lessonTitle,
     required this.score,
     required this.totalQuestions,
-    required this.xpGained,
-    required this.streakDays,
     required this.durationSeconds,
     required this.correctCount,
     required this.needsImprovementCount,
@@ -65,8 +56,6 @@ class PracticeEvaluation {
     required this.aiRecommendation,
     required this.recommendationSign,
     required this.items,
-    this.newBadges = const [],
-    this.xpSaved = true,
     this.isPracticeRepeat = false,
   });
 

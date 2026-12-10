@@ -238,9 +238,6 @@ class LessonRepository {
           persen: 100,
           selesai: true,
         );
-        await supabaseService!.recordStudyDay();
-        await supabaseService!.awardBadge('Langkah Perdana');
-        await supabaseService!.awardBadge('Modul Pertama Selesai');
       } catch (_) {}
     }
     if (databaseService != null) {
@@ -277,10 +274,7 @@ class LessonRepository {
           persen: (progress * 100).round(),
           selesai: isCompleted,
         );
-        if (isCompleted) {
-          await supabaseService!.recordStudyDay();
-          await supabaseService!.awardBadge('Modul Pertama Selesai');
-        }
+        // (Redesain: tanpa XP/streak/lencana — progres modul saja.)
       } catch (_) {}
     }
     if (databaseService != null) {

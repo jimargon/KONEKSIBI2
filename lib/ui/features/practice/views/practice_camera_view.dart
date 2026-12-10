@@ -564,27 +564,6 @@ class _PracticeCameraContentState extends State<_PracticeCameraContent> {
                             ],
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.bolt, size: 16, color: AppColors.onSecondaryContainer),
-                              const SizedBox(width: 2),
-                              Text(
-                                '+25 XP',
-                                style: AppTypography.labelMd.copyWith(
-                                  color: AppColors.onSecondaryContainer,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
                     ),
 

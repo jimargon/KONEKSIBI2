@@ -189,16 +189,9 @@ class PracticeCameraViewModel extends ChangeNotifier {
     final totalSec = _sessionStopwatch.elapsed.inSeconds > 0
         ? _sessionStopwatch.elapsed.inSeconds
         : 165;
-    final totalXp = 25 * correctCount + 10;
-
     if (userRepository != null) {
       final user = localStorageService.getUser();
       if (user != null) {
-        userRepository!.recordStudyTime(
-          userId: user.id,
-          durationSeconds: totalSec,
-          xpEarned: totalXp,
-        );
         for (final item in allItems) {
           userRepository!.recordPracticeHistory(
             userId: user.id,
@@ -206,7 +199,6 @@ class PracticeCameraViewModel extends ChangeNotifier {
             signId: item.signId,
             akurasi: item.accuracy,
             statusSukses: item.isCorrect,
-            xpEarned: item.isCorrect ? 25 : 0,
           );
         }
       }
@@ -218,8 +210,6 @@ class PracticeCameraViewModel extends ChangeNotifier {
       lessonTitle: lesson.judul,
       score: correctCount,
       totalQuestions: allItems.length,
-      xpGained: totalXp,
-      streakDays: 6,
       durationSeconds: totalSec,
       correctCount: correctCount,
       needsImprovementCount: needsImpCount,

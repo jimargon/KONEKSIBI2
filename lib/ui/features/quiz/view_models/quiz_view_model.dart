@@ -4,9 +4,6 @@ import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
 
 class QuizViewModel extends ChangeNotifier {
-  /// Jawaban benar = 10 XP (diputuskan Azis, 4 Des 2026).
-  /// Kuis 5 soal, semua benar = 50 XP. Bukan 100 XP seperti sebelumnya.
-  static const int xpPerCorrect = 10;
   static const int initialLives = 3;
 
   List<QuizQuestion> _questions;
@@ -14,7 +11,6 @@ class QuizViewModel extends ChangeNotifier {
   int? _selectedOptionIndex;
   bool _isAnswerChecked = false;
   int _lives = initialLives;
-  int _earnedXp = 0;
   int _correctCount = 0;
   int _wrongCount = 0;
   final Map<int, int> _userAnswers = {};
@@ -23,8 +19,9 @@ class QuizViewModel extends ChangeNotifier {
   final DateTime _startedAt = DateTime.now();
 
   /// True kalau kuis ini pengulangan kuis harian di hari yang sama
-  /// (latihan): skor tetap dihitung, tapi XP 0. Ditentukan saat kuis
-  /// dimuat dari riwayat hasil kuis hari ini (lihat fromDatabase).
+  /// (latihan): skor tetap dihitung, tapi tidak disimpan sebagai
+  /// pengerjaan baru. Ditentukan saat kuis dimuat dari riwayat hasil
+  /// kuis hari ini (lihat fromDatabase).
   bool _isPractice = false;
 
   /// Apakah kuis ini latihan (pengulangan kuis harian hari ini).
@@ -192,11 +189,9 @@ class QuizViewModel extends ChangeNotifier {
       } catch (_) {}
     }
     // Kuis harian: apakah ini pengulangan di hari yang sama (latihan)?
-    // Dicek di sini (saat kuis dimuat), bukan di akhir, supaya pill XP
-    // di atas sudah benar sejak soal pertama: latihan tidak menambah
-    // XP (ronde 10 — sebelumnya pill terus menambah +10 XP per jawaban
-    // benar sampai +60 XP padahal latihan memberi 0 XP). Pengecekan
-    // di akhir kuis (_finishQuiz) tetap ada sebagai pengaman.
+    // Dicek di sini (saat kuis dimuat), bukan di akhir, supaya pill
+    // di atas sudah benar sejak soal pertama. Pengecekan di akhir kuis
+    // (_finishQuiz) tetap ada sebagai pengaman.
     if (isDailyQuiz && supabase != null) {
       try {
         final prior = await supabase.getQuizResults();
@@ -286,7 +281,6 @@ class QuizViewModel extends ChangeNotifier {
   int? get selectedOptionIndex => _selectedOptionIndex;
   bool get isAnswerChecked => _isAnswerChecked;
   int get lives => _lives;
-  int get earnedXp => _earnedXp;
   int get correctCount => _correctCount;
   int get wrongCount => _wrongCount;
   Map<int, int> get userAnswers => Map.unmodifiable(_userAnswers);
@@ -315,12 +309,6 @@ class QuizViewModel extends ChangeNotifier {
 
     if (isCurrentCorrect) {
       _correctCount++;
-      // Latihan (pengulangan kuis harian) tidak menambah XP: pill di
-      // atas tetap menampilkan "Latihan" supaya tidak menyesatkan
-      // (ronde 10). Skor benar tetap dihitung untuk layar hasil.
-      if (!_isPractice) {
-        _earnedXp = _correctCount * xpPerCorrect;
-      }
     } else {
       _wrongCount++;
       if (_lives > 0) _lives--;
@@ -343,7 +331,6 @@ class QuizViewModel extends ChangeNotifier {
     _selectedOptionIndex = null;
     _isAnswerChecked = false;
     _lives = initialLives;
-    _earnedXp = 0;
     _correctCount = 0;
     _wrongCount = 0;
     _userAnswers.clear();

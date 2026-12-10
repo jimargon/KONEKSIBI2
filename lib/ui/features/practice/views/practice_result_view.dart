@@ -11,7 +11,7 @@ import 'package:isyarat/ui/features/practice/view_models/practice_result_view_mo
 import 'package:provider/provider.dart';
 
 /// Layar 8: Hasil Evaluasi Praktik & Ringkasan Skor (Stitch Screen 823119afb99f4252ad5acaef3c26384c).
-/// Menampilkan grafik donut akurasi pengenalan gestur, reward XP/streak, metrik trio,
+/// Menampilkan grafik donut akurasi pengenalan gestur, skor, metrik trio,
 /// rekomendasi AI guru, dan rincian evaluasi per kosakata BISINDO.
 class PracticeResultView extends StatelessWidget {
   final PracticeEvaluation evaluation;
@@ -92,100 +92,9 @@ class _PracticeResultContent extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Lencana baru yang terbuka di kuis ini: langsung
-                    // diberitahukan di sini (bukan hanya di daftar
-                    // notifikasi), dan hanya untuk lencana BARU.
-                    if (eval.newBadges.isNotEmpty) ...[
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.emoji_events,
-                                  color: AppColors.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Lencana Terbuka!',
-                                    style: AppTypography.titleMd.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            ...eval.newBadges.map(
-                              (b) => Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.check_circle,
-                                      size: 16,
-                                      color: AppColors.primary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        b,
-                                        style: AppTypography.bodyMd.copyWith(
-                                          color: AppColors.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    // Kalau XP gagal tersimpan (misalnya jaringan putus
-                    // atau aturan database menolak), katakan jujur —
-                    // jangan tampilkan "+50 XP" seolah sudah tersimpan.
-                    if (!eval.xpSaved) ...[
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.warning_amber_rounded,
-                              color: AppColors.error,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'XP belum tersimpan. Periksa koneksi lalu ulangi kuis.',
-                                style: AppTypography.bodyMd.copyWith(
-                                  color: AppColors.onSurface,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
                     // Pengulangan kuis harian di hari yang sama adalah
-                    // latihan (ronde 8): skor tetap tersimpan, tapi XP 0.
-                    // Tulis jujur di layar hasil — jangan tampilkan
-                    // "+60 XP" seolah itu pengerjaan pertama hari ini.
+                    // latihan: skor latihan tidak disimpan sebagai
+                    // pengerjaan baru. Tulis jujur di layar hasil.
                     if (eval.isPracticeRepeat) ...[
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.md),
@@ -202,7 +111,7 @@ class _PracticeResultContent extends StatelessWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'Latihan: kuis harian hari ini sudah kamu selesaikan sebelumnya, jadi pengulangan ini tidak menambah XP. Skor tetap tersimpan.',
+                                'Latihan: kuis harian hari ini sudah kamu selesaikan sebelumnya, jadi ini hanya latihan. Skor latihan tidak disimpan.',
                                 style: AppTypography.bodyMd.copyWith(
                                   color: AppColors.onSurface,
                                 ),
@@ -334,28 +243,28 @@ class _PracticeResultContent extends StatelessWidget {
 
                           const SizedBox(height: AppSpacing.lg),
 
-                          // Quick Reward Pills Trio
+                          // Quick Score Pills Trio (skor, akurasi, waktu)
                           Row(
                             children: [
                               Expanded(
                                 child: _buildRewardPill(
-                                  icon: Icons.bolt,
+                                  icon: Icons.check_circle,
                                   iconColor: AppColors.primary,
                                   iconBg: AppColors.primary.withValues(alpha: 0.12),
-                                  value: '+${eval.xpGained} XP',
-                                  label: 'Poin Belajar',
+                                  value: '${eval.correctCount}/${eval.totalQuestions}',
+                                  label: 'Skor',
                                   valueColor: AppColors.onSurface,
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: _buildRewardPill(
-                                  icon: Icons.local_fire_department,
-                                  iconColor: AppColors.secondary,
-                                  iconBg: AppColors.secondaryContainer.withValues(alpha: 0.2),
-                                  value: '${eval.streakDays} Hari',
-                                  label: 'Streak',
-                                  valueColor: AppColors.secondary,
+                                  icon: Icons.percent,
+                                  iconColor: AppColors.primary,
+                                  iconBg: AppColors.primary.withValues(alpha: 0.12),
+                                  value: '${eval.accuracyPercentage.round()}%',
+                                  label: 'Akurasi',
+                                  valueColor: AppColors.onSurface,
                                 ),
                               ),
                               const SizedBox(width: 8),

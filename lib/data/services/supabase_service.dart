@@ -169,9 +169,8 @@ class SupabaseService {
   /// Sebelumnya dipakai UUID kosong 00000000-... yang TIDAK ADA di
   /// tabel lessons, jadi INSERT hasil kuis harian selalu gagal (dan
   /// gagalnya ditelan catch diam-diam) — tidak ada baris kuis harian
-  /// yang pernah tersimpan, kartu Beranda tidak pernah menampilkan
-  /// "Sudah selesai hari ini", pengulangan kuis harian selalu dapat
-  /// XP penuh, dan kuis harian tidak pernah muncul di notifikasi.
+  /// yang pernah tersimpan dan kartu Beranda tidak pernah menampilkan
+  /// "Sudah selesai hari ini".
   /// Baris lesson ini wajib ada di database: jalankan ulang
   /// supabase_schema_demo.sql.
   static const String _dailyQuizLessonId =
@@ -387,162 +386,7 @@ class SupabaseService {
     }
   }
 
-  // --- 7. Lencana (/badges, /user_badges) ---
-
-  Future<List<Map<String, dynamic>>> getBadges() async {
-    try {
-      final data = await _client.from('badges').select('*').order('nama');
-      return (data as List)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  /// Nama lencana yang sudah didapat pengguna yang sedang login.
-  Future<Set<String>> getUserBadgeNames() async {
-    final user = currentAuthUser;
-    if (user == null) return {};
-    try {
-      final data = await _client
-          .from('user_badges')
-          .select('badges(nama)')
-          .eq('user_id', user.id);
-      final names = <String>{};
-      for (final item in (data as List)) {
-        final badge = (item as Map)['badges'];
-        if (badge is Map && badge['nama'] != null) {
-          names.add(badge['nama'].toString());
-        }
-      }
-      return names;
-    } catch (_) {
-      return {};
-    }
-  }
-
-  /// Beri lencana ke pengguna (sekali saja; kalau sudah punya, diam).
-  /// Mengembalikan true kalau lencana ini BARU didapat (belum pernah
-  /// ada sebelumnya), false kalau sudah pernah didapat atau gagal.
-  /// Pemanggil memakai nilai ini untuk menampilkan "Lencana terbuka"
-  /// dan notifikasi — hanya untuk yang baru, bukan yang sudah pernah.
-  ///
-  /// Satu upsert (bukan pilih-pilih-insert): `onConflict` + abaikan
-  /// duplikat, jadi satu lencana cuma 2 panggilan (cari id lencana +
-  /// upsert) dan tidak bisa ganda walau diketuk dua kali. Butuh batas
-  /// unik (user_id, badge_id) di tabel user_badges — dibuat di
-  /// supabase_schema_demo.sql (bagian PERBAIKAN RONDE 4).
-  Future<bool> awardBadge(String badgeName) async {
-    final user = currentAuthUser;
-    if (user == null) return false;
-    try {
-      final badge = await _client
-          .from('badges')
-          .select('id')
-          .eq('nama', badgeName)
-          .maybeSingle();
-      if (badge == null) return false;
-      final inserted = await _client
-          .from('user_badges')
-          .upsert({
-            'user_id': user.id,
-            'badge_id': (badge as Map)['id'].toString(),
-          }, onConflict: 'user_id,badge_id', ignoreDuplicates: true)
-          .select();
-      // Baris yang bentrok (sudah punya) tidak dikembalikan — jadi
-      // hasil kosong artinya lencana sudah pernah didapat.
-      return (inserted as List).isNotEmpty;
-    } catch (e) {
-      debugPrint('awardBadge $badgeName gagal: $e');
-      return false;
-    }
-  }
-
-  /// Beri semua lencana yang syaratnya sudah terpenuhi tapi belum
-  /// tercatat di user_badges (misalnya modul sudah 100% sebelum
-  /// perbaikan ini, atau kuis selesai sebelum lencananya ditulis).
-  /// Sekali saja per lencana — awardBadge sudah memeriksa dulu.
-  /// Mengembalikan nama lencana yang BARU didapat.
-  Future<List<String>> syncEarnedBadges() async {
-    final user = currentAuthUser;
-    if (user == null) return [];
-    final newly = <String>[];
-    try {
-      final results = await getQuizResults();
-      if (results.isNotEmpty) {
-        if (await awardBadge('Kuis Pertama')) newly.add('Kuis Pertama');
-        if (results.any((r) => r.totalSoal > 0 && r.skor >= r.totalSoal)) {
-          if (await awardBadge('Kuis Sempurna')) newly.add('Kuis Sempurna');
-        }
-      }
-      final progress = await getUserProgress();
-      final finishedLessons = progress.entries
-          .where((e) => e.value['selesai'] == true)
-          .map((e) => e.key)
-          .toList();
-      if (finishedLessons.isNotEmpty) {
-        if (await awardBadge('Modul Pertama Selesai')) {
-          newly.add('Modul Pertama Selesai');
-        }
-        // 'Langkah Perdana' (daftar + selesaikan pelajaran pertama):
-        // sebelumnya hanya diberikan lewat tombol manual "Tandai
-        // Selesai" di detail pelajaran, jadi pengguna yang menyelesaikan
-        // modul lewat kuis tidak pernah mendapatkannya.
-        if (await awardBadge('Langkah Perdana')) {
-          newly.add('Langkah Perdana');
-        }
-        // Lencana per modul yang sudah selesai.
-        try {
-          final lessons = await getLessons();
-          final kategoriById = <String, String>{
-            for (final l in lessons) l.id.toString(): l.kategori,
-          };
-          const badgeByKategori = {
-            'Abjad': 'Pelajar Abjad',
-            'Angka': 'Pelajar Angka',
-            'Percakapan': 'Penyapa Ramah',
-            'Sapaan': 'Penyapa Ramah',
-          };
-          final seenKategori = <String>{};
-          for (final id in finishedLessons) {
-            final badge = badgeByKategori[kategoriById[id]];
-            if (badge != null && seenKategori.add(badge)) {
-              if (await awardBadge(badge)) newly.add(badge);
-            }
-          }
-        } catch (_) {}
-      }
-      // Lencana streak (dari angka streak yang tersimpan di profil).
-      try {
-        final profile = await getProfile();
-        final streak = int.tryParse(profile?['streak']?.toString() ?? '0') ?? 0;
-        if (streak >= 30) {
-          if (await awardBadge('Streak 30 Hari')) newly.add('Streak 30 Hari');
-        }
-        if (streak >= 14) {
-          if (await awardBadge('Streak 14 Hari')) newly.add('Streak 14 Hari');
-        }
-        if (streak >= 7) {
-          if (await awardBadge('Streak 7 Hari')) newly.add('Streak 7 Hari');
-        }
-      } catch (_) {}
-      // 'Bookmark Pertama': pengguna yang sudah punya bookmark di tabel
-      // bookmarks ikut mendapat lencana ini (backfill). Sebelumnya tidak
-      // ada jalur yang memeriksa bookmark sama sekali.
-      try {
-        final bookmarked = await getBookmarkedSignIds();
-        if (bookmarked.isNotEmpty) {
-          if (await awardBadge('Bookmark Pertama')) {
-            newly.add('Bookmark Pertama');
-          }
-        }
-      } catch (_) {}
-    } catch (_) {}
-    return newly;
-  }
-
-  // --- 8. Progres belajar (/user_progress) ---
+  // --- 7. Progres belajar (/user_progress) ---
 
   Future<Map<String, Map<String, dynamic>>> getUserProgress() async {
     final user = currentAuthUser;
@@ -581,7 +425,7 @@ class SupabaseService {
     } catch (_) {}
   }
 
-  // --- 9. Riwayat Penerjemah (/translation_history) ---
+  // --- 8. Riwayat Penerjemah (/translation_history) ---
 
   Future<void> saveTranslationHistory({
     String? teksAsli,
@@ -616,7 +460,7 @@ class SupabaseService {
     }
   }
 
-  // --- 10. Bookmark Kamus (/bookmarks) ---
+  // --- 9. Bookmark Kamus (/bookmarks) ---
 
   Future<void> saveBookmark(String signId) async {
     final user = currentAuthUser;

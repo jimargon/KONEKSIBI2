@@ -5,13 +5,6 @@ import '../services/local_storage_service.dart';
 
 /// Layar Service Database Relasional SQLite Lokal (KONEKSIBI Database)
 class DatabaseService {
-  /// Target harian belajar — SATU nilai untuk semua layar (Beranda
-  /// "Target Harian" dan Profil "Target: ... mnt/hari").
-  /// Dipilih 15 menit: sama dengan tulisan di Beranda dan dengan
-  /// nilai default kolom study_sessions.target_harian_menit (15).
-  /// Sebelumnya nilai default di kode Dart adalah 20 menit, sehingga
-  /// Beranda menampilkan 0/15 sementara Profil menghitung dengan 20.
-  static const int dailyTargetMinutes = 15;
   static const String _dbName = 'koneksibi.db';
   static const int _dbVersion = 1;
 
@@ -44,13 +37,7 @@ class DatabaseService {
         nama TEXT NOT NULL,
         email TEXT NOT NULL,
         password_hash TEXT,
-        created_at TEXT NOT NULL,
-        total_xp INTEGER DEFAULT 0,
-        current_level INTEGER DEFAULT 1,
-        current_tier TEXT DEFAULT 'Tier I',
-        current_streak INTEGER DEFAULT 0,
-        max_streak INTEGER DEFAULT 0,
-        last_active_date TEXT
+        created_at TEXT NOT NULL
       )
     ''');
 
@@ -104,20 +91,7 @@ class DatabaseService {
       )
     ''');
 
-    // 6. Tabel Study Sessions (Waktu belajar & target harian)
-    await db.execute('''
-      CREATE TABLE study_sessions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id TEXT NOT NULL,
-        tanggal TEXT NOT NULL,
-        durasi_detik INTEGER DEFAULT 0,
-        xp_diperoleh INTEGER DEFAULT 0,
-        target_harian_menit INTEGER DEFAULT 15,
-        target_terpenuhi INTEGER DEFAULT 0
-      )
-    ''');
-
-    // 7. Tabel Practice History (Akurasi kamera & presisi gestur)
+    // 6. Tabel Practice History (Akurasi kamera & presisi gestur)
     await db.execute('''
       CREATE TABLE practice_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,29 +100,11 @@ class DatabaseService {
         sign_id TEXT,
         akurasi REAL DEFAULT 0.0,
         status_sukses INTEGER DEFAULT 1,
-        xp_earned INTEGER DEFAULT 0,
         timestamp TEXT NOT NULL
       )
     ''');
 
-    // 8. Tabel User Badges (Lencana Prestasi)
-    await db.execute('''
-      CREATE TABLE user_badges (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id TEXT NOT NULL,
-        badge_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        description TEXT,
-        tier TEXT DEFAULT 'Perunggu',
-        icon_name TEXT DEFAULT 'emoji_events',
-        is_unlocked INTEGER DEFAULT 0,
-        unlocked_at TEXT,
-        is_displayed INTEGER DEFAULT 1,
-        UNIQUE(user_id, badge_id)
-      )
-    ''');
-
-    // 9. Tabel App Preferences
+    // 7. Tabel App Preferences
     await db.execute('''
       CREATE TABLE app_preferences (
         key TEXT PRIMARY KEY,
@@ -159,7 +115,6 @@ class DatabaseService {
     // Indeks untuk optimasi query
     await db.execute('CREATE INDEX idx_lesson_progress_user ON lesson_progress(user_id)');
     await db.execute('CREATE INDEX idx_saved_signs_user ON saved_signs(user_id)');
-    await db.execute('CREATE INDEX idx_study_sessions_user_date ON study_sessions(user_id, tanggal)');
     await db.execute('CREATE INDEX idx_practice_history_user ON practice_history(user_id)');
     await db.execute('CREATE INDEX idx_signs_kategori ON signs(kategori)');
     await db.execute('CREATE INDEX idx_signs_dialek ON signs(dialek)');
@@ -345,12 +300,6 @@ class DatabaseService {
             'email': user.email,
             'password_hash': user.passwordHash,
             'created_at': user.dibuatPada,
-            'total_xp': 0,
-            'current_level': 1,
-            'current_tier': 'Tier I',
-            'current_streak': storage.getDailyStreak(),
-            'max_streak': storage.getDailyStreak(),
-            'last_active_date': DateTime.now().toIso8601String(),
           },
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
@@ -384,241 +333,10 @@ class DatabaseService {
           );
         }
 
-        await seedInitialStudySessionsIfEmpty(user.id);
-        await seedInitialPracticeHistoryIfEmpty(user.id);
-        await seedBadgesIfEmpty(user.id);
       }
     } catch (_) {
       // Fallback graceful
     }
-  }
-
-  /// Inisialisasi awal baseline waktu belajar di SQLite jika tabel study_sessions kosong
-  /// DULU fungsi ini mengisi 7 hari aktivitas belajar palsu (20, 25, 15,
-  /// 30, 25, 10, 5 menit) untuk akun baru, sehingga Profil menampilkan
-  /// aktivitas mingguan dan target yang bukan milik pengguna. Sekarang
-  /// fungsi ini tidak mengisi apa-apa: akun baru mulai dari 0 menit.
-  /// Pemanggilnya dibiarkan apa adanya supaya tidak ada yang rusak.
-  Future<void> seedInitialStudySessionsIfEmpty(String userId, {int targetMinutes = dailyTargetMinutes}) async {
-    return;
-  }
-
-  /// Mencatat waktu belajar pengguna ke tabel study_sessions dan memperbarui streak di tabel users
-  Future<Map<String, dynamic>> recordStudyTime({
-    required String userId,
-    required int durationSeconds,
-    int xpEarned = 0,
-    int targetMinutes = dailyTargetMinutes,
-    DateTime? customDate,
-  }) async {
-    final db = await database;
-    final now = customDate ?? DateTime.now();
-    final todayStr =
-        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
-    // 1. Cek sesi belajar hari ini
-    final existingSessions = await db.query(
-      'study_sessions',
-      where: 'user_id = ? AND tanggal = ?',
-      whereArgs: [userId, todayStr],
-      limit: 1,
-    );
-
-    int newDurasi = durationSeconds;
-    int newXp = xpEarned;
-    int targetMet = 0;
-
-    if (existingSessions.isNotEmpty) {
-      final oldRow = existingSessions.first;
-      final oldDurasi = (oldRow['durasi_detik'] as int?) ?? 0;
-      final oldXp = (oldRow['xp_diperoleh'] as int?) ?? 0;
-      newDurasi = oldDurasi + durationSeconds;
-      newXp = oldXp + xpEarned;
-      targetMet = newDurasi >= (targetMinutes * 60) ? 1 : 0;
-
-      await db.update(
-        'study_sessions',
-        {
-          'durasi_detik': newDurasi,
-          'xp_diperoleh': newXp,
-          'target_harian_menit': targetMinutes,
-          'target_terpenuhi': targetMet,
-        },
-        where: 'id = ?',
-        whereArgs: [oldRow['id']],
-      );
-    } else {
-      targetMet = newDurasi >= (targetMinutes * 60) ? 1 : 0;
-      await db.insert('study_sessions', {
-        'user_id': userId,
-        'tanggal': todayStr,
-        'durasi_detik': newDurasi,
-        'xp_diperoleh': newXp,
-        'target_harian_menit': targetMinutes,
-        'target_terpenuhi': targetMet,
-      });
-    }
-
-    // 2. Perbarui streak pengguna di tabel users
-    int currentStreak = 1;
-    int maxStreak = 1;
-
-    final userRows = await db.query(
-      'users',
-      where: 'id = ?',
-      whereArgs: [userId],
-      limit: 1,
-    );
-
-    if (userRows.isNotEmpty) {
-      final user = userRows.first;
-      final oldCurrentStreak = (user['current_streak'] as int?) ?? 0;
-      final oldMaxStreak = (user['max_streak'] as int?) ?? 0;
-      final lastActiveStr = user['last_active_date'] as String?;
-
-      if (lastActiveStr != null && lastActiveStr.isNotEmpty) {
-        final lastActiveDate = DateTime.tryParse(lastActiveStr);
-        if (lastActiveDate != null) {
-          final lastDateOnly = DateTime(lastActiveDate.year, lastActiveDate.month, lastActiveDate.day);
-          final nowDateOnly = DateTime(now.year, now.month, now.day);
-          final diffDays = nowDateOnly.difference(lastDateOnly).inDays;
-
-          if (diffDays == 0) {
-            currentStreak = oldCurrentStreak > 0 ? oldCurrentStreak : 1;
-          } else if (diffDays == 1) {
-            currentStreak = oldCurrentStreak + 1;
-          } else {
-            currentStreak = 1;
-          }
-        }
-      }
-
-      maxStreak = currentStreak > oldMaxStreak ? currentStreak : oldMaxStreak;
-
-      await db.update(
-        'users',
-        {
-          'current_streak': currentStreak,
-          'max_streak': maxStreak,
-          'last_active_date': now.toIso8601String(),
-        },
-        where: 'id = ?',
-        whereArgs: [userId],
-      );
-    } else {
-      maxStreak = currentStreak;
-      await db.insert(
-        'users',
-        {
-          'id': userId,
-          'nama': 'Pengguna',
-          'email': '$userId@isyarat.app',
-          'created_at': now.toIso8601String(),
-          'current_streak': currentStreak,
-          'max_streak': maxStreak,
-          'last_active_date': now.toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-
-    return {
-      'currentStreak': currentStreak,
-      'maxStreak': maxStreak,
-      'todayDurationSeconds': newDurasi,
-      'targetMet': targetMet == 1,
-    };
-  }
-
-  /// Mengambil data statistik belajar mingguan untuk diagram aktivitas dan target
-  Future<Map<String, dynamic>> getWeeklyStudyStats(String userId, {DateTime? customNow}) async {
-    final db = await database;
-    final now = customNow ?? DateTime.now();
-    final int daysFromMonday = (now.weekday - 1);
-    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: daysFromMonday));
-
-    final dayLabels = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-    int totalWeeklySeconds = 0;
-    int durasi = 0;
-    int todayDurationSeconds = 0;
-    int todayTargetMinutes = dailyTargetMinutes;
-    bool todayTargetMet = false;
-    final List<Map<String, dynamic>> weeklyActivity = [];
-
-    for (int i = 0; i < 7; i++) {
-      final dayDate = monday.add(Duration(days: i));
-      final dateStr =
-          '${dayDate.year.toString().padLeft(4, '0')}-${dayDate.month.toString().padLeft(2, '0')}-${dayDate.day.toString().padLeft(2, '0')}';
-      final isToday = dayDate.year == now.year && dayDate.month == now.month && dayDate.day == now.day;
-
-      final rows = await db.query(
-        'study_sessions',
-        where: 'user_id = ? AND tanggal = ?',
-        whereArgs: [userId, dateStr],
-        limit: 1,
-      );
-
-      double percentage = 0.0;
-      durasi = 0;
-      if (rows.isNotEmpty) {
-        durasi = (rows.first['durasi_detik'] as int?) ?? 0;
-        final targetMenit = (rows.first['target_harian_menit'] as int?) ?? dailyTargetMinutes;
-        totalWeeklySeconds += durasi;
-
-        final targetSec = targetMenit * 60;
-        percentage = targetSec > 0 ? (durasi / targetSec).clamp(0.0, 1.0) : 0.0;
-
-        if (isToday) {
-          todayDurationSeconds = durasi;
-          todayTargetMinutes = targetMenit;
-          todayTargetMet = (rows.first['target_terpenuhi'] as int?) == 1 || durasi >= targetSec;
-        }
-      }
-
-      weeklyActivity.add({
-        'dayLabel': dayLabels[i],
-        'percentage': percentage,
-        'isToday': isToday,
-        'durationSeconds': durasi,
-      });
-    }
-
-    final hours = totalWeeklySeconds ~/ 3600;
-    final minutes = (totalWeeklySeconds % 3600) ~/ 60;
-    String formattedDuration = '';
-    if (hours > 0) {
-      formattedDuration = '${hours}j ${minutes}m';
-    } else {
-      formattedDuration = '${minutes}m';
-    }
-
-    return {
-      'totalWeeklySeconds': totalWeeklySeconds,
-      'todayDurationSeconds': todayDurationSeconds,
-      'weeklyStudyDuration': formattedDuration,
-      'dailyTarget': 'Target: $todayTargetMinutes mnt/hari',
-      'dailyTargetMet': todayTargetMet,
-      'weeklyActivity': weeklyActivity,
-    };
-  }
-
-  /// Mengambil streak pengguna
-  Future<Map<String, int>> getUserStreak(String userId) async {
-    final db = await database;
-    final rows = await db.query(
-      'users',
-      columns: ['current_streak', 'max_streak'],
-      where: 'id = ?',
-      whereArgs: [userId],
-      limit: 1,
-    );
-    if (rows.isEmpty) {
-      return {'currentStreak': 0, 'maxStreak': 0};
-    }
-    return {
-      'currentStreak': (rows.first['current_streak'] as int?) ?? 0,
-      'maxStreak': (rows.first['max_streak'] as int?) ?? 0,
-    };
   }
 
   /// Menyimpan progres modul/pelajaran ke SQLite
@@ -661,136 +379,6 @@ class DatabaseService {
     return map;
   }
 
-  /// Menghitung persentase penguasaan modul per kategori
-  Future<Map<String, int>> getModuleMasteryStats(String userId) async {
-    final db = await database;
-    final progressRows = await db.query(
-      'lesson_progress',
-      where: 'user_id = ? AND is_completed = 1',
-      whereArgs: [userId],
-    );
-    final completedLessonIds = progressRows.map((r) => r['lesson_id'] as String).toSet();
-
-    final abjadCompleted = completedLessonIds.contains('lesson_abjad_1') ? 1 : 0;
-    final harianCompleted = (completedLessonIds.contains('lesson_harian_1') ? 1 : 0) +
-        (completedLessonIds.contains('lesson_harian_2') ? 1 : 0);
-    final ungkapanCompleted = completedLessonIds.contains('lesson_ungkapan_1') ? 1 : 0;
-
-    // Jujur: persentase 0 kalau modulnya belum selesai, 100 kalau sudah.
-    // Sebelumnya angka 96/82/65 ditampilkan walau belum ada yang selesai.
-    final fingerAlphabetPercentage = abjadCompleted > 0 ? 100 : 0;
-    final dailySignPercentage = harianCompleted >= 2 ? 100 : (harianCompleted == 1 ? 50 : 0);
-    final deafConversationPercentage = ungkapanCompleted > 0 ? 100 : 0;
-
-    final bisindoMastery =
-        ((fingerAlphabetPercentage + dailySignPercentage + deafConversationPercentage) / 3).round();
-
-    return {
-      'bisindoMasteryPercentage': bisindoMastery,
-      'fingerAlphabetPercentage': fingerAlphabetPercentage,
-      'dailySignPercentage': dailySignPercentage,
-      'deafConversationPercentage': deafConversationPercentage,
-    };
-  }
-
-  /// Menghitung tingkatan tier dan gelar kehormatan berdasarkan level pengguna
-  static Map<String, String> calculateTierAndTitle(int level) {
-    if (level >= 21) {
-      return {'tier': 'Tier V', 'honorTitle': 'Mahaguru Isyarat Nusantara'};
-    } else if (level >= 16) {
-      return {'tier': 'Tier IV', 'honorTitle': 'Ahli Isyarat Terampil'};
-    } else if (level >= 10) {
-      return {'tier': 'Tier III', 'honorTitle': 'Pejuang Isyarat Tangguh'};
-    } else if (level >= 5) {
-      return {'tier': 'Tier II', 'honorTitle': 'Pembelajar Isyarat Gigih'};
-    } else {
-      return {'tier': 'Tier I', 'honorTitle': 'Penjelajah Isyarat Pemula'};
-    }
-  }
-
-  /// Menghitung level deterministik dari total XP (1 level per 100 XP).
-  /// Sama dengan fungsi hitung_level_dari_xp di database Supabase.
-  static int calculateLevel(int totalXp) {
-    return 1 + (totalXp ~/ 100);
-  }
-
-  /// Menambah XP pengguna, menghitung level baru, dan memperbarui tier di SQLite
-  Future<Map<String, dynamic>> addXp(String userId, int xpToAdd, {int? currentXp}) async {
-    final db = await database;
-    final userRows = await db.query(
-      'users',
-      where: 'id = ?',
-      whereArgs: [userId],
-      limit: 1,
-    );
-
-    int base = currentXp ?? 0;
-    if (userRows.isNotEmpty) {
-      final dbXp = (userRows.first['total_xp'] as int?);
-      if (dbXp != null && dbXp > 0) {
-        base = dbXp;
-      }
-    }
-
-    final newXp = base + xpToAdd;
-    final newLevel = calculateLevel(newXp);
-    final tierInfo = calculateTierAndTitle(newLevel);
-
-    await db.update(
-      'users',
-      {
-        'total_xp': newXp,
-        'current_level': newLevel,
-        'current_tier': tierInfo['tier'],
-      },
-      where: 'id = ?',
-      whereArgs: [userId],
-    );
-
-    return {
-      'totalXp': newXp,
-      'level': newLevel,
-      'tier': tierInfo['tier']!,
-      'honorTitle': tierInfo['honorTitle']!,
-      'nextLevelXp': newLevel * 100,
-      'currentLevelXp': newXp % 100,
-    };
-  }
-
-  /// Mengambil data XP, level, tier, dan gelar kehormatan pengguna
-  Future<Map<String, dynamic>> getUserXpAndLevel(String userId, {int? fallbackXp}) async {
-    final db = await database;
-    final userRows = await db.query(
-      'users',
-      where: 'id = ?',
-      whereArgs: [userId],
-      limit: 1,
-    );
-
-    int totalXp = fallbackXp ?? 0;
-    int level = calculateLevel(totalXp);
-
-    if (userRows.isNotEmpty) {
-      final row = userRows.first;
-      final dbXp = (row['total_xp'] as int?);
-      if (dbXp != null && dbXp > 0) {
-        totalXp = dbXp;
-        level = (row['current_level'] as int?) ?? calculateLevel(totalXp);
-      }
-    }
-
-    final tierInfo = calculateTierAndTitle(level);
-
-    return {
-      'totalXp': totalXp,
-      'level': level,
-      'tier': tierInfo['tier']!,
-      'honorTitle': tierInfo['honorTitle']!,
-      'nextLevelXp': level * 100,
-      'currentLevelXp': totalXp % 100,
-    };
-  }
-
   /// Mencatat riwayat evaluasi latihan isyarat kamera ke tabel practice_history
   Future<void> recordPracticeHistory({
     required String userId,
@@ -798,7 +386,6 @@ class DatabaseService {
     String? signId,
     required double akurasi,
     required bool statusSukses,
-    int xpEarned = 0,
   }) async {
     final db = await database;
     await db.insert('practice_history', {
@@ -807,7 +394,6 @@ class DatabaseService {
       'sign_id': signId,
       'akurasi': akurasi,
       'status_sukses': statusSukses ? 1 : 0,
-      'xp_earned': xpEarned,
       'timestamp': DateTime.now().toIso8601String(),
     });
   }
@@ -848,111 +434,6 @@ class DatabaseService {
       'cameraAccuracy': avgAccuracy,
       'movementAccuracyPercentage': movementAccuracy,
     };
-  }
-
-  /// DULU fungsi ini mengisi 5 riwayat latihan palsu (akurasi 0.95, 0.92,
-  /// 0.88, 0.94, 0.88) untuk akun baru, sehingga Profil menampilkan
-  /// "Presisi Gestur Kamera" 91.4% padahal pengguna belum pernah latihan.
-  /// Sekarang fungsi ini tidak mengisi apa-apa: akun baru mulai dari 0.
-  /// Pemanggilnya dibiarkan apa adanya supaya tidak ada yang rusak.
-  Future<void> seedInitialPracticeHistoryIfEmpty(String userId) async {
-    return;
-  }
-
-  // --- Lencana Prestasi (Achievement Badges) ---
-
-  Future<void> _ensureBadgesTable(Database db) async {
-    try {
-      final info = await db.rawQuery('PRAGMA table_info(user_badges)');
-      final hasIsDisplayed = info.any((col) => col['name'] == 'is_displayed');
-      if (!hasIsDisplayed) {
-        await db.execute('ALTER TABLE user_badges ADD COLUMN is_displayed INTEGER DEFAULT 1');
-      }
-    } catch (_) {}
-  }
-
-  /// Inisialisasi awal katalog 12 lencana prestasi pengguna jika belum ada.
-  /// Sama dengan tabel badges di database Supabase. Semua terkunci di awal.
-  Future<void> seedBadgesIfEmpty(String userId) async {
-    final db = await database;
-    await _ensureBadgesTable(db);
-    final count = Sqflite.firstIntValue(
-      await db.rawQuery('SELECT COUNT(*) FROM user_badges WHERE user_id = ?', [userId]),
-    ) ?? 0;
-    if (count > 0) return;
-
-    final defaultCatalog = [
-      {'badge_id': 'langkah-perdana', 'title': 'Langkah Perdana', 'description': 'Daftar pertama kali dan selesaikan pelajaran pertama.', 'tier': 'Perunggu', 'icon_name': 'star', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'pelajar-abjad', 'title': 'Pelajar Abjad', 'description': 'Selesaikan modul Abjad BISINDO Dasar (A - Z).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'pelajar-angka', 'title': 'Pelajar Angka', 'description': 'Selesaikan modul Angka Dasar (0 - 9).', 'tier': 'Perunggu', 'icon_name': 'book', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'penyapa-ramah', 'title': 'Penyapa Ramah', 'description': 'Selesaikan modul Sapaan & Ungkapan Sehari-hari.', 'tier': 'Perunggu', 'icon_name': 'smile', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'modul-pertama', 'title': 'Modul Pertama Selesai', 'description': 'Selesaikan satu modul pertama kali (modul mana saja).', 'tier': 'Perunggu', 'icon_name': 'flag', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'kuis-pertama', 'title': 'Kuis Pertama', 'description': 'Selesaikan satu kuis pertama kali, walaupun ada jawaban yang salah.', 'tier': 'Perunggu', 'icon_name': 'check', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'kuis-sempurna', 'title': 'Kuis Sempurna', 'description': 'Dapatkan 5 dari 5 jawaban benar dalam satu kuis, pertama kali.', 'tier': 'Perunggu', 'icon_name': 'trophy', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'penerjemah-pertama', 'title': 'Penerjemah Pertama', 'description': 'Pakai Penerjemah pertama kali (satu terjemahan selesai).', 'tier': 'Perunggu', 'icon_name': 'translate', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'bookmark-pertama', 'title': 'Bookmark Pertama', 'description': 'Simpan satu isyarat pertama kali ke bookmark.', 'tier': 'Perunggu', 'icon_name': 'bookmark', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'streak-7', 'title': 'Streak 7 Hari', 'description': 'Belajar 7 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'streak-14', 'title': 'Streak 14 Hari', 'description': 'Belajar 14 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
-      {'badge_id': 'streak-30', 'title': 'Streak 30 Hari', 'description': 'Belajar 30 hari berturut-turut.', 'tier': 'Perunggu', 'icon_name': 'flame', 'is_unlocked': 0, 'is_displayed': 0},
-    ];
-
-    for (final b in defaultCatalog) {
-      await db.insert(
-        'user_badges',
-        {
-          'user_id': userId,
-          'badge_id': b['badge_id'],
-          'title': b['title'],
-          'description': b['description'],
-          'tier': b['tier'],
-          'icon_name': b['icon_name'],
-          'is_unlocked': b['is_unlocked'],
-          'is_displayed': b['is_displayed'],
-          'unlocked_at': (b['is_unlocked'] == 1) ? DateTime.now().toIso8601String() : null,
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-  }
-
-  /// Mengambil seluruh 16 lencana pengguna beserta status unlock dan display
-  Future<List<Map<String, dynamic>>> getUserBadges(String userId) async {
-    final db = await database;
-    await seedBadgesIfEmpty(userId);
-    return await db.query(
-      'user_badges',
-      where: 'user_id = ?',
-      whereArgs: [userId],
-      orderBy: 'id ASC',
-    );
-  }
-
-  /// Mengubah status ditampilkan/disembunyikan suatu lencana di profil
-  Future<void> toggleBadgeVisibility(String userId, String badgeId, bool isDisplayed) async {
-    final db = await database;
-    await _ensureBadgesTable(db);
-    await db.update(
-      'user_badges',
-      {'is_displayed': isDisplayed ? 1 : 0},
-      where: 'user_id = ? AND badge_id = ?',
-      whereArgs: [userId, badgeId],
-    );
-  }
-
-  /// Membuka (unlock) lencana yang berhasil dicapai
-  Future<void> unlockBadge(String userId, String badgeId) async {
-    final db = await database;
-    await _ensureBadgesTable(db);
-    await db.update(
-      'user_badges',
-      {
-        'is_unlocked': 1,
-        'unlocked_at': DateTime.now().toIso8601String(),
-        'is_displayed': 1,
-      },
-      where: 'user_id = ? AND badge_id = ?',
-      whereArgs: [userId, badgeId],
-    );
   }
 
   Future<void> close() async {

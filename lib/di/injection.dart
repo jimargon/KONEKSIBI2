@@ -77,19 +77,6 @@ class AppInjection extends StatelessWidget {
             databaseService: databaseService,
           ),
         ),
-        // Penghitung waktu belajar: jalan selama aplikasi dipakai, mulai
-        // saat pengguna masuk (MainShellView). Butuh UserRepository,
-        // SupabaseService (untuk id pengguna), dan LocalStorageService.
-        ProxyProvider3<UserRepository, SupabaseService?, LocalStorageService, StudySessionTracker>(
-          update: (_, userRepo, supabase, storage, previous) =>
-              previous ??
-              StudySessionTracker(
-                userRepository: userRepo,
-                supabaseService: supabase,
-                storage: storage,
-              ),
-        ),
-
         // --- 3. ViewModels ---
         ChangeNotifierProxyProvider<AuthRepository, OnboardingViewModel>(
           create: (ctx) => OnboardingViewModel(
@@ -106,13 +93,11 @@ class AppInjection extends StatelessWidget {
         ChangeNotifierProxyProvider<LessonRepository, LessonListViewModel>(
           create: (ctx) => LessonListViewModel(
             lessonRepository: ctx.read<LessonRepository>(),
-            userRepository: ctx.read<UserRepository>(),
           ),
           update: (ctx, repo, vm) =>
               vm ??
               LessonListViewModel(
                 lessonRepository: repo,
-                userRepository: ctx.read<UserRepository>(),
               ),
         ),
         ChangeNotifierProxyProvider<LessonRepository, LessonDetailViewModel>(

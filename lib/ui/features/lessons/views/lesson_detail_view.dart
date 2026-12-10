@@ -755,20 +755,6 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.secondary,
-                                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                                ),
-                                child: Text(
-                                  '+10 XP / jawaban benar',
-                                  style: AppTypography.labelSm.copyWith(
-                                    color: AppColors.onSecondary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 6),

@@ -79,19 +79,7 @@ class DatabaseService {
       )
     ''');
 
-    // 5. Tabel Saved Signs (Kamus Tersimpan / Bookmark)
-    await db.execute('''
-      CREATE TABLE saved_signs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id TEXT NOT NULL,
-        sign_id TEXT NOT NULL,
-        catatan TEXT,
-        saved_at TEXT NOT NULL,
-        UNIQUE(user_id, sign_id)
-      )
-    ''');
-
-    // 6. Tabel Practice History (Akurasi kamera & presisi gestur)
+    // 5. Tabel Practice History (Akurasi kamera & presisi gestur)
     await db.execute('''
       CREATE TABLE practice_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -104,7 +92,7 @@ class DatabaseService {
       )
     ''');
 
-    // 7. Tabel App Preferences
+    // 6. Tabel App Preferences
     await db.execute('''
       CREATE TABLE app_preferences (
         key TEXT PRIMARY KEY,
@@ -114,7 +102,6 @@ class DatabaseService {
 
     // Indeks untuk optimasi query
     await db.execute('CREATE INDEX idx_lesson_progress_user ON lesson_progress(user_id)');
-    await db.execute('CREATE INDEX idx_saved_signs_user ON saved_signs(user_id)');
     await db.execute('CREATE INDEX idx_practice_history_user ON practice_history(user_id)');
     await db.execute('CREATE INDEX idx_signs_kategori ON signs(kategori)');
     await db.execute('CREATE INDEX idx_signs_dialek ON signs(dialek)');
@@ -191,101 +178,6 @@ class DatabaseService {
     );
   }
 
-  // --- CRUD Kamus Tersimpan (Saved Signs) ---
-
-  /// Create: Menyimpan kosakata ke daftar simpanan
-  Future<void> insertSavedSign(String userId, String signId, {String? catatan}) async {
-    final db = await database;
-    await db.insert(
-      'saved_signs',
-      {
-        'user_id': userId,
-        'sign_id': signId,
-        'catatan': catatan,
-        'saved_at': DateTime.now().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  /// Read: Mengambil daftar kosakata tersimpan beserta datanya
-  Future<List<Map<String, dynamic>>> getSavedSigns(String userId) async {
-    final db = await database;
-    return await db.rawQuery('''
-      SELECT s.id as saved_id, s.user_id, s.sign_id, s.catatan, s.saved_at,
-             sg.label, sg.kategori, sg.dialek, sg.deskripsi_gerakan, sg.gambar_url, sg.video_url, sg.kesulitan
-      FROM saved_signs s
-      LEFT JOIN signs sg ON s.sign_id = sg.id
-      WHERE s.user_id = ?
-      ORDER BY s.saved_at DESC
-    ''', [userId]);
-  }
-
-  /// Update: Memperbarui catatan/penanda pada kosakata tersimpan
-  Future<void> updateSavedSignNote(String userId, String signId, String catatan) async {
-    final db = await database;
-    await db.update(
-      'saved_signs',
-      {'catatan': catatan},
-      where: 'user_id = ? AND sign_id = ?',
-      whereArgs: [userId, signId],
-    );
-  }
-
-  /// Delete: Menghapus kosakata dari daftar simpanan
-  Future<void> deleteSavedSign(String userId, String signId) async {
-    final db = await database;
-    await db.delete(
-      'saved_signs',
-      where: 'user_id = ? AND sign_id = ?',
-      whereArgs: [userId, signId],
-    );
-  }
-
-  /// Memeriksa apakah kosakata sedang tersimpan
-  Future<bool> isSignSaved(String userId, String signId) async {
-    final db = await database;
-    final res = await db.query(
-      'saved_signs',
-      where: 'user_id = ? AND sign_id = ?',
-      whereArgs: [userId, signId],
-      limit: 1,
-    );
-    return res.isNotEmpty;
-  }
-
-  /// Mengambil semua signId yang tersimpan untuk pengguna tertentu
-  Future<Set<String>> getSavedSignIds(String userId) async {
-    final db = await database;
-    final res = await db.query(
-      'saved_signs',
-      columns: ['sign_id'],
-      where: 'user_id = ?',
-      whereArgs: [userId],
-    );
-    return res.map((r) => r['sign_id'] as String).toSet();
-  }
-
-  /// Mengambil map signId -> catatan
-  Future<Map<String, String>> getSavedNotesMap(String userId) async {
-    final db = await database;
-    final res = await db.query(
-      'saved_signs',
-      columns: ['sign_id', 'catatan'],
-      where: 'user_id = ? AND catatan IS NOT NULL AND catatan != ""',
-      whereArgs: [userId],
-    );
-    final map = <String, String>{};
-    for (final r in res) {
-      final signId = r['sign_id'] as String;
-      final note = r['catatan'] as String?;
-      if (note != null && note.isNotEmpty) {
-        map[signId] = note;
-      }
-    }
-    return map;
-  }
-
   /// Migrasi aman dari SharedPreferences ke SQLite tanpa data loss
   Future<void> migrateFromLocalStorage(LocalStorageService storage) async {
     try {
@@ -303,20 +195,6 @@ class DatabaseService {
           },
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
-
-        final oldBookmarks = storage.getBookmarkedSignIds();
-        for (final signId in oldBookmarks) {
-          await db.insert(
-            'saved_signs',
-            {
-              'user_id': user.id,
-              'sign_id': signId,
-              'catatan': null,
-              'saved_at': DateTime.now().toIso8601String(),
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
-        }
 
         final completedLessons = storage.getCompletedLessonIds();
         for (final lessonId in completedLessons) {

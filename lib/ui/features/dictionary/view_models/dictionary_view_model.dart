@@ -51,14 +51,6 @@ class DictionaryViewModel extends ChangeNotifier {
     'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
   ];
 
-  Map<String, String> _savedNotes = {};
-  Map<String, String> get savedNotes => _savedNotes;
-  String getNote(String signId) => _savedNotes[signId] ?? '';
-
-  Set<String> get bookmarkedIds => dictionaryRepository.getBookmarkedIds();
-
-  bool isBookmarked(String signId) => dictionaryRepository.isBookmarked(signId);
-
   List<Sign> get filteredSigns {
     var list = _signs;
 
@@ -98,13 +90,6 @@ class DictionaryViewModel extends ChangeNotifier {
     return list;
   }
 
-  /// Muat ulang keadaan bookmark (dipanggil dari luar Kamus, mis. setelah
-  /// bintang di pelajaran ditekan) supaya hitungan "disimpan" di Kamus ikut
-  /// berubah — bookmarkedIds dibaca langsung dari store yang sama.
-  void refreshBookmarkState() {
-    notifyListeners();
-  }
-
   Future<void> fetchSigns() async {
     _isLoading = true;
     _errorMessage = null;
@@ -112,7 +97,6 @@ class DictionaryViewModel extends ChangeNotifier {
 
     try {
       _signs = await dictionaryRepository.getSigns();
-      _savedNotes = await dictionaryRepository.getSavedNotesMap();
       _isLoading = false;
       notifyListeners();
     } catch (e) {
@@ -149,56 +133,4 @@ class DictionaryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mengembalikan true kalau isyarat ini sekarang tersimpan.
-  /// notifyListeners SELALU jalan (finally) supaya bintang di daftar
-  /// Kamus ikut berubah walau satu langkah penyimpanan gagal — sebelumnya
-  /// saveSign di repository melempar di Web (throw SQLite tanpa try/catch)
-  /// dan fungsi ini tidak pernah sampai ke notifyListeners(), jadi bintang
-  /// tetap garis luar dan hitungan tetap 0.
-  Future<bool> saveSign(String signId, {String? catatan}) async {
-    var saved = false;
-    try {
-      saved = await dictionaryRepository.saveSign(signId, catatan: catatan);
-    } catch (_) {
-      saved = dictionaryRepository.isBookmarked(signId);
-    } finally {
-      try {
-        _savedNotes = await dictionaryRepository.getSavedNotesMap();
-      } catch (_) {}
-      notifyListeners();
-    }
-    return saved;
-  }
-
-  Future<void> updateNote(String signId, String catatan) async {
-    await dictionaryRepository.updateSavedNote(signId, catatan);
-    _savedNotes[signId] = catatan;
-    notifyListeners();
-  }
-
-  Future<void> deleteSavedSign(String signId) async {
-    try {
-      await dictionaryRepository.deleteSavedSign(signId);
-    } finally {
-      _savedNotes.remove(signId);
-      notifyListeners();
-    }
-  }
-
-  /// Mengembalikan true kalau isyarat ini sekarang tersimpan.
-  Future<bool> toggleBookmark(String signId) async {
-    var saved = false;
-    try {
-      saved = await dictionaryRepository.toggleBookmark(signId);
-    } catch (_) {
-      saved = dictionaryRepository.isBookmarked(signId);
-    } finally {
-      try {
-        _savedNotes = await dictionaryRepository.getSavedNotesMap();
-      } catch (_) {}
-      notifyListeners();
-    }
-    return saved;
-  }
 }
-

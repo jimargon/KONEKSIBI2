@@ -76,12 +76,6 @@ class _PracticeResultContent extends StatelessWidget {
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.bookmark_border, color: AppColors.onSurfaceVariant),
-            onPressed: () {},
-          ),
-        ],
       ),
       body: SafeArea(
         child: Column(

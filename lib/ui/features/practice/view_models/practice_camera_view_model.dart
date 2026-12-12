@@ -47,8 +47,6 @@ class PracticeCameraViewModel extends ChangeNotifier {
 
   CameraDetectionState get detectionState => gestureDetectionService.state;
 
-  bool get isBookmarked => localStorageService.isSignBookmarked(currentSign.id);
-
   bool get hasNext => _currentSignIndex < totalSigns - 1;
   bool get hasPrevious => _currentSignIndex > 0;
 
@@ -67,12 +65,6 @@ class PracticeCameraViewModel extends ChangeNotifier {
   void stopSession() {
     _sessionStopwatch.stop();
     gestureDetectionService.stopDetection();
-  }
-
-  /// Toggle simpan bookmark untuk kata yang sedang dilatih
-  Future<void> toggleBookmark() async {
-    await localStorageService.toggleBookmarkSign(currentSign.id);
-    notifyListeners();
   }
 
   /// Beralih ke gerakan isyarat berikutnya

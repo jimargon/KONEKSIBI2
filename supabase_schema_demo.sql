@@ -2,9 +2,9 @@
 -- SKEMA DATABASE DEMO: KONEKSIBI (Kamus Isyarat BISINDO)
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
--- Versi REDESAIN (10 Desember 2026): 8 tabel, 45 isyarat, 45+ pelajaran
--- (3 modul), 15 soal kuis. Tanpa XP/level/streak/lencana/notifikasi/
--- pengaturan/TTS. Semua data aplikasi ada di database, bukan lagi ditulis
+-- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026):
+-- 7 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
+-- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark. Semua data aplikasi ada di database, bukan lagi ditulis
 -- di dalam kode aplikasi.
 -- ==============================================================================
 --
@@ -13,17 +13,16 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek 8 tabel: profiles, lessons, signs,
---    quiz_results, quiz_questions, translation_history, bookmarks,
---    user_progress.
+-- 5. Buka "Table Editor" dan cek 7 tabel: profiles, lessons, signs,
+--    quiz_results, quiz_questions, translation_history, user_progress.
 --
 -- FILE INI SUDAH DIJALANKAN Azis berkali-kali (terakhir 10 Desember 2026).
--- Versi REDESAIN ini WAJIB dijalankan ulang (lihat PERINGATAN REDESAIN
--- di bawah). Atau jalankan HANYA bagian UPDATE LINK STORAGE di akhir
--- file, supaya link lama diganti jadi link Supabase Storage. Tabel
--- quiz_results, translation_history, bookmarks, dan user_progress
--- masih kosong sampai ada pengguna yang daftar, mengerjakan kuis,
--- menerjemahkan, atau menyimpan bookmark — itu normal.
+-- Versi TANPA BOOKMARK ini WAJIB dijalankan ulang supaya tabel bookmarks
+-- ikut terhapus (lihat PERINGATAN di bawah). Atau jalankan HANYA bagian
+-- UPDATE LINK STORAGE di akhir file, supaya link lama diganti jadi link
+-- Supabase Storage. Tabel quiz_results, translation_history, dan
+-- user_progress masih kosong sampai ada pengguna yang daftar,
+-- mengerjakan kuis, atau menerjemahkan — itu normal.
 
 -- PERINGATAN REDESAIN (10 Desember 2026) — BACA DULU SEBELUM KLIK RUN:
 -- Menjalankan ulang file ini MENGHAPUS data lama berikut (itu memang
@@ -33,9 +32,11 @@
 --   * kolom level, xp, streak, progres di tabel profiles (jadi XP,
 --     level, streak, dan rekor lama hilang),
 --   * fungsi tambah_xp, hitung_level_dari_xp, dan trigger
---     perbarui_level_profiles.
+--     perbarui_level_profiles,
+--   * tabel bookmarks beserta semua isinya (fitur bookmark dihapus
+--     12 Desember 2026 atas keputusan Azis).
 -- Data lain (akun, modul, isyarat, hasil kuis, riwayat terjemahan,
--- bookmark, progres modul) TIDAK dihapus. Seed di bawah memakai
+-- progres modul) TIDAK dihapus. Seed di bawah memakai
 -- ON CONFLICT DO NOTHING / DO UPDATE, jadi data yang sudah ada tidak
 -- jadi ganda. Bagian lain file ini memakai CREATE TABLE IF NOT EXISTS
 -- dan ADD COLUMN IF NOT EXISTS, jadi aman dijalankan ulang.
@@ -64,7 +65,8 @@
 -- ==============================================================================
 
 -- ==============================================================================
--- REDESAIN (10 Desember 2026) — HAPUS GAMIFIKASI / NOTIFIKASI / PENGATURAN
+-- REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026)
+-- HAPUS GAMIFIKASI / NOTIFIKASI / PENGATURAN / BOOKMARK
 -- Blok ini membersihkan database lama supaya cocok dengan aplikasi hasil
 -- redesain. Dijalankan duluan, sebelum tabel dibuat ulang di bawah.
 -- Aman dijalankan ulang: semua perintah pakai IF EXISTS.
@@ -73,6 +75,7 @@ drop table if exists public.notifications cascade;
 drop table if exists public.user_badges cascade;
 drop table if exists public.badges cascade;
 drop table if exists public.user_settings cascade;
+drop table if exists public.bookmarks cascade;
 drop function if exists public.tambah_xp(integer);
 drop trigger if exists perbarui_level_profiles on public.profiles;
 drop function if exists public.perbarui_level_profiles();
@@ -261,19 +264,7 @@ create table if not exists public.translation_history (
 );
 
 -- ==============================================================================
--- 7. TABEL bookmarks — isyarat favorit tiap pengguna (BARU)
---    Satu pengguna hanya bisa menyimpan satu isyarat sekali.
--- ==============================================================================
-create table if not exists public.bookmarks (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  sign_id uuid references public.signs(id) on delete cascade not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
-
--- ==============================================================================
--- 8. TABEL user_progress — progres belajar tiap pengguna (BARU)
+-- 7. TABEL user_progress — progres belajar tiap pengguna (BARU)
 --     Satu baris = satu pengguna + satu modul. persen 0-100.
 -- ==============================================================================
 create table if not exists public.user_progress (
@@ -294,15 +285,13 @@ create unique index if not exists ux_signs_lesson_label
   on public.signs (lesson_id, label);
 create unique index if not exists ux_quiz_questions_modul_pertanyaan
   on public.quiz_questions (modul, pertanyaan);
-create unique index if not exists ux_bookmarks_user_sign
-  on public.bookmarks (user_id, sign_id);
 create unique index if not exists ux_user_progress_user_lesson
   on public.user_progress (user_id, lesson_id);
 
 -- ==============================================================================
 -- KEAMANAN: Row Level Security (RLS)
 -- Aturan sederhana:
--- - profiles, quiz_results, translation_history, bookmarks: pengguna cuma
+-- - profiles, quiz_results, translation_history: pengguna cuma
 --   bisa baca/tulis datanya sendiri.
 -- - lessons, signs, quiz_questions: semua pengguna yang sudah login bisa
 --   membaca. Hanya pemilik database (lewat SQL Editor / service role)
@@ -317,7 +306,6 @@ alter table public.signs enable row level security;
 alter table public.quiz_results enable row level security;
 alter table public.quiz_questions enable row level security;
 alter table public.translation_history enable row level security;
-alter table public.bookmarks enable row level security;
 alter table public.user_progress enable row level security;
 
 do $$
@@ -368,19 +356,6 @@ begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'translation_history' and policyname = 'Pengguna dapat menghapus riwayat terjemahan sendiri') then
     create policy "Pengguna dapat menghapus riwayat terjemahan sendiri"
       on public.translation_history for delete using (auth.uid() = user_id);
-  end if;
-
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookmarks' and policyname = 'Pengguna dapat membaca bookmark sendiri') then
-    create policy "Pengguna dapat membaca bookmark sendiri"
-      on public.bookmarks for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookmarks' and policyname = 'Pengguna dapat menambah bookmark sendiri') then
-    create policy "Pengguna dapat menambah bookmark sendiri"
-      on public.bookmarks for insert with check (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookmarks' and policyname = 'Pengguna dapat menghapus bookmark sendiri') then
-    create policy "Pengguna dapat menghapus bookmark sendiri"
-      on public.bookmarks for delete using (auth.uid() = user_id);
   end if;
 end $$;
 
@@ -738,18 +713,19 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
 -- ==============================================================================
 -- SELESAI.
--- Cek di Table Editor proyek isyarat_app (8 tabel, REDESAIN 10 Des 2026):
+-- Cek di Table Editor proyek isyarat_app (7 tabel, REDESAIN 10 Des 2026
+-- + TANPA BOOKMARK 12 Des 2026):
 --   profiles, lessons, signs, quiz_results, quiz_questions,
---   translation_history, bookmarks, user_progress.
+--   translation_history, user_progress.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
 -- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
--- Tabel quiz_results, translation_history, bookmarks,
--- dan user_progress masih kosong sampai ada pengguna yang daftar,
--- mengerjakan kuis, menerjemahkan, atau menyimpan bookmark — itu normal.
+-- Tabel quiz_results, translation_history, dan user_progress masih
+-- kosong sampai ada pengguna yang daftar, mengerjakan kuis, atau
+-- menerjemahkan — itu normal.
 -- File ini SUDAH dijalankan Azis berkali-kali (terakhir 10 Desember 2026,
--- versi REDESAIN). Kalau dijalankan ulang, baca dulu PERINGATAN REDESAIN
--- di atas: tabel/kolom gamifikasi lama ikut terhapus. Atau jalankan HANYA
+-- versi REDESAIN). Kalau dijalankan ulang, baca dulu PERINGATAN di atas:
+-- tabel/kolom gamifikasi lama dan tabel bookmarks ikut terhapus. Atau jalankan HANYA
 -- bagian UPDATE LINK STORAGE di atas, supaya link lama diganti jadi link Storage.
 -- Kalau ada error saat Run, baca pesan errornya: biasanya karena tabel
 -- lama di isyarat_app punya kolom yang beda nama. Jangan hapus tabel

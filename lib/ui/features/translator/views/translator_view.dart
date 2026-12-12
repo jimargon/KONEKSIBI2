@@ -1023,7 +1023,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       IconButton.filledTonal(
-                        icon: const Icon(Icons.bookmark_add_outlined),
+                        icon: const Icon(Icons.history),
                         tooltip: 'Simpan ke Riwayat',
                         onPressed: vm.addCurrentToHistory,
                       ),

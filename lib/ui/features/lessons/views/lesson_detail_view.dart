@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../../data/repositories/dictionary_repository.dart';
 import '../../../../domain/models/lesson.dart';
 import '../../../../domain/models/sign.dart';
 import '../../../core/theme/app_colors.dart';
@@ -9,7 +8,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/primary_button.dart';
 import '../../../core/widgets/secondary_button.dart';
-import '../../dictionary/view_models/dictionary_view_model.dart';
 import '../../dictionary/views/sign_detail_view.dart';
 import '../../quiz/views/quiz_view.dart';
 import '../view_models/lesson_detail_view_model.dart';
@@ -83,41 +81,6 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                   ),
                 ),
               );
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              currentSign != null &&
-                      context
-                          .read<DictionaryRepository>()
-                          .isBookmarked(currentSign.id)
-                  ? Icons.bookmark
-                  : Icons.bookmark_border,
-            ),
-            tooltip: 'Simpan Bookmark',
-            onPressed: () async {
-              final sign = currentSign;
-              if (sign == null) return;
-              final repo = context.read<DictionaryRepository>();
-              await repo.toggleBookmark(sign.id);
-              // Kamus membaca jumlah tersimpan dari store yang sama —
-              // beri tahu tampilannya supaya hitungannya ikut berubah.
-              try {
-                context.read<DictionaryViewModel>().refreshBookmarkState();
-              } catch (_) {}
-              if (!context.mounted) return;
-              final saved = repo.isBookmarked(sign.id);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    saved
-                        ? 'Isyarat tersimpan ke bookmark.'
-                        : 'Isyarat dihapus dari bookmark.',
-                  ),
-                  duration: const Duration(seconds: 1),
-                ),
-              );
-              setState(() {});
             },
           ),
         ],
@@ -486,40 +449,6 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                     color: AppColors.onSurfaceVariant,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              IconButton(
-                                icon: Icon(
-                                  currentSign != null &&
-                                          context
-                                              .read<DictionaryRepository>()
-                                              .isBookmarked(currentSign.id)
-                                      ? Icons.star
-                                      : Icons.star_border,
-                                  color: AppColors.primary,
-                                ),
-                                tooltip: 'Simpan ke Kamus',
-                                onPressed: () async {
-                                  final sign = currentSign;
-                                  if (sign == null) return;
-                                  final repo =
-                                      context.read<DictionaryRepository>();
-                                  await repo.toggleBookmark(sign.id);
-                                  // Kamus membaca jumlah tersimpan dari store
-                                  // yang sama — beri tahu tampilannya supaya
-                                  // hitungannya ikut berubah.
-                                  try {
-                                    context
-                                        .read<DictionaryViewModel>()
-                                        .refreshBookmarkState();
-                                  } catch (_) {}
-                                  if (context.mounted) setState(() {});
-                                },
                               ),
                             ],
                           ),

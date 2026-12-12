@@ -212,14 +212,6 @@ class _SignDetailViewState extends State<SignDetailView> {
         ),
         actions: [
           IconButton(
-            icon: Icon(
-              viewModel.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-              color: viewModel.isBookmarked ? AppColors.secondary : AppColors.onSurfaceVariant,
-            ),
-            tooltip: 'Simpan Kosakata',
-            onPressed: () => viewModel.toggleBookmark(),
-          ),
-          IconButton(
             icon: const Icon(Icons.share_outlined),
             tooltip: 'Bagikan',
             onPressed: () {

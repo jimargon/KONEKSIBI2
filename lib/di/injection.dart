@@ -73,7 +73,6 @@ class AppInjection extends StatelessWidget {
             storage: storage,
             apiClient: client,
             supabaseService: supabase,
-            databaseService: databaseService,
           ),
         ),
         // --- 3. ViewModels ---
@@ -111,11 +110,8 @@ class AppInjection extends StatelessWidget {
           ),
           update: (_, repo, vm) => vm ?? DictionaryViewModel(dictionaryRepository: repo),
         ),
-        ChangeNotifierProxyProvider<DictionaryRepository, SignDetailViewModel>(
-          create: (ctx) => SignDetailViewModel(
-            dictionaryRepository: ctx.read<DictionaryRepository>(),
-          ),
-          update: (_, repo, vm) => vm ?? SignDetailViewModel(dictionaryRepository: repo),
+        ChangeNotifierProvider<SignDetailViewModel>(
+          create: (_) => SignDetailViewModel(),
         ),
       ],
       child: child,

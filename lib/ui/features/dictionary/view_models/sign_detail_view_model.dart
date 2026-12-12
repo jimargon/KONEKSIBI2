@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../../data/repositories/dictionary_repository.dart';
 import '../../../../domain/models/sign.dart';
 
 class SignDetailViewModel extends ChangeNotifier {
-  final DictionaryRepository dictionaryRepository;
-
-  SignDetailViewModel({required this.dictionaryRepository});
 
   Sign? _sign;
   Sign? get sign => _sign;
@@ -21,8 +17,6 @@ class SignDetailViewModel extends ChangeNotifier {
 
   String _perspective = 'Sudut Depan';
   String get perspective => _perspective;
-
-  bool get isBookmarked => _sign != null && dictionaryRepository.isBookmarked(_sign!.id);
 
   void init(Sign sign) {
     _sign = sign;
@@ -58,11 +52,4 @@ class SignDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleBookmark() async {
-    if (_sign != null) {
-      await dictionaryRepository.toggleBookmark(_sign!.id);
-      notifyListeners();
-    }
-  }
 }
-

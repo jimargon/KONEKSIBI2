@@ -123,14 +123,6 @@ class _PracticeCameraContentState extends State<_PracticeCameraContent> {
             ),
             onPressed: () => viewModel.toggleAudio(),
           ),
-          IconButton(
-            tooltip: 'Simpan Bookmark',
-            icon: Icon(
-              viewModel.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-              color: viewModel.isBookmarked ? AppColors.secondary : AppColors.onSurfaceVariant,
-            ),
-            onPressed: () => viewModel.toggleBookmark(),
-          ),
         ],
       ),
       body: SafeArea(

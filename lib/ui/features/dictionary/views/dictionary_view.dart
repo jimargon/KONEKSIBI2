@@ -25,7 +25,6 @@ class DictionaryView extends StatefulWidget {
 
 class _DictionaryViewState extends State<DictionaryView> {
   final _searchController = TextEditingController();
-  bool _showOnlyBookmarked = false;
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _isListening = false;
   bool _speechInitialized = false;
@@ -167,80 +166,6 @@ class _DictionaryViewState extends State<DictionaryView> {
         );
       }
     }
-  }
-
-  Future<void> _showDeleteConfirmDialog(BuildContext context, DictionaryViewModel vm, Sign sign) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus dari Simpanan?'),
-        content: Text('Apakah Anda yakin ingin menghapus "${sign.label}" dari kamus tersimpan?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await vm.deleteSavedSign(sign.id);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('"${sign.label}" dihapus dari simpanan.'),
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _showEditNoteDialog(BuildContext context, DictionaryViewModel vm, Sign sign) async {
-    final controller = TextEditingController(text: vm.getNote(sign.id));
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Catatan: ${sign.label}'),
-        content: TextField(
-          controller: controller,
-          maxLines: 3,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Tulis catatan pribadi untuk isyarat ini...',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              await vm.updateNote(sign.id, controller.text.trim());
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Catatan tersimpan.'),
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
   }
 
   void _showFilterModal(BuildContext context, DictionaryViewModel viewModel) {
@@ -385,9 +310,7 @@ class _DictionaryViewState extends State<DictionaryView> {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<DictionaryViewModel>();
-    final displayedSigns = _showOnlyBookmarked
-        ? viewModel.filteredSigns.where((s) => viewModel.bookmarkedIds.contains(s.id)).toList()
-        : viewModel.filteredSigns;
+    final displayedSigns = viewModel.filteredSigns;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -410,74 +333,6 @@ class _DictionaryViewState extends State<DictionaryView> {
             icon: const Icon(Icons.tune),
             tooltip: 'Filter Kosakata',
             onPressed: () => _showFilterModal(context, viewModel),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: Tooltip(
-              message: _showOnlyBookmarked
-                  ? 'Tampilkan Semua Kosakata'
-                  : 'Tampilkan Kosakata Tersimpan',
-              child: InkWell(
-                onTap: () {
-                  if (viewModel.bookmarkedIds.isEmpty && !_showOnlyBookmarked) {
-                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Belum ada kosakata yang disimpan.'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                    return;
-                  }
-                  setState(() {
-                    _showOnlyBookmarked = !_showOnlyBookmarked;
-                  });
-                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        _showOnlyBookmarked
-                            ? 'Menampilkan kosakata tersimpan'
-                            : 'Menampilkan semua kosakata',
-                      ),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: _showOnlyBookmarked
-                        ? AppColors.secondary
-                        : AppColors.secondaryFixed,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.bookmark,
-                        size: 16,
-                        color: _showOnlyBookmarked
-                            ? AppColors.onSecondary
-                            : AppColors.secondaryDeep,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${viewModel.bookmarkedIds.length}',
-                        style: AppTypography.labelSm.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: _showOnlyBookmarked
-                              ? AppColors.onSecondary
-                              : AppColors.onSecondaryFixed,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -727,9 +582,7 @@ class _DictionaryViewState extends State<DictionaryView> {
                         padding: const EdgeInsets.symmetric(vertical: 40),
                         child: Center(
                           child: Text(
-                            _showOnlyBookmarked
-                                ? 'Tidak ada kosakata tersimpan yang cocok.'
-                                : 'Tidak ada isyarat yang cocok.',
+                            'Tidak ada isyarat yang cocok.',
                             style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
                           ),
                         ),
@@ -818,8 +671,6 @@ class _DictionaryViewState extends State<DictionaryView> {
   }
 
   Widget _buildSignCard(BuildContext context, DictionaryViewModel vm, Sign sign) {
-    final isFav = vm.isBookmarked(sign.id);
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
@@ -883,98 +734,13 @@ class _DictionaryViewState extends State<DictionaryView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                sign.label,
-                                style: AppTypography.titleLg.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.onSurface,
-                                ),
-                              ),
-                            ),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isFav)
-                                  IconButton(
-                                    icon: const Icon(Icons.edit_note, size: 22, color: AppColors.primary),
-                                    tooltip: 'Ubah Catatan',
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                    onPressed: () => _showEditNoteDialog(context, vm, sign),
-                                  ),
-                                IconButton(
-                                  icon: Icon(
-                                    isFav ? Icons.star : Icons.star_border,
-                                    color: isFav ? AppColors.secondary : AppColors.outline,
-                                    size: 22,
-                                  ),
-                                  tooltip: isFav ? 'Hapus Simpanan' : 'Simpan Kosakata',
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  onPressed: () async {
-                                    if (isFav) {
-                                      _showDeleteConfirmDialog(context, vm, sign);
-                                    } else {
-                                      // Tunggu hasil simpan dulu, baru tampilkan toast
-                                      // sesuai hasil sebenarnya — sebelumnya toast
-                                      // "disimpan" langsung tampil tanpa await,
-                                      // padahal penyimpanannya bisa gagal (throw
-                                      // SQLite di Web). Toast kedua juga berbohong
-                                      // karena saveSign adalah toggle (ketukan
-                                      // kedua menghapus, tapi toast bilang
-                                      // "disimpan").
-                                      final saved = await vm.saveSign(sign.id);
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(saved
-                                              ? '"${sign.label}" disimpan ke kamus.'
-                                              : 'Gagal menyimpan "${sign.label}". Coba lagi.'),
-                                          duration: const Duration(seconds: 2),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        if (vm.getNote(sign.id).isNotEmpty) ...[
-                          Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.5)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.sticky_note_2_outlined, size: 14, color: AppColors.primary),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    vm.getNote(sign.id),
-                                    style: AppTypography.labelSm.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        Text(
+                          sign.label,
+                          style: AppTypography.titleLg.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.onSurface,
                           ),
-                        ],
+                        ),
                         Text(
                           sign.deskripsiGerakan,
                           maxLines: 2,

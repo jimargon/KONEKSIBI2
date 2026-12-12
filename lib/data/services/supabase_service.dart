@@ -108,17 +108,14 @@ class SupabaseService {
     await _storage.clearSession();
   }
 
-  /// Selaraskan cache lokal per akun (bintang Kamus + pelajaran
-  /// selesai) dengan data Supabase milik pengguna yang baru masuk /
-  /// mendaftar. Tanpa ini, cache lokal di perangkat ini masih berisi
-  /// data akun sebelumnya, jadi akun baru langsung menampilkan
-  /// bintang dan progres akun lama. Server yang menang: kalau
-  /// pengambilan data gagal (mis. offline), cache lokal dibiarkan
-  /// apa adanya dan proses masuk tetap berhasil.
+  /// Selaraskan cache lokal per akun (pelajaran selesai) dengan data
+  /// Supabase milik pengguna yang baru masuk / mendaftar. Tanpa ini,
+  /// cache lokal di perangkat ini masih berisi data akun sebelumnya,
+  /// jadi akun baru langsung menampilkan progres akun lama. Server
+  /// yang menang: kalau pengambilan data gagal (mis. offline), cache
+  /// lokal dibiarkan apa adanya dan proses masuk tetap berhasil.
   Future<void> _syncLocalAccountData() async {
     try {
-      final bookmarked = await getBookmarkedSignIds();
-      await _storage.replaceBookmarkedSignIds(bookmarked);
       final progress = await getUserProgress();
       final done = <String>{
         for (final entry in progress.entries)
@@ -486,44 +483,4 @@ class SupabaseService {
     }
   }
 
-  // --- 9. Bookmark Kamus (/bookmarks) ---
-
-  Future<void> saveBookmark(String signId) async {
-    final user = currentAuthUser;
-    if (user == null) return;
-    try {
-      await _client.from('bookmarks').upsert({
-        'user_id': user.id,
-        'sign_id': signId,
-      }, onConflict: 'user_id,sign_id');
-    } catch (_) {}
-  }
-
-  Future<void> deleteBookmark(String signId) async {
-    final user = currentAuthUser;
-    if (user == null) return;
-    try {
-      await _client
-          .from('bookmarks')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('sign_id', signId);
-    } catch (_) {}
-  }
-
-  Future<Set<String>> getBookmarkedSignIds() async {
-    final user = currentAuthUser;
-    if (user == null) return {};
-    try {
-      final data = await _client
-          .from('bookmarks')
-          .select('sign_id')
-          .eq('user_id', user.id);
-      return (data as List)
-          .map((item) => (item as Map)['sign_id'].toString())
-          .toSet();
-    } catch (_) {
-      return {};
-    }
-  }
 }

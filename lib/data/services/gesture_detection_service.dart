@@ -361,7 +361,7 @@ class GestureDetectionService extends ChangeNotifier {
           ? '[SIMULASI] Bagus! Gestur tepat (simulasi)'
           : 'Mode simulasi: model MediaPipe belum terpasang, nilai ini bukan hasil baca tangan asli.',
       comparisonDetail: isMatched
-          ? '[SIMULASI] Nilai cocok naik sendiri dari rumus, bukan dari tangan asli. Lihat docs/BISINDO_REFERENCE.md.'
+          ? '[SIMULASI] Nilai cocok naik sendiri dari rumus, bukan dari tangan asli.'
           : 'Mode simulasi • Tangan terbuka penuh • Kemiringan 15° (simulasi)',
     );
     notifyListeners();

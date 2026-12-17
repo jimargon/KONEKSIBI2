@@ -51,6 +51,19 @@ class DictionaryViewModel extends ChangeNotifier {
     'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
   ];
 
+  // Kata populer untuk chip pencarian cepat. Daftarnya disaring dari
+  // isyarat yang benar-benar ada di data, supaya chip tidak pernah
+  // menghasilkan pencarian kosong (sebelumnya 'Teman' dan 'Tidur'
+  // tampil padahal isyaratnya belum ada).
+  List<String> get popularWords {
+    const preferred = ['Terima Kasih', 'Maaf', 'Halo', 'Teman', 'Tidur'];
+    return preferred
+        .where((word) => _signs.any(
+              (s) => s.label.toLowerCase().contains(word.toLowerCase()),
+            ))
+        .toList();
+  }
+
   List<Sign> get filteredSigns {
     var list = _signs;
 

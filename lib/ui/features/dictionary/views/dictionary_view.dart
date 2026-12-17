@@ -425,7 +425,7 @@ class _DictionaryViewState extends State<DictionaryView> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                ...['Terima Kasih', 'Maaf', 'Halo', 'Teman', 'Tidur'].map(
+                                ...viewModel.popularWords.map(
                                   (word) => Padding(
                                     padding: const EdgeInsets.only(right: 6),
                                     child: ActionChip(

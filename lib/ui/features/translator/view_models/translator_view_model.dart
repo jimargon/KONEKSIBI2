@@ -117,7 +117,7 @@ class TranslatorViewModel extends ChangeNotifier {
     // Jangan pura-pura model sudah dimuat.
     _isModelLoaded = false;
     _modelErrorMessage =
-        'Model offline belum ada. Lihat docs/BISINDO_REFERENCE.md untuk dataset publik.';
+        'Model terjemahan langsung belum tersedia, jadi deteksi offline belum bisa jalan.';
     notifyListeners();
   }
 

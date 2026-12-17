@@ -384,10 +384,12 @@ class _LessonListViewState extends State<LessonListView> {
                     const SizedBox(width: 6),
                     Text(
                       // Label diturunkan dari progres, bukan ditulis
-                      // tetap: modul yang ditunjuk kartu ini selalu
-                      // belum selesai, jadi labelnya 'SEDANG
-                      // BERJALAN'; kalau progresnya 1.0, 'TUNTAS ✓'.
-                      progress >= 1.0 ? 'TUNTAS ✓' : 'SEDANG BERJALAN',
+                      // tetap: 0% belum ada isyarat selesai, jadi
+                      // 'MULAI BELAJAR'; 1-99% 'SEDANG BERJALAN';
+                      // 100% 'TUNTAS ✓'.
+                      progress >= 1.0
+                          ? 'TUNTAS ✓'
+                          : (progress > 0 ? 'SEDANG BERJALAN' : 'MULAI BELAJAR'),
                       style: AppTypography.labelSm.copyWith(
                         color: AppColors.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
@@ -748,7 +750,12 @@ class _LessonListViewState extends State<LessonListView> {
                                   borderRadius: BorderRadius.circular(AppRadius.pill),
                                 ),
                                 child: Text(
-                                  isDone ? 'Tuntas ✓' : (progress > 0.5 ? 'Selesai Sebagian' : 'Dalam Proses'),
+                                  // Label jujur dari persen: 0% 'Belum
+                                  // Mulai', 1-99% 'Dalam Proses',
+                                  // 100% 'Tuntas ✓'.
+                                  isDone
+                                      ? 'Tuntas ✓'
+                                      : (progress > 0 ? 'Dalam Proses' : 'Belum Mulai'),
                                   style: AppTypography.labelSm.copyWith(
                                     color: isDone
                                         ? AppColors.onTertiary

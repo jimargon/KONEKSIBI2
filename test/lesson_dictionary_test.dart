@@ -160,11 +160,23 @@ void main() {
       expect(vm.currentSign?.label, 'A');
       expect(vm.hasPrevious, false);
       expect(vm.hasNext, true);
+      expect(vm.isCurrentSignCompleted, false);
+      expect(vm.modulePercent, 0);
 
+      // Lanjut menandai isyarat yang ditinggalkan selesai otomatis
+      // (keputusan Azis 17 Desember 2026): A selesai, persen naik.
       vm.nextSign();
       expect(vm.currentSign?.label, 'B');
       expect(vm.hasPrevious, true);
       expect(vm.hasNext, false);
+      expect(vm.completedSignCount, 1);
+      expect(vm.modulePercent, 50);
+
+      // Sebelumnya tidak mengubah status selesai apa pun.
+      vm.previousSign();
+      expect(vm.currentSign?.label, 'A');
+      expect(vm.isCurrentSignCompleted, true);
+      expect(vm.modulePercent, 50);
 
       vm.toggleSpeed();
       expect(vm.playbackSpeed, 0.5);

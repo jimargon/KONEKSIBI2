@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../../data/repositories/lesson_repository.dart';
 import '../../../../domain/models/lesson.dart';
@@ -64,7 +66,11 @@ class LessonDetailViewModel extends ChangeNotifier {
   Future<void> _loadCompletedSigns(Lesson lesson) async {
     final ids = await lessonRepository.getCompletedSignIds();
     if (_lesson?.id != lesson.id) return;
+    // Gabung dengan tanda lokal yang mungkin sudah dibuat sebelum
+    // muat awal selesai (mis. langsung menekan Lanjut), supaya
+    // tanda otomatis itu tidak tertimpa hasil muat.
     _completedSignIds = {
+      ..._completedSignIds,
       for (final s in lesson.signs)
         if (ids.contains(s.id)) s.id,
     };
@@ -86,14 +92,18 @@ class LessonDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Pindah isyarat TIDAK mengubah progres. Sebelumnya tombol Lanjut
-  // menulis persen (posisi/total) ke database, jadi sekadar
-  // membuka-buka huruf menaikkan persen tanpa menandai apa pun.
+  // Menekan "Lanjut Isyarat" menandai isyarat yang sedang dibuka
+  // sebagai selesai (keputusan Azis 17 Desember 2026), lalu pindah
+  // ke isyarat berikutnya. Persen modul naik per isyarat seperti
+  // tombol manual (A selesai dari 26 = 4%), tanpa SnackBar supaya
+  // tidak mengganggu tiap pindah huruf. Tombol manual tetap bisa
+  // membatalkan tanda ini. "Sebelumnya" tidak mengubah status
+  // selesai apa pun.
   void nextSign() {
-    if (hasNext) {
-      _currentSignIndex++;
-      notifyListeners();
-    }
+    if (!hasNext) return;
+    markCurrentSignCompleted();
+    _currentSignIndex++;
+    notifyListeners();
   }
 
   void previousSign() {
@@ -101,6 +111,35 @@ class LessonDetailViewModel extends ChangeNotifier {
       _currentSignIndex--;
       notifyListeners();
     }
+  }
+
+  /// Tandai isyarat yang sedang dibuka sebagai selesai (tanpa
+  /// toggle, tanpa SnackBar). Dipakai tanda otomatis saat Lanjut
+  /// dan saat meninggalkan isyarat terakhir modul. Keadaan lokal
+  /// langsung diperbarui; penulisan ke database berjalan di latar
+  /// dan memberi tahu layar lain lewat ProfileSync di repository,
+  /// jadi persen di Beranda/Profil langsung berubah.
+  void markCurrentSignCompleted() {
+    final lesson = _lesson;
+    final sign = currentSign;
+    if (lesson == null || sign == null) return;
+    if (_completedSignIds.contains(sign.id)) return;
+    _completedSignIds.add(sign.id);
+    notifyListeners();
+    unawaited(
+      lessonRepository
+          .markSignCompleted(lesson: lesson, sign: sign)
+          .catchError((_) {}),
+    );
+  }
+
+  /// Meninggalkan halaman dari isyarat terakhir modul (kembali atau
+  /// ke kuis modul) menandai isyarat terakhir itu selesai, sama
+  /// seperti Lanjut di isyarat lain. Di isyarat selain terakhir,
+  /// keluar halaman tidak mengubah status apa pun.
+  void markLastSignCompletedOnExit() {
+    if (hasNext) return;
+    markCurrentSignCompleted();
   }
 
   /// Tandai/batalkan isyarat yang sedang dibuka saja.

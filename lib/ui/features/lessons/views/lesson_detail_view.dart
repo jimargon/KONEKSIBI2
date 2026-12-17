@@ -45,7 +45,12 @@ class _LessonDetailViewState extends State<LessonDetailView> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            // Keluar dari isyarat terakhir menandainya selesai,
+            // sama seperti Lanjut di isyarat lain.
+            viewModel.markLastSignCompletedOnExit();
+            Navigator.of(context).pop();
+          },
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,6 +78,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
             icon: const Icon(Icons.quiz_outlined),
             tooltip: 'Kuis Pemahaman',
             onPressed: () {
+              viewModel.markLastSignCompletedOnExit();
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => QuizView(
@@ -340,6 +346,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
                               onPressed: () {
+                                viewModel.markLastSignCompletedOnExit();
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => QuizView(
@@ -708,6 +715,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                 padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
                               onPressed: () {
+                                viewModel.markLastSignCompletedOnExit();
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => QuizView(

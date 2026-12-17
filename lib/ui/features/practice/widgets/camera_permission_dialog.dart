@@ -205,7 +205,7 @@ class CameraPermissionDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Aplikasi Isyarat membutuhkan akses kamera depan agar AI dapat mendeteksi, membaca artikulasi 21 sendi jari, dan mengevaluasi bahasa isyarat BISINDO secara instan tanpa jeda.',
+                    'Aplikasi KONEKSIBI membutuhkan akses kamera depan agar AI dapat mendeteksi, membaca artikulasi 21 sendi jari, dan mengevaluasi bahasa isyarat BISINDO secara instan tanpa jeda.',
                     style: AppTypography.bodyMd.copyWith(
                       color: AppColors.onSurfaceVariant,
                       height: 1.4,
@@ -306,14 +306,14 @@ class CameraPermissionDialog extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Aplikasi Isyarat',
+                                    'KONEKSIBI',
                                     style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Izinkan Isyarat mengambil gambar dan merekam video?',
+                                'Izinkan KONEKSIBI mengambil gambar dan merekam video?',
                                 style: AppTypography.titleMd.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.onSurface,

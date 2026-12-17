@@ -1,3 +1,6 @@
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthChangeEvent;
+
 import '../../domain/models/user.dart';
 import '../services/api_client.dart';
 import '../services/local_storage_service.dart';
@@ -108,5 +111,51 @@ class AuthRepository {
     } else {
       await storage.clearSession();
     }
+  }
+
+  /// Apakah reset kata sandi lewat email tersedia (Supabase
+  /// terkonfigurasi). Tanpa Supabase tidak ada layanan email,
+  /// jadi fitur ini tidak bisa jalan.
+  bool get isPasswordResetAvailable => supabaseService != null;
+
+  /// Aliran peristiwa "pengguna membuka tautan reset kata sandi
+  /// dari email" (passwordRecovery dari Supabase Auth). Gerbang
+  /// aplikasi mendengarkan ini untuk menampilkan formulir kata
+  /// sandi baru, karena sesi pemulihan membuat pengguna terlihat
+  /// sudah masuk padahal kata sandinya belum diganti.
+  Stream<void> get onPasswordRecovery {
+    final service = supabaseService;
+    if (service == null) return const Stream.empty();
+    return service.onAuthStateChange
+        .where((state) => state.event == AuthChangeEvent.passwordRecovery)
+        .map((_) {});
+  }
+
+  /// Kirim tautan reset kata sandi ke email pengguna.
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    final service = supabaseService;
+    if (service == null) {
+      throw Exception('Reset kata sandi belum tersedia.');
+    }
+    await service.sendPasswordResetEmail(email: email);
+  }
+
+  /// Simpan kata sandi baru dari sesi pemulihan tautan email,
+  /// lalu pengguna dianggap masuk seperti biasa.
+  Future<User> updatePasswordAfterRecovery({
+    required String newPassword,
+  }) async {
+    final service = supabaseService;
+    if (service == null) {
+      throw Exception('Reset kata sandi belum tersedia.');
+    }
+    final userDto = await service.updatePasswordAfterRecovery(
+      newPassword: newPassword,
+    );
+    final user = userDto.toDomain();
+    try {
+      await userRepository?.saveUser(user);
+    } catch (_) {}
+    return user;
   }
 }

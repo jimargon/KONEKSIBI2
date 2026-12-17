@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'data/repositories/auth_repository.dart';
@@ -5,6 +8,7 @@ import 'ui/core/theme/app_theme.dart';
 import 'ui/core/widgets/component_preview_view.dart';
 import 'ui/core/widgets/main_shell_view.dart';
 import 'ui/features/auth/views/auth_view.dart';
+import 'ui/features/auth/views/reset_password_view.dart';
 import 'ui/features/onboarding/views/onboarding_view.dart';
 
 class IsyaratApp extends StatefulWidget {
@@ -45,9 +49,11 @@ class _IsyaratAppState extends State<IsyaratApp> {
 }
 
 /// Root Gate yang menentukan alur navigasi awal:
-/// 1. Jika belum melihat Onboarding -> OnboardingView
-/// 2. Jika sudah Onboarding tapi belum Login -> AuthView
-/// 3. Jika sudah Login -> MainShellView (Beranda Aplikasi)
+/// 1. Jika pengguna membuka tautan reset kata sandi dari email
+///    -> ResetPasswordView (formulir kata sandi baru)
+/// 2. Jika belum melihat Onboarding -> OnboardingView
+/// 3. Jika sudah Onboarding tapi belum Login -> AuthView
+/// 4. Jika sudah Login -> MainShellView (Beranda Aplikasi)
 class AppRootGate extends StatefulWidget {
   final VoidCallback onOpenPreview;
 
@@ -61,9 +67,84 @@ class AppRootGate extends StatefulWidget {
 }
 
 class _AppRootGateState extends State<AppRootGate> {
+  StreamSubscription<void>? _recoverySubscription;
+
+  /// True saat sesi pemulihan dari tautan email aktif dan kata
+  /// sandi baru belum disimpan. Sesi pemulihan membuat pengguna
+  /// terlihat sudah masuk, jadi formulir ini harus didahulukan
+  /// sebelum Beranda.
+  bool _showResetPassword = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final authRepo = context.read<AuthRepository>();
+    _recoverySubscription = authRepo.onPasswordRecovery.listen((_) {
+      if (mounted) {
+        setState(() => _showResetPassword = true);
+      }
+    });
+
+    // Cadangan bila peristiwa passwordRecovery terlewat karena
+    // sesi dari URL sudah diproses sebelum pendengar terpasang:
+    // tautan reset Supabase membawa type=recovery di alamat web.
+    if (kIsWeb && Uri.base.fragment.contains('type=recovery')) {
+      _showResetPassword = true;
+    }
+
+    // Tautan kedaluwarsa/tidak valid: Supabase mengembalikan
+    // pengguna dengan error di alamat web (mis. otp_expired).
+    // Beri tahu dengan jujur dan arahkan meminta tautan baru.
+    if (kIsWeb &&
+        (Uri.base.fragment.contains('error_code=otp_expired') ||
+            Uri.base.query.contains('error_code=otp_expired') ||
+            Uri.base.fragment.contains('error=access_denied'))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Tautan Sudah Kedaluwarsa'),
+            content: const Text(
+              'Tautan reset kata sandi itu sudah kedaluwarsa atau tidak valid. Minta tautan baru lewat "Lupa Kata Sandi?" di halaman masuk.',
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Mengerti'),
+              ),
+            ],
+          ),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _recoverySubscription?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final authRepo = context.watch<AuthRepository>();
+
+    if (_showResetPassword) {
+      return ResetPasswordView(
+        onSuccess: () {
+          setState(() => _showResetPassword = false);
+        },
+        onCancel: () async {
+          // Keluar dari sesi pemulihan supaya pengguna kembali
+          // ke halaman masuk dan bisa meminta tautan baru.
+          await authRepo.signOut();
+          if (mounted) {
+            setState(() => _showResetPassword = false);
+          }
+        },
+      );
+    }
 
     if (!authRepo.hasSeenOnboarding) {
       return OnboardingView(

@@ -172,6 +172,108 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Minta tautan reset kata sandi dikirim ke email (17 Desember
+  /// 2026). Mengembalikan null kalau permintaan terkirim, atau
+  /// pesan kesalahan berbahasa Indonesia sederhana. Pesan sukses
+  /// ditampilkan pemanggil dan sengaja tidak memastikan email itu
+  /// terdaftar atau tidak, supaya keberadaan akun tidak bocor.
+  Future<String?> requestPasswordReset({required String email}) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty) {
+      return 'Alamat email wajib diisi.';
+    }
+    if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(cleanEmail)) {
+      return 'Format alamat email tidak valid.';
+    }
+    if (!authRepository.isPasswordResetAvailable) {
+      return 'Reset kata sandi belum tersedia saat ini.';
+    }
+
+    try {
+      await authRepository.sendPasswordResetEmail(email: cleanEmail);
+      return null;
+    } catch (e) {
+      final str = e.toString();
+      if (str.contains('rate limit') ||
+          str.contains('Rate limit') ||
+          str.contains('too many') ||
+          str.contains('429')) {
+        return 'Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.';
+      }
+      if (str.contains('Network') || str.contains('SocketException')) {
+        return 'Koneksi internet bermasalah. Periksa koneksi Anda.';
+      }
+      return 'Tautan reset belum bisa dikirim. Coba lagi sebentar.';
+    }
+  }
+
+  /// Simpan kata sandi baru setelah tautan reset dari email dibuka.
+  /// Aturannya sama persis dengan pendaftaran: minimal 8 karakter,
+  /// ada huruf dan angka, konfirmasi harus cocok.
+  Future<bool> updatePasswordAfterRecovery({
+    required String password,
+    required String confirmPassword,
+  }) async {
+    if (password.length < 8) {
+      _errorMessage = 'Kata sandi minimal 8 karakter.';
+      notifyListeners();
+      return false;
+    }
+    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password)) {
+      _errorMessage = 'Kata sandi harus ada huruf dan angka.';
+      notifyListeners();
+      return false;
+    }
+    if (password != confirmPassword) {
+      _errorMessage = 'Konfirmasi kata sandi tidak cocok.';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _currentUser = await authRepository.updatePasswordAfterRecovery(
+        newPassword: password,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _isLoading = false;
+      _errorMessage = _parseRecoveryErrorMessage(e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  String _parseRecoveryErrorMessage(dynamic error) {
+    final str = error.toString();
+    if (str.contains('Password should be at least')) {
+      return 'Kata sandi minimal harus 8 karakter, ada huruf dan angka.';
+    }
+    if (str.contains('Password should contain')) {
+      return 'Kata sandi harus ada huruf dan angka.';
+    }
+    if (str.contains('same as the old password') ||
+        str.contains('same_password')) {
+      return 'Kata sandi baru tidak boleh sama dengan kata sandi lama.';
+    }
+    if (str.contains('session') ||
+        str.contains('Session') ||
+        str.contains('expired') ||
+        str.contains('invalid claim')) {
+      return 'Sesi reset sudah kedaluwarsa. Minta tautan reset baru lewat "Lupa Kata Sandi?".';
+    }
+    if (str.contains('Network') || str.contains('SocketException')) {
+      return 'Koneksi internet bermasalah. Periksa koneksi Anda.';
+    }
+    return 'Kata sandi baru belum bisa disimpan. Coba lagi sebentar.';
+  }
+
   String _parseErrorMessage(dynamic error) {
     final str = error.toString();
     if (str.contains('Invalid login credentials') ||

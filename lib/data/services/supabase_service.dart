@@ -107,6 +107,69 @@ class SupabaseService {
     await _storage.clearSession();
   }
 
+  /// Kirim tautan reset kata sandi ke email pengguna lewat
+  /// Supabase Auth (17 Desember 2026, keputusan Azis: "Lupa Kata
+  /// Sandi?" dibuat berfungsi sungguhan). Di web, tautan email
+  /// diarahkan kembali ke alamat situs aplikasi yang sedang dibuka
+  /// (origin halaman), supaya pengguna mendarat lagi di aplikasi
+  /// dan formulir kata sandi baru bisa ditampilkan. Alamat itu
+  /// harus terdaftar di Authentication -> URL Configuration ->
+  /// Redirect URLs pada dashboard Supabase; kalau tidak, Supabase
+  /// memakai Site URL dan tautan bisa mendarat di alamat lain.
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    await _client.auth.resetPasswordForEmail(
+      email.trim().toLowerCase(),
+      redirectTo: kIsWeb ? '${Uri.base.origin}/' : null,
+    );
+  }
+
+  /// Simpan kata sandi baru setelah pengguna membuka tautan reset
+  /// dari email (sesi pemulihan sudah aktif). Setelah tersimpan,
+  /// data pengguna disegarkan ke cache lokal seperti saat masuk,
+  /// supaya Beranda langsung menampilkan nama/foto yang benar.
+  Future<UserDto> updatePasswordAfterRecovery({
+    required String newPassword,
+  }) async {
+    final response = await _client.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+    final user = response.user ?? currentAuthUser;
+    if (user == null) {
+      throw const AuthException(
+        'Sesi reset tidak ditemukan. Minta tautan reset baru.',
+      );
+    }
+
+    String nama = user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat';
+    String? avatarUrl;
+    try {
+      final profile = await _client
+          .from('profiles')
+          .select('nama, avatar_url')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (profile != null && profile['nama'] != null) {
+        nama = profile['nama'].toString();
+      }
+      final rowAvatar = profile?['avatar_url']?.toString().trim() ?? '';
+      if (rowAvatar.isNotEmpty) avatarUrl = rowAvatar;
+    } catch (_) {}
+
+    final userDto = UserDto(
+      id: user.id,
+      nama: nama,
+      email: user.email ?? '',
+      passwordHash: '',
+      dibuatPada: user.createdAt,
+      avatarUrl: avatarUrl,
+    );
+
+    await _storage.saveUser(userDto);
+    await ensureProfile(nama: nama);
+    await _syncLocalAccountData();
+    return userDto;
+  }
+
   /// Selaraskan cache lokal per akun (isyarat selesai) dengan data
   /// Supabase milik pengguna yang baru masuk / mendaftar. Tanpa ini,
   /// cache lokal di perangkat ini masih berisi data akun sebelumnya,

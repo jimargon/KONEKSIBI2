@@ -36,6 +36,31 @@ class _AuthViewState extends State<AuthView> {
     super.dispose();
   }
 
+  /// Dialog "Lupa Kata Sandi?" (17 Desember 2026): pengguna
+  /// mengisi email, aplikasi mengirim tautan reset lewat
+  /// Supabase Auth. Kolom email terisi otomatis dari kolom email
+  /// halaman masuk bila sudah diisi. Pesan hasil sengaja tidak
+  /// memastikan email itu terdaftar atau tidak.
+  Future<void> _showForgotPasswordDialog(BuildContext context) async {
+    final viewModel = context.read<AuthViewModel>();
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+        onSend: (email) => viewModel.requestPasswordReset(email: email),
+      ),
+    );
+    if (sent == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bila email itu terdaftar, tautan reset kata sandi sudah dikirim. Periksa kotak masukmu.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<AuthViewModel>();
@@ -51,7 +76,11 @@ class _AuthViewState extends State<AuthView> {
             children: [
               const SizedBox(height: AppSpacing.sm),
 
-              // 1. Top Header: Brand Pill & Aksesibilitas
+              // 1. Top Header: Brand Pill
+              // (Ikon aksesibilitas mati di pojok kanan atas dihapus
+              // 17 Desember 2026 atas keputusan Azis; ruang kosong
+              // selebar tombol lama dipertahankan supaya pill merek
+              // tetap di tengah.)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -122,12 +151,7 @@ class _AuthViewState extends State<AuthView> {
                     ),
                   ),
 
-                  // Accessibility Icon
-                  IconButton(
-                    icon: const Icon(Icons.accessibility_new, color: AppColors.onSurfaceVariant),
-                    tooltip: 'Aksesibilitas',
-                    onPressed: () {},
-                  ),
+                  const SizedBox(width: 48),
                 ],
               ),
 
@@ -350,15 +374,7 @@ class _AuthViewState extends State<AuthView> {
                   _buildFieldLabel('Kata Sandi', isRequired: true),
                   if (isLogin)
                     GestureDetector(
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Fitur reset sandi: silakan hubungi admin atau gunakan email terdaftar.',
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: () => _showForgotPasswordDialog(context),
                       child: Text(
                         'Lupa Kata Sandi?',
                         style: AppTypography.labelMd.copyWith(
@@ -589,6 +605,136 @@ class _AuthViewState extends State<AuthView> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
       ),
+    );
+  }
+}
+
+/// Dialog kirim tautan reset kata sandi. Mengembalikan true lewat
+/// Navigator.pop bila permintaan terkirim; pesan kesalahan tampil
+/// di dalam dialog supaya pengguna bisa langsung memperbaiki.
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String initialEmail;
+  final Future<String?> Function(String email) onSend;
+
+  const _ForgotPasswordDialog({
+    required this.initialEmail,
+    required this.onSend,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _emailController;
+  bool _isSending = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _isSending = true;
+      _errorMessage = null;
+    });
+    final error = await widget.onSend(_emailController.text);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() {
+        _isSending = false;
+        _errorMessage = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Lupa Kata Sandi?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Masukkan email yang dipakai mendaftar. Kami kirim tautan untuk membuat kata sandi baru ke email itu.',
+            style: AppTypography.bodyMd.copyWith(
+              color: AppColors.onSurfaceVariant,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            style: AppTypography.bodyLg.copyWith(color: AppColors.onSurface),
+            decoration: InputDecoration(
+              hintText: 'contoh@email.com',
+              hintStyle:
+                  AppTypography.bodyLg.copyWith(color: AppColors.outlineVariant),
+              prefixIcon: const Icon(Icons.mail_outline, color: AppColors.outline),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(color: AppColors.primary, width: 2),
+              ),
+              filled: true,
+              fillColor: AppColors.surfaceContainerLowest,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            ),
+          ),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _errorMessage!,
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed:
+              _isSending ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _isSending ? null : _send,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+          ),
+          child: _isSending
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: AppColors.onPrimary,
+                  ),
+                )
+              : const Text('Kirim Tautan Reset'),
+        ),
+      ],
     );
   }
 }

@@ -454,7 +454,7 @@ class _LessonListViewState extends State<LessonListView> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${(progress * 100).toInt()}%',
+                          '${(progress * 100).round()}%',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.secondaryFixed,
                             fontWeight: FontWeight.bold,
@@ -840,7 +840,7 @@ class _LessonListViewState extends State<LessonListView> {
                                 style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
                               ),
                               Text(
-                                '${(progress * 100).toInt()}%',
+                                '${(progress * 100).round()}%',
                                 style: AppTypography.labelSm.copyWith(
                                   color: isDone ? AppColors.primary : AppColors.secondary,
                                   fontWeight: FontWeight.bold,

@@ -15,6 +15,7 @@ class LocalStorageService {
   static const String _keyCachedLessons = 'key_cached_lessons';
   static const String _keyCachedSigns = 'key_cached_signs';
   static const String _keyCompletedLessons = 'key_completed_lessons';
+  static const String _keyCompletedSigns = 'key_completed_signs';
   static const String _keyHasSeenOnboarding = 'key_has_seen_onboarding';
 
   // Kunci per akun: pelajaran selesai disimpan per pengguna yang
@@ -32,6 +33,8 @@ class LocalStorageService {
   }
 
   String get _completedLessonsKey => _perUserKey(_keyCompletedLessons);
+
+  String get _completedSignsKey => _perUserKey(_keyCompletedSigns);
 
   /// Tulis ulang seluruh daftar pelajaran selesai akun yang
   /// sedang login. Dipakai saat masuk/daftar untuk menyelaraskan
@@ -128,8 +131,48 @@ class LocalStorageService {
     );
   }
 
+  Future<bool> removeCompletedLessonId(String lessonId) async {
+    final completed = getCompletedLessonIds();
+    completed.remove(lessonId);
+    return await _prefs.setStringList(
+      _completedLessonsKey,
+      completed.toList(),
+    );
+  }
+
   Set<String> getCompletedLessonIds() {
     final list = _prefs.getStringList(_completedLessonsKey);
+    return list != null ? list.toSet() : <String>{};
+  }
+
+  // --- Progres per isyarat (17 Desember 2026) ---
+  // Id isyarat yang ditandai selesai, per akun seperti pelajaran
+  // selesai di atas. Diselaraskan dengan tabel user_sign_progress di
+  // Supabase saat masuk/daftar (server yang menang), supaya akun baru
+  // tidak mewarisi progres akun lain di perangkat yang sama.
+
+  Future<bool> replaceCompletedSignIds(Set<String> ids) async {
+    return await _prefs.setStringList(
+      _completedSignsKey,
+      ids.toList(),
+    );
+  }
+
+  Future<bool> setSignCompleted(String signId, bool selesai) async {
+    final completed = getCompletedSignIds();
+    if (selesai) {
+      completed.add(signId);
+    } else {
+      completed.remove(signId);
+    }
+    return await _prefs.setStringList(
+      _completedSignsKey,
+      completed.toList(),
+    );
+  }
+
+  Set<String> getCompletedSignIds() {
+    final list = _prefs.getStringList(_completedSignsKey);
     return list != null ? list.toSet() : <String>{};
   }
 

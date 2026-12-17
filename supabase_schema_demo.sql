@@ -2,8 +2,9 @@
 -- SKEMA DATABASE DEMO: KONEKSIBI (Kamus Isyarat BISINDO)
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
--- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026):
--- 7 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
+-- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026)
+-- + PROGRES PER ISYARAT (17 Desember 2026):
+-- 8 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
 -- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark. Semua data aplikasi ada di database, bukan lagi ditulis
 -- di dalam kode aplikasi.
 -- ==============================================================================
@@ -13,12 +14,17 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek 7 tabel: profiles, lessons, signs,
---    quiz_results, quiz_questions, translation_history, user_progress.
+-- 5. Buka "Table Editor" dan cek 8 tabel: profiles, lessons, signs,
+--    quiz_results, quiz_questions, translation_history, user_progress,
+--    user_sign_progress.
 --
--- FILE INI SUDAH DIJALANKAN Azis berkali-kali (terakhir 10 Desember 2026).
--- Versi TANPA BOOKMARK ini WAJIB dijalankan ulang supaya tabel bookmarks
--- ikut terhapus (lihat PERINGATAN di bawah). Atau jalankan HANYA bagian
+-- FILE INI SUDAH DIJALANKAN Azis berkali-kali (terakhir 17 Desember 2026).
+-- Versi PROGRES PER ISYARAT (17 Desember 2026) WAJIB dijalankan ulang
+-- supaya tabel baru user_sign_progress dibuat dan progres modul lama
+-- yang sudah selesai dipindahkan jadi progres per isyarat (backfill,
+-- lihat bagian tabel 8 di bawah). Versi TANPA BOOKMARK juga wajib
+-- dijalankan ulang supaya tabel bookmarks ikut terhapus (lihat
+-- PERINGATAN di bawah). Atau jalankan HANYA bagian
 -- UPDATE LINK STORAGE di akhir file, supaya link lama diganti jadi link
 -- Supabase Storage. Tabel quiz_results, translation_history, dan
 -- user_progress masih kosong sampai ada pengguna yang daftar,
@@ -277,6 +283,37 @@ create table if not exists public.user_progress (
 );
 
 -- ==============================================================================
+-- 8. TABEL user_sign_progress — progres per isyarat (17 Desember 2026)
+--     Satu baris = satu pengguna + satu isyarat yang sudah ditandai
+--     selesai di halaman pelajaran. Persen modul dihitung aplikasi
+--     dari tabel ini: isyarat selesai / total isyarat modul x 100
+--     (dibulatkan). Contoh: huruf A selesai dari 26 huruf = 4%.
+--     Sebelumnya tombol "Tandai Selesai" di halaman satu huruf
+--     langsung membuat seluruh modul 100% — itu yang diperbaiki.
+--     user_progress.persen/selesai tetap ada sebagai ringkasan turunan
+--     yang disinkronkan aplikasi tiap kali isyarat ditandai/dibatalkan.
+-- ==============================================================================
+create table if not exists public.user_sign_progress (
+  user_id uuid references auth.users(id) on delete cascade not null,
+  sign_id uuid references public.signs(id) on delete cascade not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (user_id, sign_id)
+);
+
+-- BACKFILL (17 Desember 2026): modul lama yang sudah selesai
+-- (user_progress.selesai = true) dipindahkan jadi semua isyarat modul
+-- itu selesai, supaya progres lama tidak hilang. Aman dijalankan
+-- ulang: ON CONFLICT DO NOTHING, baris yang sudah ada tidak digandakan
+-- dan tanda selesai per isyarat yang sudah dibatalkan pengguna tidak
+-- dihidupkan lagi selama modulnya tidak lagi berstatus selesai.
+insert into public.user_sign_progress (user_id, sign_id)
+select up.user_id, s.id
+from public.user_progress up
+join public.signs s on s.lesson_id = up.lesson_id
+where up.selesai = true
+on conflict (user_id, sign_id) do nothing;
+
+-- ==============================================================================
 -- INDEKS ANTI-DUPLIKAT (aman dijalankan ulang)
 -- ==============================================================================
 create unique index if not exists ux_lessons_kategori_judul
@@ -307,6 +344,7 @@ alter table public.quiz_results enable row level security;
 alter table public.quiz_questions enable row level security;
 alter table public.translation_history enable row level security;
 alter table public.user_progress enable row level security;
+alter table public.user_sign_progress enable row level security;
 
 do $$
 begin
@@ -375,6 +413,22 @@ begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat memperbarui progres sendiri') then
     create policy "Pengguna dapat memperbarui progres sendiri"
       on public.user_progress for update using (auth.uid() = user_id);
+  end if;
+
+  -- Progres per isyarat (17 Desember 2026): hanya pemiliknya yang
+  -- boleh membaca, menambah (tandai selesai), dan menghapus
+  -- (batalkan tanda selesai) barisnya sendiri.
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat membaca progres isyarat sendiri') then
+    create policy "Pengguna dapat membaca progres isyarat sendiri"
+      on public.user_sign_progress for select using (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat menyimpan progres isyarat sendiri') then
+    create policy "Pengguna dapat menyimpan progres isyarat sendiri"
+      on public.user_sign_progress for insert with check (auth.uid() = user_id);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat menghapus progres isyarat sendiri') then
+    create policy "Pengguna dapat menghapus progres isyarat sendiri"
+      on public.user_sign_progress for delete using (auth.uid() = user_id);
   end if;
 
 end $$;
@@ -713,10 +767,10 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
 -- ==============================================================================
 -- SELESAI.
--- Cek di Table Editor proyek isyarat_app (7 tabel, REDESAIN 10 Des 2026
--- + TANPA BOOKMARK 12 Des 2026):
+-- Cek di Table Editor proyek isyarat_app (8 tabel, REDESAIN 10 Des 2026
+-- + TANPA BOOKMARK 12 Des 2026 + PROGRES PER ISYARAT 17 Des 2026):
 --   profiles, lessons, signs, quiz_results, quiz_questions,
---   translation_history, user_progress.
+--   translation_history, user_progress, user_sign_progress.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
 -- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
@@ -775,6 +829,18 @@ create policy "Pengguna dapat menyimpan progres sendiri"
   on public.user_progress for insert with check (auth.uid() = user_id);
 create policy "Pengguna dapat memperbarui progres sendiri"
   on public.user_progress for update using (auth.uid() = user_id);
+
+-- Progres per isyarat (17 Desember 2026): sama seperti di atas, hapus
+-- dulu policy lama dengan nama yang sama lalu buat ulang yang benar.
+drop policy if exists "Pengguna dapat membaca progres isyarat sendiri" on public.user_sign_progress;
+drop policy if exists "Pengguna dapat menyimpan progres isyarat sendiri" on public.user_sign_progress;
+drop policy if exists "Pengguna dapat menghapus progres isyarat sendiri" on public.user_sign_progress;
+create policy "Pengguna dapat membaca progres isyarat sendiri"
+  on public.user_sign_progress for select using (auth.uid() = user_id);
+create policy "Pengguna dapat menyimpan progres isyarat sendiri"
+  on public.user_sign_progress for insert with check (auth.uid() = user_id);
+create policy "Pengguna dapat menghapus progres isyarat sendiri"
+  on public.user_sign_progress for delete using (auth.uid() = user_id);
 
 -- ==============================================================================
 -- KEBIJAKAN STORAGE — bucket "avatars" (foto profil)

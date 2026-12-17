@@ -7,7 +7,6 @@ import 'package:isyarat/data/models/lesson_dto.dart';
 import 'package:isyarat/data/models/quiz_result_dto.dart';
 import 'package:isyarat/data/repositories/lesson_repository.dart';
 import 'package:isyarat/data/services/profile_sync.dart';
-import 'package:isyarat/data/services/local_storage_service.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
@@ -222,11 +221,6 @@ class _QuizContentState extends State<_QuizContent> {
     try {
       lessonRepo = context.read<LessonRepository>();
     } catch (_) {}
-    LocalStorageService? storage;
-    try {
-      storage = context.read<LocalStorageService>();
-    } catch (_) {}
-
     final correctCount = vm.correctCount;
     final wrongCount = vm.wrongCount;
     final totalSoal = vm.questions.length;
@@ -263,7 +257,6 @@ class _QuizContentState extends State<_QuizContent> {
       _saveQuizInBackground(
         supabase: supabase,
         lessonRepo: lessonRepo,
-        storage: storage,
         lessonId: widget.lessonId,
         correctCount: correctCount,
         wrongCount: wrongCount,
@@ -366,7 +359,6 @@ class _QuizContentState extends State<_QuizContent> {
   static Future<void> _saveQuizInBackground({
     required SupabaseService? supabase,
     required LessonRepository? lessonRepo,
-    required LocalStorageService? storage,
     required String lessonId,
     required int correctCount,
     required int wrongCount,
@@ -401,33 +393,13 @@ class _QuizContentState extends State<_QuizContent> {
       }
     }
 
-    // 2. Progres modul: nilai kuis ini jadi persen modulnya
-    // (jawaban benar / total soal). Hanya untuk kuis modul
-    // (lessonId berupa UUID); kuis harian tidak punya modul.
-    // Nilai lama yang lebih tinggi tidak diturunkan.
-    if (lessonId.contains('-') && totalSoal > 0) {
-      try {
-        final scorePercent = ((correctCount / totalSoal) * 100).round();
-        final existing = await supabase.getUserProgress();
-        final oldRow = existing[lessonId];
-        final oldPercent = (oldRow?['persen'] as num?)?.toInt() ?? 0;
-        final alreadyDone = oldRow?['selesai'] == true;
-        final newPercent =
-            scorePercent > oldPercent ? scorePercent : oldPercent;
-        await supabase.saveUserProgress(
-          lessonId: lessonId,
-          persen: newPercent,
-          selesai: alreadyDone || newPercent >= 100,
-        );
-        if (newPercent >= 100) {
-          try {
-            await storage?.markLessonCompleted(lessonId);
-          } catch (_) {}
-        }
-      } catch (e) {
-        debugPrint('Simpan progres modul di belakang layar gagal: $e');
-      }
-    }
+    // 2. Progres modul TIDAK diubah kuis (17 Desember 2026).
+    // Persen modul sekarang murni dari isyarat yang ditandai selesai
+    // (user_sign_progress). Sebelumnya nilai kuis ditulis jadi
+    // persen modul, jadi kuis 5/5 langsung membuat modul 100% walau
+    // belum ada isyarat yang ditandai — dan bisa menimpa hitungan
+    // per isyarat. Hasil kuis tetap tersimpan di quiz_results (poin
+    // 1 di atas) dan tampil sebagai skor.
 
     // 3. Beri tahu semua layar: Profil, Belajar, dan Beranda
     //    memuat ulang dari Supabase sekarang juga.

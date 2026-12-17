@@ -123,6 +123,14 @@ class SupabaseService {
       };
       await _storage.replaceCompletedLessonIds(done);
     } catch (_) {}
+    // Progres per isyarat (17 Desember 2026): samakan cache lokal
+    // isyarat selesai dengan tabel user_sign_progress milik pengguna
+    // ini. Server yang menang; kalau tabelnya belum ada (SQL belum
+    // di-run ulang) atau offline, cache lokal dibiarkan apa adanya.
+    try {
+      final signIds = await getCompletedSignIds();
+      await _storage.replaceCompletedSignIds(signIds);
+    } catch (_) {}
   }
 
   // --- 2. Materi Pelajaran (/lessons) & Cache Offline ---
@@ -446,6 +454,51 @@ class SupabaseService {
         'updated_at': DateTime.now().toIso8601String(),
       }, onConflict: 'user_id,lesson_id');
     } catch (_) {}
+  }
+
+  // --- 7b. Progres per isyarat (/user_sign_progress) ---
+  // Satu baris = satu isyarat yang ditandai selesai oleh pengguna.
+  // Persen modul dihitung dari jumlah baris ini per modul
+  // (lihat LessonRepository), bukan lagi dari tombol modul.
+
+  /// Id semua isyarat yang ditandai selesai oleh pengguna login.
+  /// Melempar error kalau gagal (mis. tabel belum dibuat karena SQL
+  /// belum di-run ulang) supaya pemanggil bisa membedakan "gagal
+  /// ambil" dari "memang belum ada yang selesai".
+  Future<Set<String>> getCompletedSignIds() async {
+    final user = currentAuthUser;
+    if (user == null) return {};
+    final data = await _client
+        .from('user_sign_progress')
+        .select('sign_id')
+        .eq('user_id', user.id);
+    return {
+      for (final item in (data as List))
+        (item as Map)['sign_id'].toString(),
+    };
+  }
+
+  /// Tandai satu isyarat selesai (tambah baris) atau batalkan
+  /// (hapus baris). Melempar error kalau gagal; pemanggil yang
+  /// memutuskan tampilan tetap memakai cache lokal atau tidak.
+  Future<void> setSignCompleted({
+    required String signId,
+    required bool selesai,
+  }) async {
+    final user = currentAuthUser;
+    if (user == null) return;
+    if (selesai) {
+      await _client.from('user_sign_progress').upsert({
+        'user_id': user.id,
+        'sign_id': signId,
+      }, onConflict: 'user_id,sign_id');
+    } else {
+      await _client
+          .from('user_sign_progress')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('sign_id', signId);
+    }
   }
 
   // --- 8. Riwayat Penerjemah (/translation_history) ---

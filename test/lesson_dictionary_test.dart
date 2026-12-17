@@ -47,13 +47,24 @@ void main() {
       expect(lessons.any((l) => l.kategori == 'Ungkapan'), true);
     });
 
-    test('Marking lesson completed updates repository status', () async {
+    test('Marking one sign completed updates module progress per sign', () async {
       final lessons = await lessonRepo.getLessons();
       final target = lessons.first;
+      final sign = target.signs.first;
 
-      await lessonRepo.markLessonCompleted(target.id);
-      final updated = await lessonRepo.getLessonById(target.id);
-      expect(updated?.isCompleted, true);
+      final nowDone =
+          await lessonRepo.toggleSignCompleted(lesson: target, sign: sign);
+      expect(nowDone, true);
+      expect(
+        await lessonRepo.getProgressForLesson(target),
+        1 / target.signs.length,
+      );
+
+      // Toggle lagi membatalkan tanda selesai isyarat itu.
+      final undone =
+          await lessonRepo.toggleSignCompleted(lesson: target, sign: sign);
+      expect(undone, false);
+      expect(await lessonRepo.getProgressForLesson(target), 0.0);
     });
 
     test('LessonListViewModel filters by category', () async {
@@ -111,20 +122,22 @@ void main() {
 
       final targetLesson = vm.lessons.firstWhere((l) => !l.isCompleted,
           orElse: () => vm.lessons.last.copyWith(isCompleted: false));
-      await lessonRepo.saveLessonProgress(
-        lessonId: targetLesson.id,
-        lastSignIndex: 2,
-        totalSigns: 5,
-        isCompleted: false,
-      );
+      // Progres per isyarat: tandai 3 isyarat pertama selesai.
+      for (final sign in targetLesson.signs.take(3)) {
+        await lessonRepo.markSignCompleted(lesson: targetLesson, sign: sign);
+      }
 
+      final expected = 3 / targetLesson.signs.length;
       final progress = await lessonRepo.getProgressForLesson(targetLesson);
-      expect(progress, 3 / 5);
+      expect(progress, expected);
 
       await vm.fetchLessons();
-      expect(vm.getProgressForLesson(targetLesson), 3 / 5);
+      expect(vm.getProgressForLesson(targetLesson), expected);
 
-      await lessonRepo.markLessonCompleted(targetLesson.id);
+      // Semua isyarat selesai = modul 100%.
+      for (final sign in targetLesson.signs) {
+        await lessonRepo.markSignCompleted(lesson: targetLesson, sign: sign);
+      }
       expect(await lessonRepo.getProgressForLesson(targetLesson), 1.0);
     });
   });

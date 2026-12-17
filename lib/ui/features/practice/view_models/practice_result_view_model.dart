@@ -22,8 +22,29 @@ class PracticeResultViewModel extends ChangeNotifier {
 
   Future<void> _persistProgress() async {
     try {
+      // Progres per isyarat (17 Desember 2026): latihan kamera yang
+      // lulus menandai isyarat yang dilatih saja selesai, bukan
+      // seluruh modul. Isyarat dikenali dari item evaluasi pertama
+      // yang benar; kalau tidak ketemu, tidak ada yang ditandai.
       if (evaluation.accuracyPercentage >= 70.0) {
-        await lessonRepository.markLessonCompleted(evaluation.lessonId);
+        final lesson =
+            await lessonRepository.getLessonById(evaluation.lessonId);
+        if (lesson != null) {
+          for (final item in evaluation.items.where((i) => i.isCorrect)) {
+            final matches = lesson.signs.where(
+              (s) =>
+                  s.id == item.signId ||
+                  s.label.toUpperCase() == item.signLabel.toUpperCase(),
+            );
+            if (matches.isNotEmpty) {
+              await lessonRepository.markSignCompleted(
+                lesson: lesson,
+                sign: matches.first,
+              );
+              break;
+            }
+          }
+        }
       }
       _isSaved = true;
       notifyListeners();

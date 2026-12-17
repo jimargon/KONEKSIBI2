@@ -20,8 +20,24 @@ class LessonDetailViewModel extends ChangeNotifier {
   bool _isMirrorMode = false;
   bool get isMirrorMode => _isMirrorMode;
 
-  bool _isCompleted = false;
-  bool get isCompleted => _isCompleted;
+  // Progres per isyarat (17 Desember 2026): id isyarat modul ini
+  // yang ditandai selesai. Modul selesai hanya kalau semua
+  // isyaratnya selesai — bukan lagi satu tombol untuk seluruh modul.
+  Set<String> _completedSignIds = {};
+
+  bool get isCurrentSignCompleted =>
+      currentSign != null && _completedSignIds.contains(currentSign!.id);
+
+  int get completedSignCount => _lesson == null
+      ? 0
+      : _lesson!.signs.where((s) => _completedSignIds.contains(s.id)).length;
+
+  bool get isCompleted =>
+      totalSigns > 0 && completedSignCount == totalSigns;
+
+  /// Persen modul saat ini, dibulatkan (1 dari 26 = 4%).
+  int get modulePercent =>
+      totalSigns > 0 ? ((completedSignCount / totalSigns) * 100).round() : 0;
 
   Sign? get currentSign {
     if (_lesson == null || _lesson!.signs.isEmpty) return null;
@@ -38,9 +54,25 @@ class LessonDetailViewModel extends ChangeNotifier {
   void init(Lesson lesson) {
     _lesson = lesson;
     _currentSignIndex = 0;
-    _isCompleted = lesson.isCompleted;
+    _completedSignIds = {};
     _playbackSpeed = 1.0;
     _isMirrorMode = false;
+    notifyListeners();
+    _loadCompletedSigns(lesson);
+  }
+
+  Future<void> _loadCompletedSigns(Lesson lesson) async {
+    final ids = await lessonRepository.getCompletedSignIds();
+    if (_lesson?.id != lesson.id) return;
+    _completedSignIds = {
+      for (final s in lesson.signs)
+        if (ids.contains(s.id)) s.id,
+    };
+    // Modul lama berstatus selesai tapi baris per isyaratnya belum
+    // ada (backfill SQL belum di-run): tampilkan semua selesai.
+    if (lesson.isCompleted && _completedSignIds.isEmpty) {
+      _completedSignIds = lesson.signs.map((s) => s.id).toSet();
+    }
     notifyListeners();
   }
 
@@ -54,17 +86,12 @@ class LessonDetailViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Pindah isyarat TIDAK mengubah progres. Sebelumnya tombol Lanjut
+  // menulis persen (posisi/total) ke database, jadi sekadar
+  // membuka-buka huruf menaikkan persen tanpa menandai apa pun.
   void nextSign() {
     if (hasNext) {
       _currentSignIndex++;
-      if (_lesson != null) {
-        lessonRepository.saveLessonProgress(
-          lessonId: _lesson!.id,
-          lastSignIndex: _currentSignIndex,
-          totalSigns: totalSigns,
-          isCompleted: _isCompleted,
-        );
-      }
       notifyListeners();
     }
   }
@@ -72,24 +99,27 @@ class LessonDetailViewModel extends ChangeNotifier {
   void previousSign() {
     if (hasPrevious) {
       _currentSignIndex--;
-      if (_lesson != null) {
-        lessonRepository.saveLessonProgress(
-          lessonId: _lesson!.id,
-          lastSignIndex: _currentSignIndex,
-          totalSigns: totalSigns,
-          isCompleted: _isCompleted,
-        );
-      }
       notifyListeners();
     }
   }
 
-  Future<void> markCompleted() async {
-    if (_lesson != null) {
-      await lessonRepository.markLessonCompleted(_lesson!.id);
-      _isCompleted = true;
-      notifyListeners();
+  /// Tandai/batalkan isyarat yang sedang dibuka saja.
+  /// Mengembalikan keadaan barunya (true = selesai).
+  Future<bool> toggleCurrentSignCompleted() async {
+    final lesson = _lesson;
+    final sign = currentSign;
+    if (lesson == null || sign == null) return false;
+    final nowDone = await lessonRepository.toggleSignCompleted(
+      lesson: lesson,
+      sign: sign,
+    );
+    if (nowDone) {
+      _completedSignIds.add(sign.id);
+    } else {
+      _completedSignIds.remove(sign.id);
     }
+    notifyListeners();
+    return nowDone;
   }
 }
 

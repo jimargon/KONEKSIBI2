@@ -5,6 +5,7 @@ import '../models/sign_dto.dart';
 import '../services/api_client.dart';
 import '../services/database_service.dart';
 import '../services/local_storage_service.dart';
+import '../services/profile_sync.dart';
 import '../services/supabase_service.dart';
 
 /// Repository untuk materi pelajaran BISINDO (PRD Bagian 10 & 11)
@@ -15,7 +16,18 @@ class LessonRepository {
   final LocalStorageService storage;
   final DatabaseService? databaseService;
 
-  final Map<String, double> _inMemoryProgress = {};
+  // Cache id isyarat yang ditandai selesai (progres per isyarat,
+  // 17 Desember 2026) + pemilik cache-nya. Pemilik dicatat supaya
+  // ganti akun di sesi aplikasi yang sama tidak mewarisi progres
+  // akun sebelumnya.
+  Set<String>? _completedSignIdsCache;
+  String? _completedSignIdsOwner;
+
+  // Modul lama yang berstatus selesai di user_progress sebelum ada
+  // progres per isyarat. Dipakai hanya selama baris per isyaratnya
+  // belum ada (SQL backfill belum di-run); begitu isyarat modul itu
+  // ditandai/dibatalkan, hitungan per isyarat yang berlaku.
+  Set<String> _legacyCompletedLessonIds = {};
 
   LessonRepository({
     this.supabaseService,
@@ -32,23 +44,22 @@ class LessonRepository {
   /// guru Tuli / GERKATIN sebelum dijadikan patokan akhir.
 
   Future<List<Lesson>> getLessons() async {
-    // Modul yang selesai di database (user_progress.selesai) juga
-    // dihitung selesai, supaya persen penguasaan di Profil dan kartu
-    // modul ikut naik setelah kuis 5/5 — bukan cuma yang selesai
-    // lewat tombol "Tandai Selesai" di perangkat ini.
-    final supabaseDone = <String>{};
+    // Progres per isyarat (17 Desember 2026): modul dihitung selesai
+    // hanya kalau SEMUA isyaratnya ditandai selesai. Status selesai
+    // lama di user_progress tetap dihormati selama baris per
+    // isyaratnya belum ada (backfill SQL belum di-run), supaya
+    // progres lama tidak tiba-tiba hilang.
+    final completedSignIds = await getCompletedSignIds();
+    final legacyDone = <String>{...storage.getCompletedLessonIds()};
     if (supabaseService != null) {
       try {
         final progressMap = await supabaseService!.getUserProgress();
         progressMap.forEach((lessonId, row) {
-          if (row['selesai'] == true) supabaseDone.add(lessonId);
+          if (row['selesai'] == true) legacyDone.add(lessonId);
         });
       } catch (_) {}
     }
-    final completedIds = {
-      ...storage.getCompletedLessonIds(),
-      ...supabaseDone,
-    };
+    _legacyCompletedLessonIds = legacyDone;
     List<LessonDto> dtos = [];
 
     // 1. Coba ambil dari Supabase
@@ -88,7 +99,11 @@ class LessonRepository {
     final modules = lessons
         .where((l) => l.kategori.toLowerCase() != 'kuis harian')
         .toList();
-    return _deduplicateLessons(_sortSignsByLabel(modules), completedIds);
+    return _deduplicateLessons(
+      _sortSignsByLabel(modules),
+      completedSignIds,
+      legacyDone,
+    );
   }
 
   /// Urutkan isyarat di dalam tiap modul berdasarkan label (huruf A–Z,
@@ -196,7 +211,8 @@ class LessonRepository {
 
   static List<Lesson> _deduplicateLessons(
     List<Lesson> lessons,
-    Set<String> completedIds,
+    Set<String> completedSignIds,
+    Set<String> legacyCompletedLessonIds,
   ) {
     final seenIds = <String>{};
     final seenKeys = <String>{};
@@ -204,19 +220,44 @@ class LessonRepository {
     for (final lesson in lessons) {
       if (!seenIds.add(lesson.id)) continue;
       if (!seenKeys.add(_lessonDedupKey(lesson))) continue;
-      final isDone =
-          completedIds.contains(lesson.id) || lesson.isCompleted;
+      final doneCount =
+          lesson.signs.where((s) => completedSignIds.contains(s.id)).length;
+      final isDone = lesson.signs.isNotEmpty &&
+          (doneCount == lesson.signs.length ||
+              (doneCount == 0 &&
+                  legacyCompletedLessonIds.contains(lesson.id)));
       uniqueLessons.add(lesson.copyWith(isCompleted: isDone));
     }
     return uniqueLessons;
   }
 
-  /// Hapus progres modul yang di-cache di memori, supaya pemanggilan
-  /// getProgressForLesson berikutnya membaca ulang dari Supabase.
-  /// Dipanggil setelah kuis menyimpan progres baru — tanpa ini, kartu
-  /// modul tetap menampilkan persen lama sampai aplikasi dibuka ulang.
+  /// Id isyarat yang ditandai selesai oleh pengguna login.
+  /// Server (user_sign_progress) yang menang dan cache lokal per akun
+  /// diselaraskan; kalau server tidak terjangkau / tabel belum ada,
+  /// cache lokal dipakai apa adanya.
+  Future<Set<String>> getCompletedSignIds() async {
+    final owner = storage.getUser()?.id;
+    if (_completedSignIdsCache != null &&
+        _completedSignIdsOwner == owner) {
+      return {..._completedSignIdsCache!};
+    }
+    var ids = storage.getCompletedSignIds();
+    if (supabaseService != null) {
+      try {
+        ids = await supabaseService!.getCompletedSignIds();
+        await storage.replaceCompletedSignIds(ids);
+      } catch (_) {}
+    }
+    _completedSignIdsCache = {...ids};
+    _completedSignIdsOwner = owner;
+    return {...ids};
+  }
+
+  /// Hapus cache progres di memori, supaya pemanggilan berikutnya
+  /// membaca ulang dari Supabase.
   void invalidateProgress(String lessonId) {
-    _inMemoryProgress.remove(lessonId);
+    _completedSignIdsCache = null;
+    _completedSignIdsOwner = null;
   }
 
   Future<Lesson?> getLessonById(String id) async {
@@ -228,114 +269,140 @@ class LessonRepository {
     }
   }
 
-  Future<void> markLessonCompleted(String lessonId) async {
-    await storage.markLessonCompleted(lessonId);
-    _inMemoryProgress[lessonId] = 1.0;
-    if (supabaseService != null) {
-      try {
-        await supabaseService!.saveUserProgress(
-          lessonId: lessonId,
-          persen: 100,
-          selesai: true,
-        );
-      } catch (_) {}
+  /// Jumlah isyarat modul ini yang ditandai selesai.
+  int _doneSignCount(Lesson lesson, Set<String> completedSignIds) {
+    final done =
+        lesson.signs.where((s) => completedSignIds.contains(s.id)).length;
+    // Modul lama berstatus selesai tapi baris per isyaratnya belum
+    // ada (backfill SQL belum di-run): hitung semua isyaratnya
+    // selesai, jangan jatuhkan persennya ke 0.
+    if (done == 0 && _legacyCompletedLessonIds.contains(lesson.id)) {
+      return lesson.signs.length;
     }
-    if (databaseService != null) {
-      final user = storage.getUser();
-      try {
-        await databaseService!.saveLessonProgress(
-          userId: user?.id ?? 'default_user',
-          lessonId: lessonId,
-          lastSignIndex: 5,
-          isCompleted: true,
-        );
-      } catch (_) {}
-    }
+    return done;
   }
 
-  /// Menyimpan progres per isyarat dalam modul ke SQLite dan memori
-  Future<void> saveLessonProgress({
-    required String lessonId,
-    required int lastSignIndex,
-    required int totalSigns,
-    required bool isCompleted,
+  /// Tandai/batalkan satu isyarat selesai (toggle, 17 Desember 2026).
+  /// Mengembalikan keadaan barunya (true = selesai). Persen modul =
+  /// isyarat selesai / total isyarat modul; ringkasan turunan di
+  /// user_progress ikut disinkronkan, dan semua layar diberi tahu
+  /// lewat ProfileSync supaya persen langsung berubah tanpa muat
+  /// ulang (sebelumnya Beranda/Profil tetap 0% sampai reload karena
+  /// tombol lama tidak mengirim sinyal ini).
+  Future<bool> toggleSignCompleted({
+    required Lesson lesson,
+    required Sign sign,
   }) async {
-    final progress = isCompleted
-        ? 1.0
-        : (totalSigns > 0 ? ((lastSignIndex + 1) / totalSigns).clamp(0.0, 1.0) : 0.0);
-    _inMemoryProgress[lessonId] = progress;
-    if (isCompleted) {
-      await storage.markLessonCompleted(lessonId);
-    }
-    if (supabaseService != null) {
-      try {
-        await supabaseService!.saveUserProgress(
-          lessonId: lessonId,
-          persen: (progress * 100).round(),
-          selesai: isCompleted,
-        );
-        // (Redesain: tanpa XP/streak/lencana — progres modul saja.)
-      } catch (_) {}
-    }
-    if (databaseService != null) {
-      final user = storage.getUser();
-      try {
-        await databaseService!.saveLessonProgress(
-          userId: user?.id ?? 'default_user',
-          lessonId: lessonId,
-          lastSignIndex: lastSignIndex,
-          isCompleted: isCompleted,
-        );
-      } catch (_) {}
-    }
+    final ids = await getCompletedSignIds();
+    // Keadaan tampil saat ini: selesai kalau barisnya ada, atau modul
+    // lama berstatus selesai penuh walau baris per isyaratnya belum
+    // ada. Toggle membalik keadaan tampil itu.
+    final currentlyDone = ids.contains(sign.id) ||
+        (lesson.signs.isNotEmpty &&
+            _doneSignCount(lesson, ids) == lesson.signs.length);
+    final nowDone = !currentlyDone;
+    await _setSignCompleted(lesson: lesson, sign: sign, selesai: nowDone);
+    return nowDone;
   }
 
-  /// Menghitung persentase progres aktual untuk modul tertentu.
-  /// Jujur: 0 kalau belum ada progres yang tersimpan — sebelumnya
-  /// modul pertama selalu tampil 80% dan modul kedua 45% walau belum
-  /// pernah dipelajari.
-  Future<double> getProgressForLesson(Lesson lesson) async {
-    if (lesson.isCompleted || storage.getCompletedLessonIds().contains(lesson.id)) {
-      return 1.0;
-    }
-    if (_inMemoryProgress.containsKey(lesson.id)) {
-      return _inMemoryProgress[lesson.id]!;
-    }
-    if (supabaseService != null) {
-      try {
-        final progressMap = await supabaseService!.getUserProgress();
-        final row = progressMap[lesson.id];
-        if (row != null) {
-          final persen = (row['persen'] as num?)?.toDouble() ?? 0.0;
-          final ratio = (persen / 100).clamp(0.0, 1.0);
-          _inMemoryProgress[lesson.id] = ratio;
-          return ratio;
+  /// Tandai satu isyarat selesai (tanpa toggle). Dipakai hasil
+  /// latihan kamera yang lulus: isyarat yang dilatih yang selesai,
+  /// bukan seluruh modul.
+  Future<void> markSignCompleted({
+    required Lesson lesson,
+    required Sign sign,
+  }) async {
+    await _setSignCompleted(lesson: lesson, sign: sign, selesai: true);
+  }
+
+  Future<void> _setSignCompleted({
+    required Lesson lesson,
+    required Sign sign,
+    required bool selesai,
+  }) async {
+    final ids = await getCompletedSignIds();
+
+    // Modul lama berstatus selesai tapi belum ada baris per
+    // isyaratnya: wujudkan dulu semua isyaratnya sebagai selesai,
+    // baru terapkan perubahan ini — supaya membatalkan satu huruf
+    // dari modul lama yang 100% menghasilkan 25/26, bukan 0/26.
+    final legacyFull = lesson.signs.isNotEmpty &&
+        _legacyCompletedLessonIds.contains(lesson.id) &&
+        !lesson.signs.any((s) => ids.contains(s.id));
+    if (legacyFull) {
+      for (final s in lesson.signs) {
+        ids.add(s.id);
+        await storage.setSignCompleted(s.id, true);
+        if (supabaseService != null) {
+          try {
+            await supabaseService!.setSignCompleted(
+              signId: s.id,
+              selesai: true,
+            );
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    if (databaseService != null) {
-      final user = storage.getUser();
-      if (user != null) {
-        try {
-          final progressMap = await databaseService!.getLessonProgressMap(user.id);
-          final progressData = progressMap[lesson.id];
-          if (progressData != null) {
-            final isDone = progressData['isCompleted'] == true;
-            if (isDone) return 1.0;
-            final lastIdx = (progressData['lastSignIndex'] as int?) ?? 0;
-            final total = lesson.signs.isNotEmpty ? lesson.signs.length : 5;
-            final ratio = ((lastIdx + 1) / total).clamp(0.0, 1.0);
-            _inMemoryProgress[lesson.id] = ratio;
-            return ratio;
-          }
-        } catch (_) {}
       }
     }
-    return 0.0;
+
+    if (selesai) {
+      ids.add(sign.id);
+    } else {
+      ids.remove(sign.id);
+    }
+    _completedSignIdsCache = {...ids};
+    _completedSignIdsOwner = storage.getUser()?.id;
+    await storage.setSignCompleted(sign.id, selesai);
+    if (supabaseService != null) {
+      try {
+        await supabaseService!.setSignCompleted(
+          signId: sign.id,
+          selesai: selesai,
+        );
+      } catch (_) {
+        // Cache lokal sudah benar; server menyusul saat sinkronisasi
+        // berikutnya. Kegagalan di sini tidak boleh membatalkan
+        // tanda yang baru saja dilihat pengguna.
+      }
+    }
+
+    // Sinkronkan ringkasan turunan user_progress + cache modul
+    // selesai, supaya semua pembaca lama tetap konsisten.
+    final total = lesson.signs.length;
+    final doneCount =
+        lesson.signs.where((s) => ids.contains(s.id)).length;
+    final persen = total > 0 ? ((doneCount / total) * 100).round() : 0;
+    final moduleDone = total > 0 && doneCount == total;
+    if (moduleDone) {
+      _legacyCompletedLessonIds.add(lesson.id);
+      await storage.markLessonCompleted(lesson.id);
+    } else {
+      _legacyCompletedLessonIds.remove(lesson.id);
+      await storage.removeCompletedLessonId(lesson.id);
+    }
+    if (supabaseService != null) {
+      try {
+        await supabaseService!.saveUserProgress(
+          lessonId: lesson.id,
+          persen: persen,
+          selesai: moduleDone,
+        );
+      } catch (_) {}
+    }
+    ProfileSync.notifyChanged();
   }
 
-  /// Menghitung statistik penguasaan materi per kategori dari modul
-  /// yang benar-benar selesai. 0% kalau belum ada modul yang selesai —
+  /// Persentase progres modul dari isyarat yang ditandai selesai:
+  /// selesai / total isyarat modul (A selesai dari 26 = 1/26).
+  /// Jujur: 0 kalau belum ada isyarat yang ditandai.
+  Future<double> getProgressForLesson(Lesson lesson) async {
+    if (lesson.signs.isEmpty) return 0.0;
+    final ids = await getCompletedSignIds();
+    return (_doneSignCount(lesson, ids) / lesson.signs.length)
+        .clamp(0.0, 1.0);
+  }
+
+  /// Menghitung statistik penguasaan materi per kategori dari
+  /// isyarat yang ditandai selesai. 0% kalau belum ada yang selesai —
   /// sebelumnya selalu tampil 96/82/65 walau belum belajar apa-apa.
   Future<Map<String, int>> getModuleMasteryStats() async {
     final lessons = await getLessons();
@@ -347,11 +414,19 @@ class LessonRepository {
         'deafConversationPercentage': 0,
       };
     }
+    // Per isyarat (17 Desember 2026): persen kategori = isyarat
+    // selesai / total isyarat kategori itu, dibulatkan. Huruf A
+    // selesai dari 26 = 4% Alfabet, bukan langsung 100%.
+    final completedSignIds = await getCompletedSignIds();
     int done(String kategori) {
       final list = lessons.where((l) => l.kategori.toLowerCase() == kategori).toList();
-      if (list.isEmpty) return 0;
-      final doneCount = list.where((l) => l.isCompleted).length;
-      return ((doneCount / list.length) * 100).round();
+      final total = list.fold<int>(0, (sum, l) => sum + l.signs.length);
+      if (total == 0) return 0;
+      final doneCount = list.fold<int>(
+        0,
+        (sum, l) => sum + _doneSignCount(l, completedSignIds),
+      );
+      return ((doneCount / total) * 100).round();
     }
 
     final finger = done('abjad');

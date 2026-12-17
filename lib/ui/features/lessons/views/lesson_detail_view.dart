@@ -723,31 +723,27 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                       ),
                     ),
 
-                    // Tombol "Tandai Selesai" SELALU terlihat — sebelumnya
-                    // tombol ini disembunyikan kalau modul sudah selesai
-                    // (if (!isCompleted)), jadi akun yang sudah 100% di
-                    // semua modul tidak pernah melihatnya di pelajaran
-                    // mana pun. Kalau modul sudah selesai, tombolnya
-                    // tampil nonaktif sebagai penanda ("Modul sudah
-                    // selesai ✓"). Setelah ditekan, halaman TIDAK langsung
-                    // ditutup — sebelumnya Navigator.pop() langsung jalan
-                    // sehingga SnackBar hampir tidak sempat terlihat.
-                    // Sekarang tombolnya berubah jadi keadaan selesai di
-                    // halaman ini juga (isCompleted jadi true).
+                    // Tombol "Tandai Selesai" PER ISYARAT (17 Desember
+                    // 2026): menandai isyarat yang sedang dibuka saja,
+                    // bukan seluruh modul. Persen modul naik per
+                    // isyarat (A selesai dari 26 = 4%). Tombolnya
+                    // toggle — ketuk lagi untuk membatalkan kalau
+                    // salah ketuk. Halaman tidak ditutup setelah
+                    // ditekan, supaya SnackBar sempat terlihat.
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.md),
                       child: SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           icon: Icon(
-                            viewModel.isCompleted
+                            viewModel.isCurrentSignCompleted
                                 ? Icons.check_circle
                                 : Icons.check_circle_outline,
                             size: 18,
                           ),
                           label: Text(
-                            viewModel.isCompleted
-                                ? 'Modul sudah selesai ✓'
+                            viewModel.isCurrentSignCompleted
+                                ? 'Sudah selesai ✓'
                                 : 'Tandai Selesai',
                           ),
                           style: OutlinedButton.styleFrom(
@@ -758,19 +754,22 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
-                          onPressed: viewModel.isCompleted
-                              ? null
-                              : () async {
-                                  await viewModel.markCompleted();
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
-                                        backgroundColor: AppColors.primary,
-                                      ),
-                                    );
-                                  }
-                                },
+                          onPressed: () async {
+                            final signLabel =
+                                viewModel.currentSign?.label ?? '';
+                            final nowDone =
+                                await viewModel.toggleCurrentSignCompleted();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(nowDone
+                                      ? 'Isyarat $signLabel selesai. Progres modul sekarang ${viewModel.modulePercent}%.'
+                                      : 'Tanda selesai isyarat $signLabel dibatalkan. Progres modul sekarang ${viewModel.modulePercent}%.'),
+                                  backgroundColor: AppColors.primary,
+                                ),
+                              );
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -810,29 +809,32 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                       child: PrimaryButton(
                         label: viewModel.hasNext
                             ? 'Lanjut Isyarat'
-                            : (viewModel.isCompleted
-                                ? 'Modul Selesai ✓'
+                            : (viewModel.isCurrentSignCompleted
+                                ? 'Sudah selesai ✓'
                                 : 'Tandai Selesai ✓'),
                         icon: viewModel.hasNext ? Icons.arrow_forward : Icons.check_circle_outline,
-                        // Isyarat terakhir + modul sudah selesai: tombol
-                        // nonaktif (bukan hilang). Isyarat terakhir + modul
-                        // belum selesai: tandai selesai tanpa menutup
-                        // halaman, supaya SnackBar sempat terlihat.
+                        // Isyarat terakhir: tombol menandai/batalkan
+                        // isyarat terakhir itu saja (toggle per
+                        // isyarat), tanpa menutup halaman supaya
+                        // SnackBar sempat terlihat.
                         onPressed: viewModel.hasNext
                             ? () => viewModel.nextSign()
-                            : (viewModel.isCompleted
-                                ? null
-                                : () async {
-                                    await viewModel.markCompleted();
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Selamat! Modul ini telah selesai dipelajari 🎉'),
-                                          backgroundColor: AppColors.primary,
-                                        ),
-                                      );
-                                    }
-                                  }),
+                            : () async {
+                                final signLabel =
+                                    viewModel.currentSign?.label ?? '';
+                                final nowDone = await viewModel
+                                    .toggleCurrentSignCompleted();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(nowDone
+                                          ? 'Isyarat $signLabel selesai. Progres modul sekarang ${viewModel.modulePercent}%.'
+                                          : 'Tanda selesai isyarat $signLabel dibatalkan. Progres modul sekarang ${viewModel.modulePercent}%.'),
+                                      backgroundColor: AppColors.primary,
+                                    ),
+                                  );
+                                }
+                              },
                       ),
                     ),
                 ],

@@ -372,7 +372,7 @@ class _AuthViewState extends State<AuthView> {
               const SizedBox(height: 6),
               _buildTextField(
                 controller: _passwordController,
-                hint: isLogin ? '••••••••' : 'Minimal 6 karakter',
+                hint: isLogin ? '••••••••' : 'Minimal 8 karakter, ada huruf dan angka',
                 prefixIcon: Icons.lock_outline,
                 obscureText: viewModel.obscurePassword,
                 suffixIcon: IconButton(

@@ -134,8 +134,14 @@ class AuthViewModel extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (password.length < 6) {
-      _errorMessage = 'Kata sandi minimal 6 karakter.';
+    if (password.length < 8) {
+      _errorMessage = 'Kata sandi minimal 8 karakter.';
+      notifyListeners();
+      return false;
+    }
+    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password)) {
+      _errorMessage = 'Kata sandi harus ada huruf dan angka.';
       notifyListeners();
       return false;
     }
@@ -178,7 +184,10 @@ class AuthViewModel extends ChangeNotifier {
       return 'Email ini sudah terdaftar. Silakan langsung masuk.';
     }
     if (str.contains('Password should be at least')) {
-      return 'Kata sandi minimal harus 6 karakter.';
+      return 'Kata sandi minimal harus 8 karakter, ada huruf dan angka.';
+    }
+    if (str.contains('Password should contain')) {
+      return 'Kata sandi harus ada huruf dan angka.';
     }
     if (str.contains('Network') || str.contains('SocketException')) {
       return 'Koneksi internet bermasalah. Periksa koneksi Anda.';

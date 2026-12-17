@@ -120,7 +120,7 @@ void main() {
       expect(res, false);
       expect(viewModel.errorMessage, contains('Nama lengkap wajib diisi'));
 
-      // Short password (< 6)
+      // Short password (< 8)
       res = await viewModel.register(
         nama: 'Surya',
         email: 'test@isyarat.id',
@@ -128,7 +128,17 @@ void main() {
         confirmPassword: '123',
       );
       expect(res, false);
-      expect(viewModel.errorMessage, contains('minimal 6 karakter'));
+      expect(viewModel.errorMessage, contains('minimal 8 karakter'));
+
+      // Password without number
+      res = await viewModel.register(
+        nama: 'Surya',
+        email: 'test@isyarat.id',
+        password: 'abcdefgh',
+        confirmPassword: 'abcdefgh',
+      );
+      expect(res, false);
+      expect(viewModel.errorMessage, contains('huruf dan angka'));
 
       // Password mismatch
       res = await viewModel.register(

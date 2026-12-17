@@ -26,7 +26,12 @@ class PracticeResultViewModel extends ChangeNotifier {
       // lulus menandai isyarat yang dilatih saja selesai, bukan
       // seluruh modul. Isyarat dikenali dari item evaluasi pertama
       // yang benar; kalau tidak ketemu, tidak ada yang ditandai.
-      if (evaluation.accuracyPercentage >= 70.0) {
+      // Hasil KUIS tidak pernah menandai apa pun (keputusan Azis
+      // 17 Desember 2026): persen modul catatan materi yang sudah
+      // dipelajari, kuis hanya pengujian — layar hasil ini dipakai
+      // bersama, jadi asalnya dibedakan lewat evaluation.source.
+      if (evaluation.source == PracticeEvaluationSource.cameraPractice &&
+          evaluation.accuracyPercentage >= 70.0) {
         final lesson =
             await lessonRepository.getLessonById(evaluation.lessonId);
         if (lesson != null) {

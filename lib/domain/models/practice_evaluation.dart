@@ -23,9 +23,17 @@ class SignEvaluationItem {
   });
 }
 
+/// Asal hasil yang ditampilkan layar hasil bersama (PracticeResultView).
+/// Dibedakan eksplisit (17 Desember 2026, keputusan Azis) supaya
+/// hasil KUIS tidak ikut menandai isyarat selesai / menaikkan persen
+/// modul — tanda selesai dari layar hasil hanya untuk latihan
+/// kamera yang lulus.
+enum PracticeEvaluationSource { quiz, cameraPractice }
+
 /// Rekapitulasi hasil evaluasi praktik kamera & deteksi AI (Layar 8)
 class PracticeEvaluation {
   final String id;
+  final PracticeEvaluationSource source;
   final String lessonId;
   final String lessonTitle;
   final int score;
@@ -39,6 +47,7 @@ class PracticeEvaluation {
   final List<SignEvaluationItem> items;
   const PracticeEvaluation({
     required this.id,
+    required this.source,
     required this.lessonId,
     required this.lessonTitle,
     required this.score,

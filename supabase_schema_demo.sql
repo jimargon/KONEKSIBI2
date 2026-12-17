@@ -4,7 +4,11 @@
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
 -- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026)
 -- + PROGRES PER ISYARAT (17 Desember 2026)
--- + HAPUS 3 TABEL (17 Desember 2026, keputusan Azis):
+-- + HAPUS 3 TABEL (17 Desember 2026, keputusan Azis)
+-- + KUIS BAB MURNI (17 Desember 2026, keputusan Azis): soal HALO
+-- dan TERIMA KASIH di modul Abjad diganti soal huruf D dan E;
+-- baris lama keduanya di modul Abjad dihapus saat file ini
+-- dijalankan ulang (soal Sapaan tidak disentuh):
 -- 5 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
 -- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark, dan
 -- tanpa tabel user_progress, translation_history, quiz_results
@@ -486,17 +490,30 @@ on conflict (lesson_id, label) do update set
 
 -- ==============================================================================
 -- SEED DATA AWAL — SOAL KUIS (quiz_questions)
--- 5 soal untuk modul Abjad. Soal memakai deskripsi gerakan yang sudah ada
--- di seed signs di atas, jadi jawabannya bisa dicek dari tabel signs.
--- gambar_url dikosongkan (NULL) sampai gambar isyarat soalnya ada —
--- jangan pakai gambar hasil generate AI.
+-- 5 soal untuk modul Abjad, semuanya soal huruf (keputusan Azis
+-- 17 Desember 2026: soal HALO dan TERIMA KASIH yang dulu ada di
+-- modul ini diganti soal huruf D dan E, supaya kuis bab Abjad
+-- murni huruf). Soal A, B, C memakai deskripsi gerakan yang sudah
+-- ada di seed signs di atas; soal D dan E berbasis gambar isyarat
+-- dari tabel signs (gambar_url soal tetap NULL, aplikasi mengambil
+-- gambar dari signs) karena deskripsi gerakan D dan E belum
+-- tervalidasi — jangan karang deskripsi baru. Jangan pakai gambar
+-- hasil generate AI.
 -- ==============================================================================
+-- Bersihkan soal lama modul Abjad yang bukan huruf (HALO dan
+-- TERIMA KASIH) dari database yang sudah terisi. Soal HALO dan
+-- TERIMA KASIH di modul Sapaan TIDAK disentuh. Aman dijalankan
+-- ulang: sesudah bersih, perintah ini tidak menghapus apa-apa.
+delete from public.quiz_questions
+where lesson_id = '11111111-1111-1111-1111-111111111111'
+  and jawaban_benar in ('HALO', 'TERIMA KASIH');
+
 insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan mengepalkan kedua tangan dan menyatukan kedua ujung jempol ke atas membentuk segitiga?', '["A", "B", "C", "D"]', 'A', 'Huruf A memakai dua tangan, kedua ujung jempol bertemu ke atas membentuk segitiga. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan membuka empat jari tangan kanan ke atas dan menekuk jempol menyentuh telapak tangan?', '["A", "B", "C", "D"]', 'B', 'Huruf B: empat jari tegak ke atas, jempol ditekuk menyentuh telapak tangan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan melengkungkan telapak tangan kanan menyerupai huruf C ke arah depan?', '["A", "B", "C", "D"]', 'C', 'Huruf C: telapak tangan melengkung seperti huruf C. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
-  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Isyarat apa yang dibentuk dengan membuka telapak tangan di dekat pelipis lalu melambaikan perlahan ke kanan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'HALO', 'HALO: tangan terbuka di dekat pelipis, lambaikan perlahan ke kanan dengan senyuman. Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
-  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Isyarat apa yang dibentuk dengan menyentuhkan ujung jari tangan kanan ke dagu lalu menggerakkan tangan mendatar ke depan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH: ujung jari menyentuh dagu, lalu tangan bergerak mendatar ke depan dengan ramah. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
+  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Perhatikan gambar isyarat huruf ini. Huruf BISINDO apa yang ditunjukkan?', '["C", "D", "E", "F"]', 'D', 'Huruf D. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
+  ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Lihat gambar bentuk tangan ini. Huruf BISINDO apa yang ditunjukkan?', '["D", "E", "F", "G"]', 'E', 'Huruf E. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
 on conflict (modul, pertanyaan) do nothing;
 
 

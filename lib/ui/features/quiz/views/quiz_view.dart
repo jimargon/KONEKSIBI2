@@ -87,6 +87,10 @@ class _QuizViewState extends State<QuizView> {
       // Kuis harian (lessonId 'daily_quiz_1', bukan UUID) dibuka
       // tanpa lessonId supaya soalnya dari bank soal.
       lessonId: isModuleId ? widget.lessonId : null,
+      // Kuis bab murni soal bab itu (keputusan Azis 17 Desember
+      // 2026): soal bab yang tidak layak tidak diganti soal bab
+      // lain, jumlah soal boleh berkurang apa adanya.
+      chapterQuiz: isModuleId,
     );
     if (mounted) {
       setState(() => _vm = vm);
@@ -212,6 +216,9 @@ class _QuizContentState extends State<_QuizContent> {
 
     final evaluation = PracticeEvaluation(
       id: 'eval_quiz_${DateTime.now().millisecondsSinceEpoch}',
+      // Asal hasil dinyatakan eksplisit: kuis tidak menandai
+      // isyarat selesai dan tidak mengubah persen modul.
+      source: PracticeEvaluationSource.quiz,
       lessonId: widget.lessonId,
       lessonTitle: 'Kuis ${widget.chapterTitle}',
       score: correctCount,

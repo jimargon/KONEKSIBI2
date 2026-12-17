@@ -198,6 +198,7 @@ class PracticeCameraViewModel extends ChangeNotifier {
 
     return PracticeEvaluation(
       id: 'eval_${DateTime.now().millisecondsSinceEpoch}',
+      source: PracticeEvaluationSource.cameraPractice,
       lessonId: lesson.id,
       lessonTitle: lesson.judul,
       score: correctCount,

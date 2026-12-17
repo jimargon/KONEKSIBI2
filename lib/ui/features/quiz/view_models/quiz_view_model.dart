@@ -103,6 +103,7 @@ class QuizViewModel extends ChangeNotifier {
     SupabaseService? supabase,
     String? lessonId,
     String? modul,
+    bool chapterQuiz = false,
   }) async {
     final vm = QuizViewModel();
     if (supabase != null) {
@@ -124,22 +125,29 @@ class QuizViewModel extends ChangeNotifier {
           byLabel[s.label.trim().toUpperCase()] = s;
         }
         final questions = _enrichWithSigns(vm._questions, byLabel);
-        // Buang soal yang tidak bisa dijawab, lalu ganti dengan soal lain
-        // yang punya konten. Isi pengganti diambil dari modul yang sama
-        // dulu, baru dari bank soal lain. Jangan karang deskripsi baru
-        // untuk isyarat yang belum tervalidasi (mis. Angka 6, 9 dan
-        // frasa "Di dekat pelipis"). Satu soal per isyarat: soal kedua
-        // yang menanyakan isyarat yang sama dibuang (lihat
+        // Buang soal yang tidak bisa dijawab. Jangan karang deskripsi
+        // baru untuk isyarat yang belum tervalidasi (mis. Angka 6, 9
+        // dan frasa "Di dekat pelipis"). Satu soal per isyarat: soal
+        // kedua yang menanyakan isyarat yang sama dibuang (lihat
         // _deduplicateBySign) — kalau bank tidak cukup untuk N isyarat
         // berbeda, jumlah soal berkurang secara jujur (mis. kuis harian
         // jadi 6 soal berbeda) daripada mengulang isyarat yang sama.
+        //
+        // KUIS BAB murni soal bab itu (keputusan Azis 17 Desember
+        // 2026): soal bab yang terbuang TIDAK diganti soal bab lain,
+        // jadi kuis Angka yang soalnya belum layak tinggal 1 soal
+        // angka — jujur apa adanya, bukan 1 angka + 4 soal bab lain
+        // seperti sebelumnya. Soal pengganti dari bank soal hanya
+        // untuk kuis harian (chapterQuiz false), yang memang
+        // campuran semua kategori. Bila soal bab yang layak habis,
+        // layar kuis menampilkan keadaan kosong yang sudah ada.
         final answerable =
             _deduplicateBySign(questions.where(_isAnswerable).toList());
         final usedSignWords = answerable
             .map((q) => q.signWord.trim().toUpperCase())
             .toSet();
         final dropped = questions.length - answerable.length;
-        if (dropped > 0) {
+        if (dropped > 0 && !chapterQuiz) {
           final usedIds = answerable.map((q) => q.id).toSet();
           final allRows = await supabase.getQuizQuestions();
           // Modul yang sama dulu, baru modul lain.

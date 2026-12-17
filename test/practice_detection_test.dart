@@ -160,6 +160,7 @@ void main() {
   group('PracticeResultViewModel Tests', () {
     test('Marks lesson completed if accuracy >= 70%', () async {
       const evaluation = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'eval_1',
         lessonId: 'l_test_practice',
         lessonTitle: 'Latihan Kamera Gerakan Salam',
@@ -247,6 +248,7 @@ void main() {
 
     testWidgets('PracticeResultView (Layar 8) renders donut score, metric trio, and items', (tester) async {
       const evaluation = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'eval_full',
         lessonId: 'l_test_practice',
         lessonTitle: 'Latihan Kamera Gerakan Salam',

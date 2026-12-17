@@ -333,6 +333,7 @@ void main() {
     test('PracticeEvaluation accuracyPercentage calculates correctly and clamps between 0-100', () {
       // Normal case: correctCount = 3, totalQuestions = 5 -> 60%
       const eval1 = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'e1',
         lessonId: 'l1',
         lessonTitle: 'Test',
@@ -352,6 +353,7 @@ void main() {
 
       // Legacy/buggy input: score was 60 (out of 100), totalQuestions = 5, correctCount = 3 -> must be 60.0, NOT 1200%
       const eval2 = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'e2',
         lessonId: 'l1',
         lessonTitle: 'Test',
@@ -371,6 +373,7 @@ void main() {
 
       // Edge case: totalQuestions = 0 -> must return 0.0 without crash
       const eval3 = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'e3',
         lessonId: 'l1',
         lessonTitle: 'Test',
@@ -392,6 +395,7 @@ void main() {
 
     testWidgets('PracticeResultView displays correct score ratio and percentage without overflow', (tester) async {
       final eval = const PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'eval_view',
         lessonId: 'l1',
         lessonTitle: 'Bab 1',
@@ -564,6 +568,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       const eval = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'eval_btn_test',
         lessonId: 'l1',
         lessonTitle: 'Uji Tombol',
@@ -628,6 +633,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       const eval = PracticeEvaluation(
+        source: PracticeEvaluationSource.cameraPractice,
         id: 'eval_btn_large',
         lessonId: 'l1',
         lessonTitle: 'Uji Tombol Besar',

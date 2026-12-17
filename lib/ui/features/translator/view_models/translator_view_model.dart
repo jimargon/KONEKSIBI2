@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isyarat/data/services/gesture_detection_service.dart';
-import 'package:isyarat/domain/models/translation_history_item.dart';
 
 class TranslatorViewModel extends ChangeNotifier {
   final GestureDetectionService _gestureDetectionService;
@@ -26,16 +25,13 @@ class TranslatorViewModel extends ChangeNotifier {
   String _currentContextSentence =
       'Arahkan kamera untuk mendeteksi isyarat baru.';
   double _currentConfidence = 0.0;
-  final List<TranslationHistoryItem> _history = [];
 
   StreamSubscription? _detectionSubscription;
 
   TranslatorViewModel({
     GestureDetectionService? gestureDetectionService,
   }) : _gestureDetectionService =
-            gestureDetectionService ?? GestureDetectionService() {
-    _populateInitialHistory();
-  }
+            gestureDetectionService ?? GestureDetectionService();
 
   GestureDetectionService get gestureService => _gestureDetectionService;
   CameraDetectionState get cameraState => _gestureDetectionService.state;
@@ -89,15 +85,6 @@ class TranslatorViewModel extends ChangeNotifier {
   String get currentWord => _currentWord;
   String get currentContextSentence => _currentContextSentence;
   double get currentConfidence => _currentConfidence;
-  List<TranslationHistoryItem> get history => List.unmodifiable(_history);
-
-  void _populateInitialHistory() {
-    // Riwayat dikosongkan dengan sengaja: tidak ada riwayat palsu.
-    // Sebelumnya file ini mengisi riwayat HALO / NAMA SAYA / SENANG BERTEMU
-    // dengan confidence palsu 0.88-0.95, padahal belum ada deteksi sama sekali.
-    // Riwayat hanya terisi dari deteksi lewat addCurrentToHistory().
-  }
-
   void startSession() {
     _isCameraActive = true;
     _cameraErrorMessage = null;
@@ -244,23 +231,9 @@ class TranslatorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearHistory() {
-    _history.clear();
-    notifyListeners();
-  }
-
-  void addCurrentToHistory() {
-    if (_currentWord.isEmpty || _currentWord == '...') return;
-    final item = TranslationHistoryItem(
-      id: 'hist_${DateTime.now().millisecondsSinceEpoch}',
-      word: _currentWord,
-      contextSentence: _currentContextSentence,
-      confidence: _currentConfidence,
-      timestamp: DateTime.now(),
-    );
-    _history.insert(0, item);
-    notifyListeners();
-  }
+  // Riwayat terjemahan dihapus (17 Desember 2026): tabel
+  // translation_history dihapus atas keputusan Azis, dan daftar
+  // riwayat sesi di halaman Penerjemah ikut dihilangkan.
 
   Future<void> copyText(BuildContext context, String text) async {
     await Clipboard.setData(ClipboardData(text: text));

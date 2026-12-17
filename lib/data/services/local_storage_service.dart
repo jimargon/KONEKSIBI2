@@ -36,16 +36,6 @@ class LocalStorageService {
 
   String get _completedSignsKey => _perUserKey(_keyCompletedSigns);
 
-  /// Tulis ulang seluruh daftar pelajaran selesai akun yang
-  /// sedang login. Dipakai saat masuk/daftar untuk menyelaraskan
-  /// cache lokal dengan tabel user_progress di Supabase.
-  Future<bool> replaceCompletedLessonIds(Set<String> ids) async {
-    return await _prefs.setStringList(
-      _completedLessonsKey,
-      ids.toList(),
-    );
-  }
-
   // --- Onboarding ---
 
   bool get hasSeenOnboarding => _prefs.getBool(_keyHasSeenOnboarding) ?? false;
@@ -120,7 +110,13 @@ class LocalStorageService {
     }
   }
 
-  // --- Progres & Pelajaran Selesai ---
+  // --- Pelajaran Selesai (cache lokal lama) ---
+  // Daftar modul yang pernah selesai penuh di perangkat ini. Sejak
+  // 17 Desember 2026 persen modul murni dihitung dari isyarat yang
+  // ditandai selesai (user_sign_progress); daftar ini hanya pengaman
+  // tampilan untuk modul lama yang selesai sebelum ada progres per
+  // isyarat, supaya persennya tidak tiba-tiba jatuh ke 0 sebelum
+  // baris per isyaratnya ada (backfill SQL).
 
   Future<bool> markLessonCompleted(String lessonId) async {
     final completed = getCompletedLessonIds();

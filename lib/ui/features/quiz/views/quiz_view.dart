@@ -4,9 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:isyarat/data/models/lesson_dto.dart';
-import 'package:isyarat/data/models/quiz_result_dto.dart';
-import 'package:isyarat/data/repositories/lesson_repository.dart';
-import 'package:isyarat/data/services/profile_sync.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
@@ -87,12 +84,9 @@ class _QuizViewState extends State<QuizView> {
     final isModuleId = widget.lessonId.contains('-');
     final vm = await QuizViewModel.fromDatabase(
       supabase: supabase,
-      lessonId: isModuleId ? widget.lessonId : null,
       // Kuis harian (lessonId 'daily_quiz_1', bukan UUID) dibuka
-      // tanpa lessonId supaya soalnya dari bank soal — tapi tandai
-      // sebagai kuis harian supaya view model bisa mendeteksi
-      // pengulangan latihan sejak kuis dimuat (ronde 10).
-      isDailyQuiz: widget.lessonId == 'daily_quiz_1',
+      // tanpa lessonId supaya soalnya dari bank soal.
+      lessonId: isModuleId ? widget.lessonId : null,
     );
     if (mounted) {
       setState(() => _vm = vm);
@@ -182,89 +176,21 @@ class _QuizContentState extends State<_QuizContent> {
     super.dispose();
   }
 
-  /// Selesai kuis: simpan hasil ke database (quiz_results) dan progres
-  /// modul, lalu BERI TAHU semua layar (Profil, Belajar, Beranda)
-  /// supaya angkanya langsung berubah tanpa perlu pindah halaman atau
-  /// login ulang. (Redesain: tanpa XP, streak, dan lencana.)
-  ///
-  /// Setiap langkah punya try/catch sendiri: sebelumnya satu try/catch
-  /// besar membuat satu langkah gagal ikut menggagalkan langkah lain
-  /// (mis. hasil kuis dan progres modul). Tombol hasil juga dikunci
-  /// selama menyimpan.
   /// Selesai kuis: langsung pindah ke layar hasil dengan skor yang
-  /// dihitung lokal, lalu simpan ke Supabase DI BELAKANG LAYAR
-  /// (tanpa await). Sebelumnya semua simpan (~20-25 kali bolak-balik
-  /// berurutan ke database) ditunggu dulu sebelum pindah, sehingga
-  /// layar hasil baru muncul setelah "Menyimpan hasil..." ~15 detik.
-  ///
-  /// Urutan baru:
-  /// 1. Cek apakah kuis harian ini pengulangan hari ini (latihan):
-  ///    pengulangan tidak menyimpan baris hasil kuis baru.
-  /// 2. Langsung pindah ke layar hasil dengan skor lokal itu.
-  /// 3. Simpan (hasil kuis + progres modul) jalan di belakang layar;
-  ///    kegagalan dicatat di log. Layar Profil / Belajar / Beranda
-  ///    memuat ulang dari database setelah simpan selesai.
-  ///
-  /// Catatan jujur: karena simpan jalan setelah pindah layar, layar
-  /// hasil menampilkan skor lokal (optimistis). Kalau simpan di
-  /// belakang gagal, log mencatatnya dan kartu kuis harian di Beranda
-  /// tetap menampilkan skor lama yang benar.
+  /// dihitung lokal. Hasil kuis TIDAK disimpan lagi (17 Desember
+  /// 2026, tabel quiz_results dihapus atas keputusan Azis): skor
+  /// hanya tampil di layar hasil sesi ini, tidak ada status "sudah
+  /// selesai hari ini" dan tidak ada catatan skor lama. Persen modul
+  /// juga tidak diubah kuis — murni dari isyarat yang ditandai
+  /// selesai (user_sign_progress).
   Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
     if (_isFinishing) return;
     setState(() => _isFinishing = true);
 
-    SupabaseService? supabase;
-    try {
-      supabase = context.read<SupabaseService>();
-    } catch (_) {}
-    LessonRepository? lessonRepo;
-    try {
-      lessonRepo = context.read<LessonRepository>();
-    } catch (_) {}
     final correctCount = vm.correctCount;
     final wrongCount = vm.wrongCount;
     final totalSoal = vm.questions.length;
     final elapsedSeconds = vm.elapsedSeconds;
-    // Apakah kuis harian ini pengulangan di hari yang sama (latihan,
-    // bukan pengerjaan pertama hari ini)?
-    bool isDailyPracticeRepeat = false;
-
-    if (supabase != null && widget.lessonId == 'daily_quiz_1') {
-      try {
-        final priorResults = await supabase.getQuizResults();
-        final now = DateTime.now();
-        isDailyPracticeRepeat = priorResults.any((r) {
-          // Kuis harian dikenali dari quiz_id (lihat SupabaseService:
-          // lesson_id hasil kuis harian adalah UUID baris lesson
-          // "Kuis Harian", quiz_id-nya 'daily_quiz_1').
-          if (r.quizId != 'daily_quiz_1' &&
-              r.lessonId != 'daily_quiz_1') {
-            return false;
-          }
-          final when = DateTime.tryParse(r.waktu);
-          if (when == null) return false;
-          final local = when.toLocal();
-          return local.year == now.year &&
-              local.month == now.month &&
-              local.day == now.day;
-        });
-      } catch (_) {}
-    }
-
-    // Simpan di belakang layar (jangan ditunggu): layar hasil
-    // langsung muncul di bawah.
-    unawaited(
-      _saveQuizInBackground(
-        supabase: supabase,
-        lessonRepo: lessonRepo,
-        lessonId: widget.lessonId,
-        correctCount: correctCount,
-        wrongCount: wrongCount,
-        totalSoal: totalSoal,
-        isDailyPracticeRepeat: isDailyPracticeRepeat,
-      ),
-    );
-    if (!mounted) return;
 
     final scorePercentage = totalSoal == 0
         ? 0
@@ -298,7 +224,6 @@ class _QuizContentState extends State<_QuizContent> {
           ? 'Pemahaman kosakata BISINDO Anda sangat solid! Anda siap lanjut ke materi tingkat berikutnya.'
           : 'Perbanyak latihan bentuk tangan dan ritme gerakan untuk memperkuat akurasi pengenalan.',
       recommendationSign: recommendationSign,
-      isPracticeRepeat: isDailyPracticeRepeat,
       items: vm.questions.asMap().entries.map((entry) {
         final idx = entry.key;
         final q = entry.value;
@@ -347,66 +272,6 @@ class _QuizContentState extends State<_QuizContent> {
             FadeTransition(opacity: animation, child: child),
       ),
     );
-  }
-
-  /// Simpan hasil kuis ke Supabase DI BELAKANG LAYAR (dipanggil tanpa
-  /// await dari _finishQuiz, setelah pindah ke layar hasil). Setiap
-  /// langkah punya try/catch sendiri + log supaya satu langkah gagal
-  /// tidak menggagalkan yang lain dan tidak diam-diam. Setelah selesai,
-  /// semua layar diberi tahu (ProfileSync) supaya angkanya dimuat ulang
-  /// dari database. Fungsi ini tidak memakai BuildContext / mounted —
-  /// aman jalan setelah halaman kuis ditinggalkan.
-  static Future<void> _saveQuizInBackground({
-    required SupabaseService? supabase,
-    required LessonRepository? lessonRepo,
-    required String lessonId,
-    required int correctCount,
-    required int wrongCount,
-    required int totalSoal,
-    // True kalau kuis ini pengulangan latihan kuis harian (bukan
-    // pengerjaan pertama hari ini).
-    bool isDailyPracticeRepeat = false,
-  }) async {
-    if (supabase == null) return;
-
-    // 1. Hasil kuis. Pengulangan latihan TIDAK menyimpan baris hasil
-    //    kuis baru (ronde 10): baris pengerjaan pertama hari ini sudah
-    //    mewakili kuis harian hari ini (kartu Beranda membacanya).
-    //    Skor latihan tetap tampil di layar hasil (dihitung lokal di
-    //    _finishQuiz).
-    if (!isDailyPracticeRepeat) {
-      try {
-        await supabase.saveQuizResult(
-          QuizResultDto(
-            id: '',
-            lessonId: lessonId,
-            skor: correctCount,
-            totalSoal: totalSoal,
-            waktu: DateTime.now().toIso8601String(),
-            jawabanBenar: correctCount,
-            jawabanSalah: wrongCount,
-            quizId: lessonId.isEmpty ? null : lessonId,
-          ),
-        );
-      } catch (e) {
-        debugPrint('Simpan hasil kuis di belakang layar gagal: $e');
-      }
-    }
-
-    // 2. Progres modul TIDAK diubah kuis (17 Desember 2026).
-    // Persen modul sekarang murni dari isyarat yang ditandai selesai
-    // (user_sign_progress). Sebelumnya nilai kuis ditulis jadi
-    // persen modul, jadi kuis 5/5 langsung membuat modul 100% walau
-    // belum ada isyarat yang ditandai — dan bisa menimpa hitungan
-    // per isyarat. Hasil kuis tetap tersimpan di quiz_results (poin
-    // 1 di atas) dan tampil sebagai skor.
-
-    // 3. Beri tahu semua layar: Profil, Belajar, dan Beranda
-    //    memuat ulang dari Supabase sekarang juga.
-    try {
-      lessonRepo?.invalidateProgress(lessonId);
-    } catch (_) {}
-    ProfileSync.notifyChanged();
   }
 
   void _confirmExit(BuildContext context) {
@@ -565,14 +430,10 @@ class _QuizContentState extends State<_QuizContent> {
                         Text('Aturan Kuis'),
                       ],
                     ),
-                    content: Text(
-                      vm.isPractice
-                          ? '• Anda memiliki 3 kesempatan (nyawa).\n'
-                              '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
-                              '• Kuis berakhir jika kesempatan habis.'
-                          : '• Anda memiliki 3 kesempatan (nyawa).\n'
-                              '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
-                              '• Kuis berakhir jika kesempatan habis.',
+                    content: const Text(
+                      '• Anda memiliki 3 kesempatan (nyawa).\n'
+                      '• Setiap jawaban salah mengurangi 1 kesempatan.\n'
+                      '• Kuis berakhir jika kesempatan habis.',
                     ),
                     actions: [
                       TextButton(
@@ -604,12 +465,10 @@ class _QuizContentState extends State<_QuizContent> {
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
-          // Pill skor — saat latihan, pill menampilkan "Latihan".
-          // (Redesain: tanpa XP.)
+          // Pill skor jawaban benar sejauh ini. (Redesain: tanpa XP.
+          // Hasil kuis tidak disimpan lagi sejak 17 Desember 2026.)
           Tooltip(
-            message: vm.isPractice
-                ? 'Kuis latihan — pengulangan kuis harian hari ini'
-                : 'Jawaban benar sejauh ini',
+            message: 'Jawaban benar sejauh ini',
             child: Container(
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -619,14 +478,14 @@ class _QuizContentState extends State<_QuizContent> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    vm.isPractice ? Icons.replay : Icons.check_circle,
+                  const Icon(
+                    Icons.check_circle,
                     color: AppColors.secondaryDeep,
                     size: 16,
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    vm.isPractice ? 'Latihan' : 'Skor ${vm.correctCount}',
+                    'Skor ${vm.correctCount}',
                     style: AppTypography.labelSm.copyWith(
                       color: AppColors.secondaryDeep,
                       fontWeight: FontWeight.bold,

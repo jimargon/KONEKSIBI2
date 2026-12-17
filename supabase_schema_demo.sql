@@ -3,9 +3,12 @@
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
 -- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026)
--- + PROGRES PER ISYARAT (17 Desember 2026):
--- 8 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
--- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark. Semua data aplikasi ada di database, bukan lagi ditulis
+-- + PROGRES PER ISYARAT (17 Desember 2026)
+-- + HAPUS 3 TABEL (17 Desember 2026, keputusan Azis):
+-- 5 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
+-- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark, dan
+-- tanpa tabel user_progress, translation_history, quiz_results
+-- (ketiganya dihapus — lihat PERINGATAN di bawah). Semua data aplikasi ada di database, bukan lagi ditulis
 -- di dalam kode aplikasi.
 -- ==============================================================================
 --
@@ -14,21 +17,19 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek 8 tabel: profiles, lessons, signs,
---    quiz_results, quiz_questions, translation_history, user_progress,
---    user_sign_progress.
+-- 5. Buka "Table Editor" dan cek 5 tabel: profiles, lessons, signs,
+--    quiz_questions, user_sign_progress.
 --
--- FILE INI SUDAH DIJALANKAN Azis berkali-kali (terakhir 17 Desember 2026).
--- Versi PROGRES PER ISYARAT (17 Desember 2026) WAJIB dijalankan ulang
--- supaya tabel baru user_sign_progress dibuat dan progres modul lama
--- yang sudah selesai dipindahkan jadi progres per isyarat (backfill,
--- lihat bagian tabel 8 di bawah). Versi TANPA BOOKMARK juga wajib
--- dijalankan ulang supaya tabel bookmarks ikut terhapus (lihat
--- PERINGATAN di bawah). Atau jalankan HANYA bagian
+-- FILE INI SUDAH DIJALANKAN Azis berkali-kali.
+-- Versi ini WAJIB dijalankan ulang SATU KALI: membuat tabel
+-- user_sign_progress, memindahkan progres modul lama yang sudah
+-- selesai jadi progres per isyarat (backfill, lihat bagian tabel 5
+-- di bawah), lalu menghapus 3 tabel (user_progress,
+-- translation_history, quiz_results) dan tabel bookmarks lama.
+-- Aman dijalankan ulang dari keadaan apa pun: database 7 tabel lama,
+-- 8 tabel, maupun yang sudah 5 tabel. Atau jalankan HANYA bagian
 -- UPDATE LINK STORAGE di akhir file, supaya link lama diganti jadi link
--- Supabase Storage. Tabel quiz_results, translation_history, dan
--- user_progress masih kosong sampai ada pengguna yang daftar,
--- mengerjakan kuis, atau menerjemahkan — itu normal.
+-- Supabase Storage.
 
 -- PERINGATAN REDESAIN (10 Desember 2026) — BACA DULU SEBELUM KLIK RUN:
 -- Menjalankan ulang file ini MENGHAPUS data lama berikut (itu memang
@@ -40,9 +41,17 @@
 --   * fungsi tambah_xp, hitung_level_dari_xp, dan trigger
 --     perbarui_level_profiles,
 --   * tabel bookmarks beserta semua isinya (fitur bookmark dihapus
---     12 Desember 2026 atas keputusan Azis).
--- Data lain (akun, modul, isyarat, hasil kuis, riwayat terjemahan,
--- progres modul) TIDAK dihapus. Seed di bawah memakai
+--     12 Desember 2026 atas keputusan Azis),
+--   * tabel user_progress, translation_history, dan quiz_results
+--     beserta semua isinya (dihapus 17 Desember 2026 atas keputusan
+--     Azis: persen modul murni dari user_sign_progress, riwayat
+--     terjemahan tidak disimpan lagi, hasil kuis tidak disimpan lagi
+--     — tidak ada status "sudah selesai hari ini" dan tidak ada
+--     catatan skor lama). Backfill progres modul lama ke
+--     user_sign_progress berjalan SEBELUM user_progress dihapus,
+--     jadi progres belajar tidak hilang.
+-- Data lain (akun, modul, isyarat, soal kuis, progres per isyarat)
+-- TIDAK dihapus. Seed di bawah memakai
 -- ON CONFLICT DO NOTHING / DO UPDATE, jadi data yang sudah ada tidak
 -- jadi ganda. Bagian lain file ini memakai CREATE TABLE IF NOT EXISTS
 -- dan ADD COLUMN IF NOT EXISTS, jadi aman dijalankan ulang.
@@ -215,28 +224,7 @@ alter table public.signs add column if not exists video_url text;
 alter table public.signs alter column gambar_url drop not null;
 
 -- ==============================================================================
--- 4. TABEL quiz_results — hasil kuis tiap pengguna
---    Kolom lesson_id tetap wajib (not null) seperti skema lama: isi dengan
---    id lesson dari modul kuisnya. Kolom baru: quiz_id (nama kuis, misal
---    'kuis-abjad'), jawaban_benar, dan jawaban_salah.
---    REDESAIN (10 Des 2026): hasil kuis hanya skor — skor, total_soal,
---    jawaban_benar, jawaban_salah. Tanpa XP, tanpa level, tanpa lencana.
--- ==============================================================================
-create table if not exists public.quiz_results (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  lesson_id uuid references public.lessons(id) on delete cascade not null,
-  skor integer not null default 0,
-  total_soal integer not null default 0,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
-alter table public.quiz_results add column if not exists quiz_id text;
-alter table public.quiz_results add column if not exists jawaban_benar integer not null default 0;
-alter table public.quiz_results add column if not exists jawaban_salah integer not null default 0;
-
--- ==============================================================================
--- 5. TABEL quiz_questions — bank soal kuis (BARU)
+-- 4. TABEL quiz_questions — bank soal kuis
 --    Satu bank soal dipakai untuk kuis modul dan kuis harian, supaya
 --    soalnya tidak diulang-ulang di dua tempat.
 --    pilihan_jawaban: array JSON, contoh: ["A", "B", "C", "D"]
@@ -257,41 +245,15 @@ create table if not exists public.quiz_questions (
 );
 
 -- ==============================================================================
--- 6. TABEL translation_history — riwayat Penerjemah tiap pengguna (BARU)
---    Riwayat tersimpan per pengguna, jadi tidak hilang waktu aplikasi
---    ditutup, dan bisa dibuka lagi di HP lain.
--- ==============================================================================
-create table if not exists public.translation_history (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  teks_asli text,
-  teks_hasil text not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 7. TABEL user_progress — progres belajar tiap pengguna (BARU)
---     Satu baris = satu pengguna + satu modul. persen 0-100.
--- ==============================================================================
-create table if not exists public.user_progress (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid references auth.users(id) on delete cascade not null,
-  lesson_id uuid references public.lessons(id) on delete cascade not null,
-  persen integer not null default 0,
-  selesai boolean not null default false,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- ==============================================================================
--- 8. TABEL user_sign_progress — progres per isyarat (17 Desember 2026)
+-- 5. TABEL user_sign_progress — progres per isyarat (17 Desember 2026)
 --     Satu baris = satu pengguna + satu isyarat yang sudah ditandai
 --     selesai di halaman pelajaran. Persen modul dihitung aplikasi
 --     dari tabel ini: isyarat selesai / total isyarat modul x 100
 --     (dibulatkan). Contoh: huruf A selesai dari 26 huruf = 4%.
 --     Sebelumnya tombol "Tandai Selesai" di halaman satu huruf
 --     langsung membuat seluruh modul 100% — itu yang diperbaiki.
---     user_progress.persen/selesai tetap ada sebagai ringkasan turunan
---     yang disinkronkan aplikasi tiap kali isyarat ditandai/dibatalkan.
+--     Tabel ini satu-satunya sumber persen modul: tabel ringkasan
+--     user_progress dihapus 17 Desember 2026.
 -- ==============================================================================
 create table if not exists public.user_sign_progress (
   user_id uuid references auth.users(id) on delete cascade not null,
@@ -302,16 +264,41 @@ create table if not exists public.user_sign_progress (
 
 -- BACKFILL (17 Desember 2026): modul lama yang sudah selesai
 -- (user_progress.selesai = true) dipindahkan jadi semua isyarat modul
--- itu selesai, supaya progres lama tidak hilang. Aman dijalankan
--- ulang: ON CONFLICT DO NOTHING, baris yang sudah ada tidak digandakan
--- dan tanda selesai per isyarat yang sudah dibatalkan pengguna tidak
--- dihidupkan lagi selama modulnya tidak lagi berstatus selesai.
-insert into public.user_sign_progress (user_id, sign_id)
-select up.user_id, s.id
-from public.user_progress up
-join public.signs s on s.lesson_id = up.lesson_id
-where up.selesai = true
-on conflict (user_id, sign_id) do nothing;
+-- itu selesai, supaya progres lama tidak hilang. Dijaga pengecekan
+-- keberadaan tabel: kalau user_progress sudah terhapus (file ini
+-- sudah pernah dijalankan versi 5 tabel), backfill dilewati tanpa
+-- error. Aman dijalankan ulang: ON CONFLICT DO NOTHING, baris yang
+-- sudah ada tidak digandakan.
+do $$
+begin
+  if to_regclass('public.user_progress') is not null then
+    insert into public.user_sign_progress (user_id, sign_id)
+    select up.user_id, s.id
+    from public.user_progress up
+    join public.signs s on s.lesson_id = up.lesson_id
+    where up.selesai = true
+    on conflict (user_id, sign_id) do nothing;
+  end if;
+end $$;
+
+-- ==============================================================================
+-- HAPUS 3 TABEL (17 Desember 2026, keputusan Azis)
+-- Dijalankan SETELAH backfill di atas, supaya progres modul lama
+-- sempat dipindahkan ke user_sign_progress sebelum user_progress
+-- dihapus. Aman dijalankan ulang: DROP TABLE IF EXISTS.
+--   * user_progress — ringkasan turunan, persen murni dari
+--     user_sign_progress; tidak ada fungsi pengguna yang hilang.
+--   * translation_history — riwayat terjemahan tidak disimpan lagi.
+--   * quiz_results — hasil kuis tidak disimpan lagi; tidak ada
+--     status "sudah selesai hari ini" dan tidak ada catatan skor.
+-- Baris lesson "Kuis Harian" (id 44444444-...) dulu hanya target
+-- foreign key quiz_results; sekarang tidak diperlukan, ikut dihapus.
+-- ==============================================================================
+drop table if exists public.user_progress cascade;
+drop table if exists public.translation_history cascade;
+drop table if exists public.quiz_results cascade;
+delete from public.lessons
+where id = '44444444-4444-4444-4444-444444444444';
 
 -- ==============================================================================
 -- INDEKS ANTI-DUPLIKAT (aman dijalankan ulang)
@@ -322,14 +309,12 @@ create unique index if not exists ux_signs_lesson_label
   on public.signs (lesson_id, label);
 create unique index if not exists ux_quiz_questions_modul_pertanyaan
   on public.quiz_questions (modul, pertanyaan);
-create unique index if not exists ux_user_progress_user_lesson
-  on public.user_progress (user_id, lesson_id);
 
 -- ==============================================================================
 -- KEAMANAN: Row Level Security (RLS)
 -- Aturan sederhana:
--- - profiles, quiz_results, translation_history: pengguna cuma
---   bisa baca/tulis datanya sendiri.
+-- - profiles, user_sign_progress: pengguna cuma bisa baca/tulis
+--   datanya sendiri.
 -- - lessons, signs, quiz_questions: semua pengguna yang sudah login bisa
 --   membaca. Hanya pemilik database (lewat SQL Editor / service role)
 --   yang bisa menambah atau mengubah isinya — aplikasi tidak menulis
@@ -340,10 +325,7 @@ create unique index if not exists ux_user_progress_user_lesson
 alter table public.profiles enable row level security;
 alter table public.lessons enable row level security;
 alter table public.signs enable row level security;
-alter table public.quiz_results enable row level security;
 alter table public.quiz_questions enable row level security;
-alter table public.translation_history enable row level security;
-alter table public.user_progress enable row level security;
 alter table public.user_sign_progress enable row level security;
 
 do $$
@@ -374,47 +356,12 @@ begin
       on public.quiz_questions for select using (auth.role() = 'authenticated');
   end if;
 
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'quiz_results' and policyname = 'Pengguna dapat membaca hasil kuis sendiri') then
-    create policy "Pengguna dapat membaca hasil kuis sendiri"
-      on public.quiz_results for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'quiz_results' and policyname = 'Pengguna dapat menyimpan hasil kuis sendiri') then
-    create policy "Pengguna dapat menyimpan hasil kuis sendiri"
-      on public.quiz_results for insert with check (auth.uid() = user_id);
-  end if;
-
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'translation_history' and policyname = 'Pengguna dapat membaca riwayat terjemahan sendiri') then
-    create policy "Pengguna dapat membaca riwayat terjemahan sendiri"
-      on public.translation_history for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'translation_history' and policyname = 'Pengguna dapat menyimpan riwayat terjemahan sendiri') then
-    create policy "Pengguna dapat menyimpan riwayat terjemahan sendiri"
-      on public.translation_history for insert with check (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'translation_history' and policyname = 'Pengguna dapat menghapus riwayat terjemahan sendiri') then
-    create policy "Pengguna dapat menghapus riwayat terjemahan sendiri"
-      on public.translation_history for delete using (auth.uid() = user_id);
-  end if;
 end $$;
 
--- RLS untuk tabel user_progress (blok kedua, supaya aman dijalankan ulang).
--- REDESAIN (10 Des 2026): policy lencana/notifikasi/pengaturan dihapus
--- bersama tabelnya (lihat blok REDESAIN di atas).
+-- RLS untuk tabel user_sign_progress (blok kedua, supaya aman
+-- dijalankan ulang).
 do $$
 begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat membaca progres sendiri') then
-    create policy "Pengguna dapat membaca progres sendiri"
-      on public.user_progress for select using (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat menyimpan progres sendiri') then
-    create policy "Pengguna dapat menyimpan progres sendiri"
-      on public.user_progress for insert with check (auth.uid() = user_id);
-  end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_progress' and policyname = 'Pengguna dapat memperbarui progres sendiri') then
-    create policy "Pengguna dapat memperbarui progres sendiri"
-      on public.user_progress for update using (auth.uid() = user_id);
-  end if;
-
   -- Progres per isyarat (17 Desember 2026): hanya pemiliknya yang
   -- boleh membaca, menambah (tandai selesai), dan menghapus
   -- (batalkan tanda selesai) barisnya sendiri.
@@ -436,23 +383,15 @@ end $$;
 -- ==============================================================================
 -- SEED DATA AWAL — MODUL (lessons)
 -- 3 modul untuk demo, id tetap sama seperti di supabase_schema.sql yang lama
--- supaya data signs yang sudah ada tetap terhubung. Ditambah 1 baris
--- "Kuis Harian" (bukan modul) sebagai target foreign key hasil kuis harian.
+-- supaya data signs yang sudah ada tetap terhubung. Baris lama
+-- "Kuis Harian" (dulu target foreign key quiz_results) sudah dihapus
+-- di bagian HAPUS 3 TABEL di atas.
 -- ==============================================================================
 insert into public.lessons (id, kategori, judul, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - Z)', 1),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka Dasar (0 - 9)', 2),
-  ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3),
-  ('44444444-4444-4444-4444-444444444444', 'Kuis Harian', 'Kuis Harian', 4)
+  ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3)
 on conflict (id) do nothing;
-
--- Baris "Kuis Harian" di atas BUKAN modul: tidak ada isyarat dan aplikasi
--- menyaringnya dari daftar Belajar (LessonRepository). Baris ini hanya
--- target foreign key quiz_results.lesson_id untuk hasil kuis harian —
--- sebelumnya aplikasi memakai UUID kosong 00000000-... yang tidak ada di
--- tabel ini, jadi INSERT hasil kuis harian selalu gagal dan tidak ada
--- baris kuis harian yang pernah tersimpan. WAJIB menjalankan ulang file
--- ini supaya barisnya ada; tanpa itu kuis harian tetap tidak tersimpan.
 
 -- Perluas judul modul lama ke cakupan penuh (A-Z dan 0-9). Aman dijalankan
 -- ulang; kalau judulnya sudah baru, update ini tidak mengubah apa-apa.
@@ -767,19 +706,17 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
 -- ==============================================================================
 -- SELESAI.
--- Cek di Table Editor proyek isyarat_app (8 tabel, REDESAIN 10 Des 2026
--- + TANPA BOOKMARK 12 Des 2026 + PROGRES PER ISYARAT 17 Des 2026):
---   profiles, lessons, signs, quiz_results, quiz_questions,
---   translation_history, user_progress, user_sign_progress.
+-- Cek di Table Editor proyek isyarat_app (5 tabel, REDESAIN 10 Des 2026
+-- + TANPA BOOKMARK 12 Des 2026 + PROGRES PER ISYARAT dan HAPUS 3 TABEL
+-- 17 Des 2026):
+--   profiles, lessons, signs, quiz_questions, user_sign_progress.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
 -- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
--- Tabel quiz_results, translation_history, dan user_progress masih
--- kosong sampai ada pengguna yang daftar, mengerjakan kuis, atau
--- menerjemahkan — itu normal.
--- File ini SUDAH dijalankan Azis berkali-kali (terakhir 10 Desember 2026,
--- versi REDESAIN). Kalau dijalankan ulang, baca dulu PERINGATAN di atas:
--- tabel/kolom gamifikasi lama dan tabel bookmarks ikut terhapus. Atau jalankan HANYA
+-- File ini SUDAH dijalankan Azis berkali-kali. Kalau dijalankan ulang,
+-- baca dulu PERINGATAN di atas: tabel/kolom gamifikasi lama, tabel
+-- bookmarks, dan 3 tabel (user_progress, translation_history,
+-- quiz_results) ikut terhapus. Atau jalankan HANYA
 -- bagian UPDATE LINK STORAGE di atas, supaya link lama diganti jadi link Storage.
 -- Kalau ada error saat Run, baca pesan errornya: biasanya karena tabel
 -- lama di isyarat_app punya kolom yang beda nama. Jangan hapus tabel
@@ -795,8 +732,8 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 -- yang benar tidak pernah dibuat — dan penulisan ke database diam-diam
 -- ditolak (update mengembalikan sukses tapi 0 baris berubah). Itu salah
 -- satu penyebab XP kuis tidak tersimpan di ronde lalu.
--- Perbaikan: HAPUS dulu policy lama untuk 3 tabel yang ditulis aplikasi
--- (profiles, quiz_results, user_progress), lalu BUAT ULANG tanpa
+-- Perbaikan: HAPUS dulu policy lama untuk tabel yang ditulis aplikasi
+-- (profiles, user_sign_progress), lalu BUAT ULANG tanpa
 -- pengecekan. Aman dijalankan ulang: DROP ... IF EXISTS tidak error
 -- kalau policy-nya memang belum ada.
 -- REDESAIN (10 Des 2026): policy user_badges dihapus (tabelnya dihapus).
@@ -812,23 +749,6 @@ create policy "Pengguna dapat memperbarui profil sendiri"
   on public.profiles for update using (auth.uid() = id);
 create policy "Pengguna dapat menambah profil sendiri"
   on public.profiles for insert with check (auth.uid() = id);
-
-drop policy if exists "Pengguna dapat membaca hasil kuis sendiri" on public.quiz_results;
-drop policy if exists "Pengguna dapat menyimpan hasil kuis sendiri" on public.quiz_results;
-create policy "Pengguna dapat membaca hasil kuis sendiri"
-  on public.quiz_results for select using (auth.uid() = user_id);
-create policy "Pengguna dapat menyimpan hasil kuis sendiri"
-  on public.quiz_results for insert with check (auth.uid() = user_id);
-
-drop policy if exists "Pengguna dapat membaca progres sendiri" on public.user_progress;
-drop policy if exists "Pengguna dapat menyimpan progres sendiri" on public.user_progress;
-drop policy if exists "Pengguna dapat memperbarui progres sendiri" on public.user_progress;
-create policy "Pengguna dapat membaca progres sendiri"
-  on public.user_progress for select using (auth.uid() = user_id);
-create policy "Pengguna dapat menyimpan progres sendiri"
-  on public.user_progress for insert with check (auth.uid() = user_id);
-create policy "Pengguna dapat memperbarui progres sendiri"
-  on public.user_progress for update using (auth.uid() = user_id);
 
 -- Progres per isyarat (17 Desember 2026): sama seperti di atas, hapus
 -- dulu policy lama dengan nama yang sama lalu buat ulang yang benar.

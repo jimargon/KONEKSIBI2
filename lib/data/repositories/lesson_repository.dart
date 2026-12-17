@@ -23,10 +23,12 @@ class LessonRepository {
   Set<String>? _completedSignIdsCache;
   String? _completedSignIdsOwner;
 
-  // Modul lama yang berstatus selesai di user_progress sebelum ada
-  // progres per isyarat. Dipakai hanya selama baris per isyaratnya
-  // belum ada (SQL backfill belum di-run); begitu isyarat modul itu
-  // ditandai/dibatalkan, hitungan per isyarat yang berlaku.
+  // Modul lama yang berstatus selesai penuh sebelum ada progres per
+  // isyarat (dari cache lokal perangkat ini). Dipakai hanya selama
+  // baris per isyaratnya belum ada; begitu isyarat modul itu
+  // ditandai/dibatalkan, hitungan per isyarat yang berlaku. Tabel
+  // user_progress sudah dihapus (17 Desember 2026) — backfill SQL
+  // memindahkan modul selesai lama ke user_sign_progress.
   Set<String> _legacyCompletedLessonIds = {};
 
   LessonRepository({
@@ -46,19 +48,12 @@ class LessonRepository {
   Future<List<Lesson>> getLessons() async {
     // Progres per isyarat (17 Desember 2026): modul dihitung selesai
     // hanya kalau SEMUA isyaratnya ditandai selesai. Status selesai
-    // lama di user_progress tetap dihormati selama baris per
-    // isyaratnya belum ada (backfill SQL belum di-run), supaya
-    // progres lama tidak tiba-tiba hilang.
+    // lama dari cache lokal tetap dihormati selama baris per
+    // isyaratnya belum ada, supaya progres lama tidak tiba-tiba
+    // hilang. (Tabel user_progress sudah dihapus; backfill SQL
+    // memindahkan modul selesai lama ke user_sign_progress.)
     final completedSignIds = await getCompletedSignIds();
     final legacyDone = <String>{...storage.getCompletedLessonIds()};
-    if (supabaseService != null) {
-      try {
-        final progressMap = await supabaseService!.getUserProgress();
-        progressMap.forEach((lessonId, row) {
-          if (row['selesai'] == true) legacyDone.add(lessonId);
-        });
-      } catch (_) {}
-    }
     _legacyCompletedLessonIds = legacyDone;
     List<LessonDto> dtos = [];
 
@@ -93,14 +88,8 @@ class LessonRepository {
     final lessons = await _enrichLessonSigns(
       dtos.map((dto) => dto.toDomain()).toList(),
     );
-    // Baris lesson "Kuis Harian" hanya target foreign key untuk
-    // hasil kuis harian (quiz_results.lesson_id) — bukan modul, jadi
-    // jangan tampilkan sebagai kartu modul di Belajar.
-    final modules = lessons
-        .where((l) => l.kategori.toLowerCase() != 'kuis harian')
-        .toList();
     return _deduplicateLessons(
-      _sortSignsByLabel(modules),
+      _sortSignsByLabel(lessons),
       completedSignIds,
       legacyDone,
     );
@@ -284,8 +273,7 @@ class LessonRepository {
 
   /// Tandai/batalkan satu isyarat selesai (toggle, 17 Desember 2026).
   /// Mengembalikan keadaan barunya (true = selesai). Persen modul =
-  /// isyarat selesai / total isyarat modul; ringkasan turunan di
-  /// user_progress ikut disinkronkan, dan semua layar diberi tahu
+  /// isyarat selesai / total isyarat modul, dan semua layar diberi tahu
   /// lewat ProfileSync supaya persen langsung berubah tanpa muat
   /// ulang (sebelumnya Beranda/Profil tetap 0% sampai reload karena
   /// tombol lama tidak mengirim sinyal ini).
@@ -365,12 +353,13 @@ class LessonRepository {
       }
     }
 
-    // Sinkronkan ringkasan turunan user_progress + cache modul
-    // selesai, supaya semua pembaca lama tetap konsisten.
+    // Cache lokal modul selesai penuh ikut diselaraskan (pengaman
+    // tampilan modul lama). Persen sendiri selalu dihitung dari
+    // isyarat yang ditandai selesai — tidak ada lagi ringkasan
+    // turunan di database (tabel user_progress dihapus).
     final total = lesson.signs.length;
     final doneCount =
         lesson.signs.where((s) => ids.contains(s.id)).length;
-    final persen = total > 0 ? ((doneCount / total) * 100).round() : 0;
     final moduleDone = total > 0 && doneCount == total;
     if (moduleDone) {
       _legacyCompletedLessonIds.add(lesson.id);
@@ -378,15 +367,6 @@ class LessonRepository {
     } else {
       _legacyCompletedLessonIds.remove(lesson.id);
       await storage.removeCompletedLessonId(lesson.id);
-    }
-    if (supabaseService != null) {
-      try {
-        await supabaseService!.saveUserProgress(
-          lessonId: lesson.id,
-          persen: persen,
-          selesai: moduleDone,
-        );
-      } catch (_) {}
     }
     ProfileSync.notifyChanged();
   }
@@ -442,8 +422,5 @@ class LessonRepository {
     };
   }
 
-  Set<String> getCompletedLessonIds() {
-    return storage.getCompletedLessonIds();
-  }
 }
 

@@ -18,15 +18,6 @@ class QuizViewModel extends ChangeNotifier {
   bool _hasQuestions = false;
   final DateTime _startedAt = DateTime.now();
 
-  /// True kalau kuis ini pengulangan kuis harian di hari yang sama
-  /// (latihan): skor tetap dihitung, tapi tidak disimpan sebagai
-  /// pengerjaan baru. Ditentukan saat kuis dimuat dari riwayat hasil
-  /// kuis hari ini (lihat fromDatabase).
-  bool _isPractice = false;
-
-  /// Apakah kuis ini latihan (pengulangan kuis harian hari ini).
-  bool get isPractice => _isPractice;
-
   /// Durasi kuis sebenarnya (detik), sejak kuis dibuka.
   int get elapsedSeconds => DateTime.now().difference(_startedAt).inSeconds;
 
@@ -112,9 +103,6 @@ class QuizViewModel extends ChangeNotifier {
     SupabaseService? supabase,
     String? lessonId,
     String? modul,
-    // True kalau yang dibuka kuis harian (bukan kuis modul): dipakai
-    // untuk mendeteksi pengulangan latihan sejak kuis dimuat.
-    bool isDailyQuiz = false,
   }) async {
     final vm = QuizViewModel();
     if (supabase != null) {
@@ -186,28 +174,6 @@ class QuizViewModel extends ChangeNotifier {
         // kali kuis dibuka — sebelumnya urutan soal = urutan baris DB.
         answerable.shuffle();
         vm._questions = answerable;
-      } catch (_) {}
-    }
-    // Kuis harian: apakah ini pengulangan di hari yang sama (latihan)?
-    // Dicek di sini (saat kuis dimuat), bukan di akhir, supaya pill
-    // di atas sudah benar sejak soal pertama. Pengecekan di akhir kuis
-    // (_finishQuiz) tetap ada sebagai pengaman.
-    if (isDailyQuiz && supabase != null) {
-      try {
-        final prior = await supabase.getQuizResults();
-        final now = DateTime.now();
-        vm._isPractice = prior.any((r) {
-          if (r.quizId != 'daily_quiz_1' &&
-              r.lessonId != 'daily_quiz_1') {
-            return false;
-          }
-          final when = DateTime.tryParse(r.waktu);
-          if (when == null) return false;
-          final local = when.toLocal();
-          return local.year == now.year &&
-              local.month == now.month &&
-              local.day == now.day;
-        });
       } catch (_) {}
     }
     vm._hasQuestions = vm._questions.isNotEmpty;

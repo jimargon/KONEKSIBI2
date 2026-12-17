@@ -86,36 +86,6 @@ class _PracticeResultContent extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Pengulangan kuis harian di hari yang sama adalah
-                    // latihan: skor latihan tidak disimpan sebagai
-                    // pengerjaan baru. Tulis jujur di layar hasil.
-                    if (eval.isPracticeRepeat) ...[
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(AppRadius.card),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.info_outline,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Latihan: kuis harian hari ini sudah kamu selesaikan sebelumnya, jadi ini hanya latihan. Skor latihan tidak disimpan.',
-                                style: AppTypography.bodyMd.copyWith(
-                                  color: AppColors.onSurface,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
                     // 1. Celebration Hero Card
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.lg),

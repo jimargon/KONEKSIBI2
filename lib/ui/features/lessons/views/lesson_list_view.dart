@@ -520,14 +520,10 @@ class _LessonListViewState extends State<LessonListView> {
 
   Widget _buildDailyQuizChallengeCard(
       BuildContext context, LessonListViewModel viewModel) {
-    // Status jujur kuis harian hari ini (ronde 8): kalau sudah
-    // dikerjakan hari ini, kartu menampilkan skornya dan tombolnya
-    // jadi "Latihan Lagi" — bukan berpura-pura itu percobaan pertama.
-    // Pengulangan di hari yang sama adalah latihan; catatan itu
-    // ditulis di bawah tombol.
-    final doneToday = viewModel.hasDoneDailyQuizToday;
-    final todayScore = viewModel.dailyQuizTodayScore ?? 0;
-    final todayTotal = viewModel.dailyQuizTodayTotal ?? 0;
+    // Hasil kuis tidak disimpan lagi (17 Desember 2026, tabel
+    // quiz_results dihapus): kartu ini tidak lagi menampilkan status
+    // "sudah selesai hari ini" — kuis harian bisa diulang kapan saja
+    // dan skornya tampil di layar hasil sesi itu.
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -625,56 +621,16 @@ class _LessonListViewState extends State<LessonListView> {
               ),
             ],
           ),
-          if (doneToday)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: 8,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    size: 18,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Sudah selesai hari ini \u2022 Skor $todayScore/$todayTotal',
-                      style: AppTypography.labelMd.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              icon: Icon(
-                doneToday
-                    ? Icons.replay_rounded
-                    : Icons.play_circle_fill_rounded,
+              icon: const Icon(
+                Icons.play_circle_fill_rounded,
                 size: 20,
               ),
               label: Text(
-                // Selama status hari ini belum dimuat, jangan tulis
-                // "Mulai Kuis Sekarang" (nilai awal) — tombol
-                // dinonaktifkan dengan label "Memuat…" sampai data tiba.
-                !viewModel.headerLoaded
-                    ? 'Memuat…'
-                    : doneToday
-                        ? 'Latihan Lagi'
-                        : 'Mulai Kuis Sekarang',
+                'Mulai Kuis Sekarang',
                 style: AppTypography.labelMd.copyWith(
                   fontWeight: FontWeight.bold,
                   color: AppColors.onSecondary,
@@ -689,41 +645,18 @@ class _LessonListViewState extends State<LessonListView> {
                 ),
                 elevation: 0,
               ),
-              onPressed: !viewModel.headerLoaded
-                  ? null
-                  : () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const QuizView(
-                            chapterTitle: 'Tantangan Harian',
-                            lessonId: 'daily_quiz_1',
-                          ),
-                        ),
-                      );
-                    },
-            ),
-          ),
-          if (doneToday) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                const Icon(
-                  Icons.info_outline,
-                  size: 14,
-                  color: AppColors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Pengulangan hari ini adalah latihan.',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.onSurfaceVariant,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const QuizView(
+                      chapterTitle: 'Tantangan Harian',
+                      lessonId: 'daily_quiz_1',
                     ),
                   ),
-                ),
-              ],
+                );
+              },
             ),
-          ],
+          ),
         ],
       ),
     );

@@ -37,12 +37,6 @@ class PracticeEvaluation {
   final String aiRecommendation;
   final String recommendationSign;
   final List<SignEvaluationItem> items;
-  /// True kalau kuis harian ini pengulangan di hari yang sama (latihan):
-  /// skor latihan tidak disimpan sebagai pengerjaan baru. Layar hasil
-  /// menampilkan catatan ini supaya tidak berpura-pura itu pengerjaan
-  /// pertama hari ini.
-  final bool isPracticeRepeat;
-
   const PracticeEvaluation({
     required this.id,
     required this.lessonId,
@@ -56,7 +50,6 @@ class PracticeEvaluation {
     required this.aiRecommendation,
     required this.recommendationSign,
     required this.items,
-    this.isPracticeRepeat = false,
   });
 
   double get accuracyPercentage {

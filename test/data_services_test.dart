@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isyarat/data/models/lesson_dto.dart';
-import 'package:isyarat/data/models/quiz_result_dto.dart';
 import 'package:isyarat/data/models/sign_dto.dart';
 import 'package:isyarat/data/models/user_dto.dart';
 import 'package:isyarat/data/services/api_client.dart';
@@ -60,19 +59,6 @@ void main() {
       expect(backToDto.signs.first.label, 'A');
     });
 
-    test('QuizResultDto calculates percentage and pass state correctly', () {
-      const resultDto = QuizResultDto(
-        id: 'r1',
-        lessonId: 'l1',
-        skor: 8,
-        totalSoal: 10,
-        waktu: '2026-11-02T12:00:00.000Z',
-      );
-
-      final result = resultDto.toDomain();
-      expect(result.persentase, 80.0);
-      expect(result.isPassed, true);
-    });
   });
 
   group('LocalStorageService', () {

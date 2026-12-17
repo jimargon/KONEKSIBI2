@@ -5,7 +5,10 @@ import '../../../../domain/models/lesson.dart';
 
 /// ViewModel Beranda/Belajar (redesain 10 Des 2026): tanpa streak,
 /// tanpa Target Harian / waktu belajar, tanpa XP. Kartu kuis harian
-/// tetap (skor saja) dan "Lanjutkan Belajar" tetap.
+/// tetap dan "Lanjutkan Belajar" tetap. Sejak 17 Desember 2026 hasil
+/// kuis tidak disimpan lagi (tabel quiz_results dihapus), jadi kartu
+/// kuis harian tidak lagi menampilkan status "sudah selesai hari
+/// ini" — kuis harian bisa diulang kapan saja.
 class LessonListViewModel extends ChangeNotifier {
   final LessonRepository lessonRepository;
 
@@ -16,43 +19,6 @@ class LessonListViewModel extends ChangeNotifier {
     // tab: dengarkan sinyal perubahan progres supaya persen modul
     // dimuat ulang dari Supabase setelah kuis selesai.
     ProfileSync.version.addListener(_onProfileChanged);
-  }
-
-  /// Memuat pengerjaan kuis harian hari ini (kalau ada): hasil
-  /// terbaru hari ini dari quiz_results. Dipanggil di fetchLessons
-  /// (dan ikut terpicu lagi saat ProfileSync memberi tahu ada kuis
-  /// selesai), supaya kartu kuis harian langsung menampilkan status
-  /// "Sudah selesai hari ini" begitu kuis selesai, tanpa reload.
-  Future<void> _loadDailyQuizToday() async {
-    _dailyQuizTodayScore = null;
-    _dailyQuizTodayTotal = null;
-    try {
-      final supabase = lessonRepository.supabaseService;
-      if (supabase == null) return;
-      final results = await supabase.getQuizResults();
-      final now = DateTime.now();
-      for (final r in results) {
-        // Kuis harian dikenali dari quiz_id (lihat SupabaseService:
-        // lesson_id hasil kuis harian adalah UUID baris lesson
-        // "Kuis Harian", quiz_id-nya 'daily_quiz_1'). Cek lessonId
-        // juga dipertahankan untuk baris lama (kalau ada).
-        if (r.quizId != 'daily_quiz_1' && r.lessonId != 'daily_quiz_1') {
-          continue;
-        }
-        final when = DateTime.tryParse(r.waktu);
-        if (when == null) continue;
-        final local = when.toLocal();
-        if (local.year == now.year &&
-            local.month == now.month &&
-            local.day == now.day) {
-          // results sudah urut terbaru dulu: yang pertama ketemu
-          // hari ini adalah pengerjaan hari ini.
-          _dailyQuizTodayScore = r.skor;
-          _dailyQuizTodayTotal = r.totalSoal;
-          break;
-        }
-      }
-    } catch (_) {}
   }
 
   void _onProfileChanged() {
@@ -70,25 +36,6 @@ class LessonListViewModel extends ChangeNotifier {
     ProfileSync.version.removeListener(_onProfileChanged);
     super.dispose();
   }
-
-  /// Kuis harian HARI INI sudah dikerjakan atau belum (ronde 8) —
-  /// untuk status jujur di kartu kuis harian ("Sudah selesai hari
-  /// ini • Skor X/Y", tombol jadi "Latihan Lagi"). Diambil dari
-  /// quiz_results (lessonId 'daily_quiz_1' dengan tanggal hari ini).
-  /// null = belum dikerjakan hari ini (atau belum dimuat).
-  int? _dailyQuizTodayScore;
-  int? _dailyQuizTodayTotal;
-  int? get dailyQuizTodayScore => _dailyQuizTodayScore;
-  int? get dailyQuizTodayTotal => _dailyQuizTodayTotal;
-  bool get hasDoneDailyQuizToday => _dailyQuizTodayScore != null;
-
-  /// True kalau status kuis harian sudah dimuat sekali dari Supabase.
-  /// Sebelum itu, Beranda JANGAN menampilkan nilai awal
-  /// ("Mulai Kuis Sekarang") — sesaat setelah reload, nilai awal itu
-  /// sempat tampil beberapa detik sebelum data tiba dan terlihat
-  /// seperti ke-reset, padahal datanya tidak hilang. (Ronde 11.)
-  bool _headerLoaded = false;
-  bool get headerLoaded => _headerLoaded;
 
   List<Lesson> _lessons = [];
   List<Lesson> get lessons => _lessons;
@@ -190,11 +137,6 @@ class LessonListViewModel extends ChangeNotifier {
         _progressMap[l.id] = await lessonRepository.getProgressForLesson(l);
       }
 
-      await _loadDailyQuizToday();
-      // Status kuis harian sudah dimuat: Beranda boleh menampilkan
-      // angkanya (lihat headerLoaded).
-      _headerLoaded = true;
-
       _isLoading = false;
       notifyListeners();
       if (_pendingRefresh) {
@@ -203,9 +145,6 @@ class LessonListViewModel extends ChangeNotifier {
       }
     } catch (e) {
       _isLoading = false;
-      // Gagal memuat: jangan biarkan Beranda menampilkan "Memuat…"
-      // selamanya — tampilkan nilai awal seperti sebelumnya.
-      _headerLoaded = true;
       _errorMessage = 'Gagal memuat materi: ${e.toString()}';
       notifyListeners();
     }

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Sinyal ringan bahwa data progres pengguna berubah (persen modul,
-/// skor kuis harian). Layar Beranda, Belajar, dan Profil hidup di
+/// persen modul). Layar Beranda, Belajar, dan Profil hidup di
 /// IndexedStack sehingga state-nya tidak dibuat ulang saat pindah tab —
 /// tanpa sinyal ini, angka di layar tetap angka lama dari saat aplikasi
 /// dibuka, walau database sudah berubah. Setiap layar yang menampilkan

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import '../models/lesson_dto.dart';
-import '../models/quiz_result_dto.dart';
 import '../models/sign_dto.dart';
 import '../models/user_dto.dart';
 import 'app_config.dart';
@@ -180,36 +179,8 @@ class ApiClient {
     }
   }
 
-  // --- Endpoints: /results (Hasil Kuis) ---
-
-  /// Menyimpan hasil kuis (POST /results)
-  Future<QuizResultDto> saveQuizResult(QuizResultDto result) async {
-    try {
-      final response = await _dio.post('/results', data: result.toJson());
-      if (response.data is Map<String, dynamic>) {
-        return QuizResultDto.fromJson(response.data as Map<String, dynamic>);
-      }
-      throw const ApiException('Gagal menyimpan hasil kuis.');
-    } on DioException catch (e) {
-      throw _handleDioError(e);
-    }
-  }
-
-  /// Mengambil riwayat hasil kuis (GET /results)
-  Future<List<QuizResultDto>> getQuizResults() async {
-    try {
-      final response = await _dio.get('/results');
-      if (response.data is List) {
-        return (response.data as List)
-            .whereType<Map<String, dynamic>>()
-            .map((item) => QuizResultDto.fromJson(item))
-            .toList();
-      }
-      return [];
-    } on DioException catch (e) {
-      throw _handleDioError(e);
-    }
-  }
+  // Hasil kuis tidak disimpan lagi (17 Desember 2026): tabel
+  // quiz_results dihapus, jadi endpoint /results ikut dihilangkan.
 
   ApiException _handleDioError(DioException e) {
     if (_isNetworkError(e)) {

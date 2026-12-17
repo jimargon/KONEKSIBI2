@@ -9,7 +9,6 @@ import 'package:isyarat/di/injection.dart';
 import 'package:isyarat/domain/models/lesson.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
 import 'package:isyarat/domain/models/quiz_question.dart';
-import 'package:isyarat/domain/models/quiz_result.dart';
 import 'package:isyarat/domain/models/sign.dart';
 import 'package:isyarat/ui/core/widgets/main_shell_view.dart';
 import 'package:isyarat/ui/core/widgets/notification_bottom_sheet.dart';
@@ -390,25 +389,6 @@ void main() {
       expect(eval3.accuracyPercentage, 0.0);
     });
 
-    test('QuizResult persentase clamps between 0-100 and safely handles totalSoal <= 0', () {
-      final q1 = QuizResult(
-        id: 'qr1',
-        lessonId: 'l1',
-        skor: 4,
-        totalSoal: 5,
-        waktu: DateTime.parse('2026-11-02T12:00:00.000Z'),
-      );
-      expect(q1.persentase, 80.0);
-
-      final q2 = QuizResult(
-        id: 'qr2',
-        lessonId: 'l1',
-        skor: 0,
-        totalSoal: 0,
-        waktu: DateTime.parse('2026-11-02T12:00:00.000Z'),
-      );
-      expect(q2.persentase, 0.0);
-    });
 
     testWidgets('PracticeResultView displays correct score ratio and percentage without overflow', (tester) async {
       final eval = const PracticeEvaluation(
@@ -857,153 +837,9 @@ void main() {
     });
   });
 
-  group('Bug 10: Translator History Clear Button Layout & Overflow Fix', () {
-    testWidgets('Bersihkan button renders without overflow and clears history on 360x640', (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final authRepo = AuthRepository(storage: storage, apiClient: apiClient);
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepo),
-            Provider<LessonRepository>.value(value: lessonRepo),
-          ],
-          child: const MaterialApp(
-            home: TranslatorView(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Verify header and Bersihkan button are visible
-      final clearBtnFinder = find.widgetWithText(TextButton, 'Bersihkan');
-      await tester.ensureVisible(clearBtnFinder);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Riwayat Terjemahan Sesi Ini'), findsOneWidget);
-      expect(clearBtnFinder, findsOneWidget);
-
-      // Tap Bersihkan to clear history
-      await tester.tap(clearBtnFinder);
-      await tester.pumpAndSettle();
-
-      // Verify history is cleared and empty state is rendered
-      expect(find.text('Belum ada riwayat terjemahan pada sesi ini'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Bersihkan'), findsNothing);
-    });
-
-    testWidgets('Bersihkan button and header fit without overflow on very small screen (320x480)', (tester) async {
-      tester.view.physicalSize = const Size(320, 480);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final authRepo = AuthRepository(storage: storage, apiClient: apiClient);
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepo),
-            Provider<LessonRepository>.value(value: lessonRepo),
-          ],
-          child: const MaterialApp(
-            home: TranslatorView(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final clearBtnFinder = find.widgetWithText(TextButton, 'Bersihkan');
-      expect(clearBtnFinder, findsOneWidget);
-
-      final headerRect = tester.getRect(find.textContaining('Riwayat Terjemahan Sesi Ini'));
-      final clearRect = tester.getRect(clearBtnFinder);
-
-      // Verify no collision or out-of-screen boundary
-      expect(headerRect.left, greaterThanOrEqualTo(0.0));
-      expect(clearRect.right, lessThanOrEqualTo(320.0));
-    });
-  });
-
-  group('Bug 11: Translator History Item 3 & Long Word Percentage Overflow Fix', () {
-    testWidgets('Initial history item 3 (SENANG BERTEMU 95%) renders cleanly without overflow on 360x640', (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final authRepo = AuthRepository(storage: storage, apiClient: apiClient);
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepo),
-            Provider<LessonRepository>.value(value: lessonRepo),
-          ],
-          child: const MaterialApp(
-            home: TranslatorView(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Ensure history item 3 is in view
-      final item3Finder = find.text('SENANG BERTEMU');
-      await tester.ensureVisible(item3Finder);
-      await tester.pumpAndSettle();
-
-      expect(item3Finder, findsOneWidget);
-      expect(find.text('95%'), findsOneWidget);
-      expect(find.text('91%'), findsOneWidget);
-      expect(find.text('88%'), findsOneWidget);
-    });
-
-    testWidgets('History with extra long words and 100% confidence renders without overflow on 320x480', (tester) async {
-      tester.view.physicalSize = const Size(320, 480);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final authRepo = AuthRepository(storage: storage, apiClient: apiClient);
-
-      final vm = TranslatorViewModel();
-      vm.clearHistory();
-
-      // Add extreme cases: long word + 100%
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<LocalStorageService>.value(value: storage),
-            Provider<ApiClient>.value(value: apiClient),
-            Provider<AuthRepository>.value(value: authRepo),
-            Provider<LessonRepository>.value(value: lessonRepo),
-          ],
-          child: MaterialApp(
-            home: ChangeNotifierProvider<TranslatorViewModel>.value(
-              value: vm,
-              child: const TranslatorView(),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Add a 100% long word to history
-      vm.addCurrentToHistory(); // default word
-      // Verify no overflow
-      expect(tester.takeException(), isNull);
-    });
-  });
+  // Grup Bug 10 & 11 (riwayat Penerjemah) dihapus 17 Desember 2026:
+  // fitur riwayat terjemahan dihilangkan bersama tabel
+  // translation_history.
 
   group('Bug 12: Profile & Statistics Header Title Overflow Fix', () {
     testWidgets('ProfileView header AppBar contains Expanded title with ellipsis', (tester) async {

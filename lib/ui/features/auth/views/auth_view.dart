@@ -149,7 +149,7 @@ class _AuthViewState extends State<AuthView> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Masuk untuk simpan riwayat belajar, skor kuis, dan sinkronisasi kamus isyaratmu.',
+                'Masuk untuk simpan progres belajar dan sinkronisasi kamus isyaratmu.',
                 style: AppTypography.bodyMd.copyWith(
                   color: AppColors.onSurfaceVariant,
                   height: 1.45,

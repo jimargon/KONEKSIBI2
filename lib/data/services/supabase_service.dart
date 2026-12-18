@@ -297,6 +297,7 @@ class SupabaseService {
     String? phone,
     String? gender,
     String? avatarUrl,
+    bool hapusFoto = false,
   }) async {
     final user = currentAuthUser;
     if (user == null) return false;
@@ -304,7 +305,11 @@ class SupabaseService {
     if (nama != null) data['nama'] = nama;
     if (phone != null) data['nomor_hp'] = phone;
     if (gender != null) data['jenis_kelamin'] = gender;
-    if (avatarUrl != null) data['foto_url'] = avatarUrl;
+    if (hapusFoto) {
+      data['foto_url'] = null;
+    } else if (avatarUrl != null) {
+      data['foto_url'] = avatarUrl;
+    }
     if (data.isEmpty) return true;
     try {
       await ensureProfile();
@@ -349,6 +354,37 @@ class SupabaseService {
     } catch (e) {
       debugPrint('uploadAvatar gagal: $e');
       return null;
+    }
+  }
+
+  /// Hapus foto profil (keputusan Azis 18 Des 2026): file di bucket
+  /// 'avatars' dihapus, lalu foto_url di tabel profil dikosongkan.
+  /// Akun dan progres belajar tidak berubah. Mengembalikan true
+  /// kalau berhasil; kalau gagal, foto_url tidak diubah.
+  Future<bool> deleteAvatar(String avatarUrl) async {
+    final user = currentAuthUser;
+    if (user == null) return false;
+    try {
+      // Path file diambil dari URL publik:
+      // .../storage/v1/object/public/avatars/<id_pengguna>/avatar_....jpg
+      const marker = '/avatars/';
+      final idx = avatarUrl.indexOf(marker);
+      if (idx >= 0) {
+        final path = Uri.decodeComponent(
+          avatarUrl.substring(idx + marker.length).split('?').first,
+        );
+        if (path.isNotEmpty) {
+          await _client.storage.from('avatars').remove([path]);
+        }
+      }
+      await _client
+          .from('profil')
+          .update({'foto_url': null})
+          .eq('id_pengguna', user.id);
+      return true;
+    } catch (e) {
+      debugPrint('deleteAvatar gagal: $e');
+      return false;
     }
   }
 

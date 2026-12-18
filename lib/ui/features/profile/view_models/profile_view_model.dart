@@ -285,6 +285,59 @@ class ProfileViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// Hapus foto profil (keputusan Azis 18 Des 2026). File di bucket
+  /// 'avatars' dan foto_url di tabel profil dihapus lewat
+  /// SupabaseService; tampilan Profil dan Beranda langsung kembali
+  /// ke huruf awal nama tanpa muat ulang, dan kelengkapan profil
+  /// ikut turun karena dihitung dari _avatarUrl. Mengembalikan
+  /// true kalau berhasil; kalau gagal foto tidak berubah.
+  Future<bool> deletePhoto() async {
+    final url = _avatarUrl;
+    if (url == null || url.isEmpty || supabaseService == null) {
+      return false;
+    }
+    _isSaving = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final ok = await supabaseService!.deleteAvatar(url);
+    if (!ok) {
+      _isSaving = false;
+      _errorMessage =
+          'Foto gagal dihapus. Periksa koneksi lalu coba lagi.';
+      notifyListeners();
+      return false;
+    }
+
+    _avatarUrl = null;
+
+    // Cache sesi lokal ikut dikosongkan fotonya.
+    try {
+      final cached = storageService.getUser();
+      if (cached != null) {
+        await storageService.saveUser(
+          UserDto(
+            id: cached.id,
+            nama: _nama,
+            email: cached.email,
+            passwordHash: cached.passwordHash,
+            dibuatPada: cached.dibuatPada,
+            avatarUrl: null,
+          ),
+        );
+      }
+    } catch (_) {}
+
+    // Beranda langsung kembali ke huruf awal nama.
+    try {
+      authViewModel?.updateCurrentUser(nama: _nama, hapusFoto: true);
+    } catch (_) {}
+
+    _isSaving = false;
+    notifyListeners();
+    return true;
+  }
+
   /// Keluar dari sesi (logout tetap ada — tidak dihapus redesain).
   Future<void> signOut() async {
     await authRepository.signOut();

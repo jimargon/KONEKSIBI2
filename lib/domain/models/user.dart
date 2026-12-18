@@ -18,14 +18,16 @@ class User {
   });
 
   /// Salinan dengan nama/foto baru (mis. setelah profil diubah).
-  User copyWith({String? nama, String? avatarUrl}) {
+  /// hapusFoto=true mengosongkan foto (avatarUrl null tidak cukup,
+  /// karena null berarti "tidak diubah").
+  User copyWith({String? nama, String? avatarUrl, bool hapusFoto = false}) {
     return User(
       id: id,
       nama: nama ?? this.nama,
       email: email,
       passwordHash: passwordHash,
       dibuatPada: dibuatPada,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
+      avatarUrl: hapusFoto ? null : (avatarUrl ?? this.avatarUrl),
     );
   }
 

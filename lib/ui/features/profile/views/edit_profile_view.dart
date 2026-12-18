@@ -71,6 +71,55 @@ class _EditProfileViewState extends State<EditProfileView> {
     }
   }
 
+  /// Hapus foto profil (keputusan Azis 18 Des 2026): minta
+  /// konfirmasi dulu, lalu hapus lewat ViewModel. Akun dan
+  /// progres belajar tidak berubah.
+  Future<void> _confirmDeletePhoto(ProfileViewModel vm) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus foto profil?'),
+        content: const Text(
+          'Foto profilmu akan dihapus. Akun dan progres '
+          'belajarmu tetap ada.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (yakin != true || !mounted) return;
+    final ok = await vm.deletePhoto();
+    if (!mounted) return;
+    if (ok) {
+      // Foto pilihan yang belum disimpan ikut dibersihkan supaya
+      // tampilan langsung kembali ke huruf awal nama.
+      setState(() {
+        _pickedImage = null;
+        _pickedBytes = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto profil berhasil dihapus.')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            vm.errorMessage ??
+                'Foto gagal dihapus. Periksa koneksi lalu coba lagi.',
+          ),
+        ),
+      );
+    }
+  }
+
   String? _validateNama(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Nama harus diisi.';
@@ -125,6 +174,7 @@ class _EditProfileViewState extends State<EditProfileView> {
         onGenderChanged: (value) => setState(() => _gender = value),
         pickedBytes: _pickedBytes,
         onPickPhoto: _pickPhoto,
+        onDeletePhoto: _confirmDeletePhoto,
         onSave: _save,
         saveFailed: _saveFailed,
         validateNama: _validateNama,
@@ -142,6 +192,7 @@ class _EditProfileForm extends StatelessWidget {
   final ValueChanged<String?> onGenderChanged;
   final Uint8List? pickedBytes;
   final VoidCallback onPickPhoto;
+  final Future<void> Function(ProfileViewModel vm) onDeletePhoto;
   final Future<void> Function(ProfileViewModel vm) onSave;
   final bool saveFailed;
   final String? Function(String?) validateNama;
@@ -155,6 +206,7 @@ class _EditProfileForm extends StatelessWidget {
     required this.onGenderChanged,
     required this.pickedBytes,
     required this.onPickPhoto,
+    required this.onDeletePhoto,
     required this.onSave,
     required this.saveFailed,
     required this.validateNama,
@@ -243,6 +295,17 @@ class _EditProfileForm extends StatelessWidget {
                   child: const Text('Ganti Foto'),
                 ),
               ),
+              if (vm.avatarUrl != null && vm.avatarUrl!.isNotEmpty)
+                Center(
+                  child: TextButton(
+                    onPressed:
+                        vm.isSaving ? null : () => onDeletePhoto(vm),
+                    child: Text(
+                      'Hapus Foto',
+                      style: TextStyle(color: AppColors.error),
+                    ),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.md),
               if (saveFailed && vm.errorMessage != null) ...[
                 Container(

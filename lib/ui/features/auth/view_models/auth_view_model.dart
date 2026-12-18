@@ -34,12 +34,17 @@ class AuthViewModel extends ChangeNotifier {
   /// memakai data dari saat login, karena _currentUser ini tidak
   /// pernah diperbarui setelah login; di situlah rantai pembaruan
   /// dari halaman Ubah Profil ke Beranda putus.
-  void updateCurrentUser({String? nama, String? avatarUrl}) {
+  void updateCurrentUser({
+    String? nama,
+    String? avatarUrl,
+    bool hapusFoto = false,
+  }) {
     final base = _currentUser ?? authRepository.currentUser;
     if (base == null) return;
     _currentUser = base.copyWith(
       nama: nama ?? base.nama,
       avatarUrl: avatarUrl ?? base.avatarUrl,
+      hapusFoto: hapusFoto,
     );
     notifyListeners();
   }

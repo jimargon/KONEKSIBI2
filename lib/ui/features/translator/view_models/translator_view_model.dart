@@ -40,11 +40,22 @@ class TranslatorViewModel extends ChangeNotifier {
   bool _sedangDeteksi = false;
   String? _pesanServer;
 
+  // --- Live translate (keputusan Azis 18 Des 2026) ---
+  // Selama live menyala, gambar kamera diambil otomatis tiap
+  // 1 detik dan dikirim ke server; hasil angka berganti sendiri.
+  bool _liveAktif = false;
+  Timer? _timerLive;
+  bool _sedangKirimLive = false;
+  int _gagalLiveBerturut = 0;
+  // Pengambil gambar didaftarkan tampilan (pemilik CameraController).
+  Future<Uint8List?> Function()? _ambilGambarLive;
+
   String get alamatServer => _alamatServer;
   bool get serverTerhubung => _serverTerhubung;
   bool get sedangCekServer => _sedangCekServer;
   bool get sedangDeteksi => _sedangDeteksi;
   String? get pesanServer => _pesanServer;
+  bool get liveAktif => _liveAktif;
 
   StreamSubscription? _detectionSubscription;
 
@@ -130,6 +141,7 @@ class TranslatorViewModel extends ChangeNotifier {
   }
 
   void stopSession() {
+    berhentiLive();
     _isCameraActive = false;
     _gestureDetectionService.removeListener(_onDetectionUpdate);
     _gestureDetectionService.stopDetection();
@@ -186,6 +198,7 @@ class TranslatorViewModel extends ChangeNotifier {
   }
 
   void onCameraError(String error) {
+    berhentiLive();
     _cameraErrorMessage = error;
     // Kamera mati / izin ditolak: hasil live dikosongkan, jangan
     // tampilkan lagi hasil lama (misalnya 'TERIMA KASIH' 89-94%).
@@ -300,6 +313,112 @@ class TranslatorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tampilan mendaftarkan cara mengambil satu gambar dari kamera
+  /// yang sedang tampil. Mengembalikan null bila kamera belum aktif.
+  void daftarkanPengambilGambarLive(
+      Future<Uint8List?> Function()? pengambil) {
+    _ambilGambarLive = pengambil;
+  }
+
+  /// Mulai live translate: gambar kamera dikirim ke server tiap
+  /// 1 detik dan hasil angka berganti sendiri. Bila server belum
+  /// terhubung, dicoba cek dulu; bila tetap gagal, live tidak jalan
+  /// dan pesannya jujur.
+  Future<void> mulaiLive(String alamat) async {
+    if (_liveAktif) return;
+    if (_ambilGambarLive == null) {
+      _pesanServer =
+          'Kamera belum aktif. Aktifkan izin kamera dulu, lalu tekan Mulai Live.';
+      notifyListeners();
+      return;
+    }
+    if (!_serverTerhubung) {
+      await cekServer(alamat);
+      if (!_serverTerhubung) return;
+    }
+    _liveAktif = true;
+    _gagalLiveBerturut = 0;
+    _pesanServer =
+        'Live menyala: angka 1-5 dibaca tiap 1 detik. Tekan Berhenti Live untuk berhenti.';
+    notifyListeners();
+    _timerLive?.cancel();
+    _timerLive =
+        Timer.periodic(const Duration(seconds: 1), (_) => _tickLive());
+    _tickLive();
+  }
+
+  /// Berhenti live translate dan matikan timernya. Aman dipanggil
+  /// berkali-kali, termasuk dari dispose halaman.
+  void berhentiLive({String? pesan}) {
+    _timerLive?.cancel();
+    _timerLive = null;
+    if (!_liveAktif) return;
+    _liveAktif = false;
+    if (pesan != null) _pesanServer = pesan;
+    notifyListeners();
+  }
+
+  Future<void> _tickLive() async {
+    if (!_liveAktif || _sedangKirimLive || _sedangDeteksi) return;
+    final pengambil = _ambilGambarLive;
+    if (pengambil == null) {
+      berhentiLive(
+          pesan:
+              'Live berhenti: kamera tidak aktif. Aktifkan kamera, lalu tekan Mulai Live lagi.');
+      return;
+    }
+    _sedangKirimLive = true;
+    try {
+      final bytes = await pengambil();
+      if (!_liveAktif) return;
+      if (bytes == null) {
+        berhentiLive(
+            pesan:
+                'Live berhenti: kamera tidak aktif. Aktifkan kamera, lalu tekan Mulai Live lagi.');
+        return;
+      }
+      final rinci = await RealDetectionService(baseUrl: _alamatServer)
+          .detectImageDetailed(bytes);
+      if (!_liveAktif) return;
+      if (rinci.serverGagal) {
+        _gagalLiveBerturut++;
+        if (_gagalLiveBerturut >= 3) {
+          _serverTerhubung = false;
+          berhentiLive(
+              pesan:
+                  'Live berhenti: server putus. Pastikan server di laptop menyala dan satu WiFi, lalu tekan Cek Server.');
+        }
+        return;
+      }
+      _gagalLiveBerturut = 0;
+      final hasil = rinci.hasil;
+      if (hasil == null) {
+        _currentWord = '...';
+        _currentConfidence = 0.0;
+        _currentContextSentence =
+            'Tidak ada tangan yang terbaca. Tunjukkan angka 1-5 dengan satu tangan di depan kamera.';
+      } else {
+        _currentWord = hasil.prediction.label.toUpperCase();
+        _currentConfidence = hasil.prediction.confidence;
+        _currentContextSentence = hasil.message.isNotEmpty
+            ? hasil.message
+            : 'Terdeteksi angka $_currentWord.';
+      }
+      notifyListeners();
+    } catch (_) {
+      if (!_liveAktif) return;
+      _gagalLiveBerturut++;
+      if (_gagalLiveBerturut >= 3) {
+        _serverTerhubung = false;
+        berhentiLive(
+            pesan:
+                'Live berhenti: server putus. Pastikan server di laptop menyala dan satu WiFi, lalu tekan Cek Server.');
+      }
+    } finally {
+      _sedangKirimLive = false;
+    }
+  }
+
   void togglePause() {
     _isFrozen = !_isFrozen;
     notifyListeners();
@@ -351,6 +470,7 @@ class TranslatorViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    berhentiLive();
     stopSession();
     _detectionSubscription?.cancel();
     super.dispose();

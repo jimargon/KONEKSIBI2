@@ -59,6 +59,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
   final TextEditingController _alamatServerController =
       TextEditingController();
   bool _alamatServerTerisi = false;
+  TranslatorViewModel? _vmLive;
 
   @override
   void initState() {
@@ -66,7 +67,17 @@ class _TranslatorContentState extends State<_TranslatorContent>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<TranslatorViewModel>().startSession();
+        final vm = context.read<TranslatorViewModel>();
+        _vmLive = vm;
+        vm.daftarkanPengambilGambarLive(() async {
+          final controller = _cameraController;
+          if (controller == null || !controller.value.isInitialized) {
+            return null;
+          }
+          final foto = await controller.takePicture();
+          return foto.readAsBytes();
+        });
+        vm.startSession();
         _requestPermissionAndInitCamera();
       }
     });
@@ -83,6 +94,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
     }
 
     if (state == AppLifecycleState.inactive) {
+      _vmLive?.berhentiLive();
       cameraController.dispose();
       _cameraController = null;
     } else if (state == AppLifecycleState.resumed) {
@@ -198,6 +210,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
   }
 
   Future<void> _toggleCamera() async {
+    _vmLive?.berhentiLive();
     _isFrontCamera = !_isFrontCamera;
     context.read<TranslatorViewModel>().toggleCamera();
     if (_availableCameras.isNotEmpty) {
@@ -243,6 +256,8 @@ class _TranslatorContentState extends State<_TranslatorContent>
 
   @override
   void dispose() {
+    _vmLive?.berhentiLive();
+    _vmLive?.daftarkanPengambilGambarLive(null);
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     _alamatServerController.dispose();
@@ -998,6 +1013,20 @@ class _TranslatorContentState extends State<_TranslatorContent>
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ElevatedButton.icon(
+                    icon: Icon(
+                        vm.liveAktif ? Icons.stop_circle : Icons.play_circle,
+                        size: 18),
+                    label: Text(vm.liveAktif
+                        ? 'Berhenti Live'
+                        : 'Mulai Live (tiap 1 detik)'),
+                    onPressed: vm.liveAktif
+                        ? () => vm.berhentiLive(
+                            pesan:
+                                'Live berhenti. Tekan Mulai Live untuk membaca angka lagi.')
+                        : () => vm.mulaiLive(_alamatServerController.text),
                   ),
                   if (vm.pesanServer != null) ...[
                     const SizedBox(height: AppSpacing.sm),

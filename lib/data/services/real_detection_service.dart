@@ -89,6 +89,17 @@ class RealDetectionService {
   /// - Label "tidak dikenali" TETAP dikembalikan sebagai hasil
   ///   (bukan null), supaya UI bisa menampilkan "tidak dikenali".
   Future<ServerDetectionResult?> detectImage(Uint8List jpegBytes) async {
+    final rinci = await detectImageDetailed(jpegBytes);
+    return rinci.hasil;
+  }
+
+  /// Sama seperti detectImage, tapi membedakan dua sebab hasil kosong:
+  /// serverGagal=true berarti server tidak bisa dihubungi / error,
+  /// serverGagal=false dengan hasil null berarti server menjawab tapi
+  /// tidak ada tangan yang terbaca. Dipakai live translate untuk
+  /// berhenti jujur bila server putus berturut-turut.
+  Future<({ServerDetectionResult? hasil, bool serverGagal})>
+      detectImageDetailed(Uint8List jpegBytes) async {
     try {
       final formData = FormData.fromMap({
         'file': MultipartFile.fromBytes(
@@ -102,9 +113,13 @@ class RealDetectionService {
         data: formData,
       );
 
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        return (hasil: null, serverGagal: true);
+      }
       final data = response.data;
-      if (data is! Map<String, dynamic>) return null;
+      if (data is! Map<String, dynamic>) {
+        return (hasil: null, serverGagal: true);
+      }
 
       final label = (data['label'] as String?)?.trim() ?? '';
       final confidence = (data['confidence'] as num?)?.toDouble() ?? 0.0;
@@ -118,25 +133,28 @@ class RealDetectionService {
           _parseLandmarks(_firstHandLandmarks(data['hands'])) ??
           <HandLandmark>[];
 
-      // Tidak ada tangan sama sekali -> null (bukan hasil deteksi).
+      // Tidak ada tangan sama sekali -> server menjawab, bukan gagal.
       if (handsDetected == 0 && landmarks.isEmpty && label.isEmpty) {
-        return null;
+        return (hasil: null, serverGagal: false);
       }
-      if (label.isEmpty) return null;
+      if (label.isEmpty) return (hasil: null, serverGagal: false);
 
-      return ServerDetectionResult(
-        prediction: Prediction(
-          label: label,
-          confidence: confidence,
-          waktu: DateTime.now(),
+      return (
+        hasil: ServerDetectionResult(
+          prediction: Prediction(
+            label: label,
+            confidence: confidence,
+            waktu: DateTime.now(),
+          ),
+          landmarks: landmarks,
+          handsDetected: handsDetected,
+          isSimulation: isSimulation,
+          message: message,
         ),
-        landmarks: landmarks,
-        handsDetected: handsDetected,
-        isSimulation: isSimulation,
-        message: message,
+        serverGagal: false,
       );
     } catch (_) {
-      return null;
+      return (hasil: null, serverGagal: true);
     }
   }
 

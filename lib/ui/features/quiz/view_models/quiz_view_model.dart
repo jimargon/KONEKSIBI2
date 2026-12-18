@@ -181,7 +181,12 @@ class QuizViewModel extends ChangeNotifier {
         // Acak urutan akhir supaya soal tidak selalu berpola sama tiap
         // kali kuis dibuka — sebelumnya urutan soal = urutan baris DB.
         answerable.shuffle();
-        vm._questions = answerable;
+        // Batas 5 soal per sesi (keputusan Azis 18 Desember 2026):
+        // semua kuis — bab Abjad/Angka/Sapaan dan kuis harian —
+        // mengambil 5 soal acak dari soal layak yang tersedia, supaya
+        // sesi tidak kepanjangan (kuis harian sempat 22 soal). Bila
+        // soal layak kurang dari 5, tampilkan semuanya apa adanya.
+        vm._questions = answerable.take(5).toList();
       } catch (_) {}
     }
     vm._hasQuestions = vm._questions.isNotEmpty;

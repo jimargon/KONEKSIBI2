@@ -113,7 +113,7 @@ class LocalStorageService {
   // --- Pelajaran Selesai (cache lokal lama) ---
   // Daftar modul yang pernah selesai penuh di perangkat ini. Sejak
   // 17 Desember 2026 persen modul murni dihitung dari isyarat yang
-  // ditandai selesai (user_sign_progress); daftar ini hanya pengaman
+  // ditandai selesai (progres_isyarat_pengguna); daftar ini hanya pengaman
   // tampilan untuk modul lama yang selesai sebelum ada progres per
   // isyarat, supaya persennya tidak tiba-tiba jatuh ke 0 sebelum
   // baris per isyaratnya ada (backfill SQL).
@@ -143,7 +143,7 @@ class LocalStorageService {
 
   // --- Progres per isyarat (17 Desember 2026) ---
   // Id isyarat yang ditandai selesai, per akun seperti pelajaran
-  // selesai di atas. Diselaraskan dengan tabel user_sign_progress di
+  // selesai di atas. Diselaraskan dengan tabel progres_isyarat_pengguna di
   // Supabase saat masuk/daftar (server yang menang), supaya akun baru
   // tidak mewarisi progres akun lain di perangkat yang sama.
 

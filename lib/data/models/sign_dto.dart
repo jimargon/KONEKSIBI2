@@ -85,8 +85,8 @@ class SignDto {
 
   factory SignDto.fromJson(Map<String, dynamic> json) {
     return SignDto(
-      id: json['id']?.toString() ?? '',
-      label: json['label']?.toString() ?? '',
+      id: (json['id_isyarat'] ?? json['id'])?.toString() ?? '',
+      label: (json['nama'] ?? json['label'])?.toString() ?? '',
       gambarUrl: _pickString(json, ['gambarUrl', 'gambar_url']),
       deskripsiGerakan:
           _pickString(json, ['deskripsiGerakan', 'deskripsi_gerakan']),

@@ -155,12 +155,12 @@ class QuizViewModel extends ChangeNotifier {
             ...allRows.where(
               (r) =>
                   lessonId != null &&
-                  r['lesson_id']?.toString() == lessonId,
+                  r['id_modul']?.toString() == lessonId,
             ),
             ...allRows.where(
               (r) =>
                   lessonId == null ||
-                  r['lesson_id']?.toString() != lessonId,
+                  r['id_modul']?.toString() != lessonId,
             ),
           ];
           final replacements = _enrichWithSigns(
@@ -197,7 +197,7 @@ class QuizViewModel extends ChangeNotifier {
   static bool _isLeakyQuizImage(String url) =>
       url.trim().toLowerCase().endsWith('terima_kasih.jpg');
 
-  /// Deskripsi dari tabel signs: yang masih "Perlu validasi" bukan
+  /// Deskripsi dari tabel isyarat: yang masih "Perlu validasi" bukan
   /// deskripsi gerakan, jadi dianggap tidak ada (soal menampilkan
   /// "Gambar & deskripsi belum tersedia" dengan jujur).
   static String? _cleanDescription(String text) {
@@ -207,7 +207,7 @@ class QuizViewModel extends ChangeNotifier {
     return t;
   }
 
-  /// Satu baris quiz_questions -> satu QuizQuestion.
+  /// Satu baris soal_kuis -> satu QuizQuestion.
   /// pilihan_jawaban di database adalah array JSON, contoh:
   /// ["Tolong", "Maaf", "Terima Kasih", "Sama-sama"].
   /// jawaban_benar adalah teks jawaban yang benar, bukan nomor.
@@ -228,10 +228,10 @@ class QuizViewModel extends ChangeNotifier {
             ? null
             : rawImageUrl;
     return QuizQuestion(
-      id: row['id']?.toString() ?? '',
+      id: (row['id_soal'] ?? row['id'])?.toString() ?? '',
       prompt: row['pertanyaan']?.toString() ?? '',
       // Kata isyarat yang ditanyakan = jawaban benarnya (misalnya
-      // "TERIMA KASIH"). Tabel quiz_questions tidak punya kolom kata
+      // "TERIMA KASIH"). Tabel soal_kuis tidak punya kolom kata
       // terpisah, jadi jawaban benar dipakai sebagai label isyarat.
       signWord: correctText,
       signCategory: null,

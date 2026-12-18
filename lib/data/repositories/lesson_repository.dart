@@ -28,7 +28,7 @@ class LessonRepository {
   // baris per isyaratnya belum ada; begitu isyarat modul itu
   // ditandai/dibatalkan, hitungan per isyarat yang berlaku. Tabel
   // user_progress sudah dihapus (17 Desember 2026) — backfill SQL
-  // memindahkan modul selesai lama ke user_sign_progress.
+  // memindahkan modul selesai lama ke progres_isyarat_pengguna.
   Set<String> _legacyCompletedLessonIds = {};
 
   LessonRepository({
@@ -51,7 +51,7 @@ class LessonRepository {
     // lama dari cache lokal tetap dihormati selama baris per
     // isyaratnya belum ada, supaya progres lama tidak tiba-tiba
     // hilang. (Tabel user_progress sudah dihapus; backfill SQL
-    // memindahkan modul selesai lama ke user_sign_progress.)
+    // memindahkan modul selesai lama ke progres_isyarat_pengguna.)
     final completedSignIds = await getCompletedSignIds();
     final legacyDone = <String>{...storage.getCompletedLessonIds()};
     _legacyCompletedLessonIds = legacyDone;
@@ -221,7 +221,7 @@ class LessonRepository {
   }
 
   /// Id isyarat yang ditandai selesai oleh pengguna login.
-  /// Server (user_sign_progress) yang menang dan cache lokal per akun
+  /// Server (progres_isyarat_pengguna) yang menang dan cache lokal per akun
   /// diselaraskan; kalau server tidak terjangkau / tabel belum ada,
   /// cache lokal dipakai apa adanya.
   Future<Set<String>> getCompletedSignIds() async {

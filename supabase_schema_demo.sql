@@ -2,6 +2,13 @@
 -- SKEMA DATABASE DEMO: KONEKSIBI (Kamus Isyarat BISINDO)
 -- Proyek Supabase: isyarat_app
 -- File ini BARU, dan TIDAK mengubah file supabase_schema.sql yang lama.
+-- Versi GANTI NAMA BAHASA INDONESIA (18 Desember 2026, keputusan Azis):
+-- semua nama tabel dan kolom bahasa Indonesia (profil, modul, isyarat,
+-- soal_kuis, progres_isyarat_pengguna), supaya gampang dicari di
+-- Supabase bila ditanya soal database. auth.users dan bucket storage
+-- signs/avatars tidak diganti. Database yang sedang berjalan diganti
+-- namanya dengan SQL_Ganti_Nama_Database.sql, BUKAN dengan menjalankan
+-- file ini dari awal. File ini untuk database baru / acuan skema.
 -- Versi REDESAIN (10 Desember 2026) + TANPA BOOKMARK (12 Desember 2026)
 -- + PROGRES PER ISYARAT (17 Desember 2026)
 -- + HAPUS 3 TABEL (17 Desember 2026, keputusan Azis)
@@ -11,7 +18,7 @@
 -- dijalankan ulang (soal Sapaan tidak disentuh):
 -- 5 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
 -- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark, dan
--- tanpa tabel user_progress, translation_history, quiz_results
+-- tanpa tabel lama user_progress, translation_history, quiz_results
 -- (ketiganya dihapus — lihat PERINGATAN di bawah). Semua data aplikasi ada di database, bukan lagi ditulis
 -- di dalam kode aplikasi.
 -- ==============================================================================
@@ -21,12 +28,12 @@
 -- 2. Di kiri, klik "SQL Editor", lalu "New query".
 -- 3. Tempel SELURUH isi file ini ke kotak query itu.
 -- 4. Klik "Run". Tunggu sampai muncul "Success. No rows returned".
--- 5. Buka "Table Editor" dan cek 5 tabel: profiles, lessons, signs,
---    quiz_questions, user_sign_progress.
+-- 5. Buka "Table Editor" dan cek 5 tabel: profil, modul, isyarat,
+--    soal_kuis, progres_isyarat_pengguna.
 --
 -- FILE INI SUDAH DIJALANKAN Azis berkali-kali.
 -- Versi ini WAJIB dijalankan ulang SATU KALI: membuat tabel
--- user_sign_progress, memindahkan progres modul lama yang sudah
+-- progres_isyarat_pengguna, memindahkan progres modul lama yang sudah
 -- selesai jadi progres per isyarat (backfill, lihat bagian tabel 5
 -- di bawah), lalu menghapus 3 tabel (user_progress,
 -- translation_history, quiz_results) dan tabel bookmarks lama.
@@ -40,7 +47,7 @@
 -- tujuan perombakan ini, bukan kesalahan):
 --   * tabel notifications, badges, user_badges, user_settings (beserta
 --     semua isinya: template notifikasi, lencana, pengaturan),
---   * kolom level, xp, streak, progres di tabel profiles (jadi XP,
+--   * kolom level, xp, streak, progres di tabel profil lama (jadi XP,
 --     level, streak, dan rekor lama hilang),
 --   * fungsi tambah_xp, hitung_level_dari_xp, dan trigger
 --     perbarui_level_profiles,
@@ -48,11 +55,11 @@
 --     12 Desember 2026 atas keputusan Azis),
 --   * tabel user_progress, translation_history, dan quiz_results
 --     beserta semua isinya (dihapus 17 Desember 2026 atas keputusan
---     Azis: persen modul murni dari user_sign_progress, riwayat
+--     Azis: persen modul murni dari progres_isyarat_pengguna, riwayat
 --     terjemahan tidak disimpan lagi, hasil kuis tidak disimpan lagi
 --     — tidak ada status "sudah selesai hari ini" dan tidak ada
 --     catatan skor lama). Backfill progres modul lama ke
---     user_sign_progress berjalan SEBELUM user_progress dihapus,
+--     progres_isyarat_pengguna berjalan SEBELUM user_progress dihapus,
 --     jadi progres belajar tidak hilang.
 -- Data lain (akun, modul, isyarat, soal kuis, progres per isyarat)
 -- TIDAK dihapus. Seed di bawah memakai
@@ -96,43 +103,43 @@ drop table if exists public.badges cascade;
 drop table if exists public.user_settings cascade;
 drop table if exists public.bookmarks cascade;
 drop function if exists public.tambah_xp(integer);
-drop trigger if exists perbarui_level_profiles on public.profiles;
+drop trigger if exists perbarui_level_profiles on public.profil;
 drop function if exists public.perbarui_level_profiles();
 drop function if exists public.hitung_level_dari_xp(integer);
-alter table public.profiles drop column if exists level;
-alter table public.profiles drop column if exists xp;
-alter table public.profiles drop column if exists streak;
-alter table public.profiles drop column if exists progres;
+alter table public.profil drop column if exists level;
+alter table public.profil drop column if exists xp;
+alter table public.profil drop column if exists streak;
+alter table public.profil drop column if exists progres;
 
 -- ==============================================================================
--- 1. TABEL profiles — data tiap pengguna
+-- 1. TABEL profil — data tiap pengguna
 --    REDESAIN (10 Des 2026): kolom gamifikasi (level, xp, streak, progres)
---    DIHAPUS (lihat blok REDESAIN di atas). Kolom baru: avatar_url, phone,
---    gender — untuk halaman Profil yang bisa diedit. Nama dan email tetap
+--    DIHAPUS (lihat blok REDESAIN di atas). Kolom baru: foto_url, nomor_hp,
+--    jenis_kelamin — untuk halaman Profil yang bisa diedit. Nama dan email tetap
 --    ada seperti sebelumnya. Email hanya ditampilkan, tidak bisa diubah.
 --    Tanpa kolom bio (Azis: "bio gausah").
 -- ==============================================================================
-create table if not exists public.profiles (
-  id uuid references auth.users on delete cascade primary key,
+create table if not exists public.profil (
+  id_pengguna uuid references auth.users on delete cascade primary key,
   nama text not null,
   email text not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  dibuat_pada timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table public.profiles add column if not exists avatar_url text;
-alter table public.profiles add column if not exists phone text;
-alter table public.profiles add column if not exists gender text;
--- avatar_url: URL foto profil di Supabase Storage bucket "avatars" (publik).
+alter table public.profil add column if not exists foto_url text;
+alter table public.profil add column if not exists nomor_hp text;
+alter table public.profil add column if not exists jenis_kelamin text;
+-- foto_url: URL foto profil di Supabase Storage bucket "avatars" (publik).
 --    Foto diunggah aplikasi ke <id pengguna>/avatar_<waktu>.<ekstensi>.
--- phone: nomor HP pengguna, bisa diisi/diubah di halaman Profil.
--- gender: jenis kelamin, 'Laki-laki' atau 'Perempuan', dipilih di halaman Profil.
+-- nomor_hp: nomor HP pengguna, bisa diisi/diubah di halaman Profil.
+-- jenis_kelamin: jenis kelamin, 'Laki-laki' atau 'Perempuan', dipilih di halaman Profil.
 
 -- Trigger: profile otomatis dibuat saat registrasi baru via Supabase Auth.
 -- (Sama seperti di supabase_schema.sql yang lama.)
-create or replace function public.handle_new_user()
+create or replace function public.buat_profil_pengguna_baru()
 returns trigger as $$
 begin
-  insert into public.profiles (id, nama, email)
+  insert into public.profil (id_pengguna, nama, email)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'nama', 'Pengguna Isyarat'),
@@ -145,30 +152,30 @@ $$ language plpgsql security definer;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute procedure public.handle_new_user();
+  for each row execute procedure public.buat_profil_pengguna_baru();
 
 -- ==============================================================================
--- 2. TABEL lessons — modul belajar
+-- 2. TABEL modul — modul belajar
 --    Satu baris = satu modul (misal: Abjad BISINDO Dasar).
 --    Kategori di database lama: 'Abjad', 'Angka', 'Percakapan'.
 --    Modul "Sapaan & Ungkapan Sehari-hari" memakai kategori 'Percakapan'
 --    supaya aplikasi lama tetap jalan. Di dokumen demo, kategori ini
 --    disebut "Sapaan".
 -- ==============================================================================
-create table if not exists public.lessons (
-  id uuid default gen_random_uuid() primary key,
+create table if not exists public.modul (
+  id_modul uuid default gen_random_uuid() primary key,
   kategori text not null,
   judul text not null,
   urutan integer not null default 0,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  dibuat_pada timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table public.lessons add column if not exists deskripsi text;
-alter table public.lessons add column if not exists gambar_url text;
-alter table public.lessons add column if not exists video_url text;
+alter table public.modul add column if not exists deskripsi text;
+alter table public.modul add column if not exists gambar_url text;
+alter table public.modul add column if not exists video_url text;
 
 -- ==============================================================================
--- 3. TABEL signs — tiap isyarat di Kamus dan di pelajaran
+-- 3. TABEL isyarat — tiap isyarat di Kamus dan di pelajaran
 --    Satu baris = satu isyarat (misal: 'A', '1', 'HALO').
 --    Kolom contoh_kalimat dan video_url ditambahkan ke tabel lama.
 --    GAMBAR (gambar_url): untuk Abjad A-Z memakai 1 foto per huruf dari
@@ -203,10 +210,10 @@ alter table public.lessons add column if not exists video_url text;
 --    dipakai di bawah ini. Sumber aslinya tetap GitHub (foto A-Z)
 --    dan Wikimedia Commons (video).
 -- ==============================================================================
-create table if not exists public.signs (
-  id uuid default gen_random_uuid() primary key,
-  lesson_id uuid references public.lessons(id) on delete set null,
-  label text not null,
+create table if not exists public.isyarat (
+  id_isyarat uuid default gen_random_uuid() primary key,
+  id_modul uuid references public.modul(id_modul) on delete set null,
+  nama text not null,
   gambar_url text not null,
   deskripsi_gerakan text not null,
   kategori text default 'Umum',
@@ -214,30 +221,30 @@ create table if not exists public.signs (
   perhatian_khusus text,
   tipe_tangan text,
   arah_gerak text,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  dibuat_pada timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
-alter table public.signs add column if not exists langkah_panduan jsonb;
-alter table public.signs add column if not exists perhatian_khusus text;
-alter table public.signs add column if not exists tipe_tangan text;
-alter table public.signs add column if not exists arah_gerak text;
-alter table public.signs add column if not exists contoh_kalimat text;
-alter table public.signs add column if not exists video_url text;
+alter table public.isyarat add column if not exists langkah_panduan jsonb;
+alter table public.isyarat add column if not exists perhatian_khusus text;
+alter table public.isyarat add column if not exists tipe_tangan text;
+alter table public.isyarat add column if not exists arah_gerak text;
+alter table public.isyarat add column if not exists contoh_kalimat text;
+alter table public.isyarat add column if not exists video_url text;
 -- Supaya Angka dan Sapaan (yang belum ada foto publiknya) bisa disimpan
 -- dengan gambar_url NULL, bukan dipaksa isi alamat file yang tidak ada.
-alter table public.signs alter column gambar_url drop not null;
+alter table public.isyarat alter column gambar_url drop not null;
 
 -- ==============================================================================
--- 4. TABEL quiz_questions — bank soal kuis
+-- 4. TABEL soal_kuis — bank soal kuis
 --    Satu bank soal dipakai untuk kuis modul dan kuis harian, supaya
 --    soalnya tidak diulang-ulang di dua tempat.
 --    pilihan_jawaban: array JSON, contoh: ["A", "B", "C", "D"]
 --    jawaban_benar: satu nilai dari pilihan_jawaban itu.
 --    gambar_url: boleh kosong (NULL) sampai gambar isyarat soalnya ada.
 -- ==============================================================================
-create table if not exists public.quiz_questions (
-  id uuid default gen_random_uuid() primary key,
-  lesson_id uuid references public.lessons(id) on delete set null,
+create table if not exists public.soal_kuis (
+  id_soal uuid default gen_random_uuid() primary key,
+  id_modul uuid references public.modul(id_modul) on delete set null,
   modul text not null,
   pertanyaan text not null,
   pilihan_jawaban jsonb not null,
@@ -245,11 +252,11 @@ create table if not exists public.quiz_questions (
   penjelasan text,
   gambar_url text,
   urutan integer not null default 0,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  dibuat_pada timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
 -- ==============================================================================
--- 5. TABEL user_sign_progress — progres per isyarat (17 Desember 2026)
+-- 5. TABEL progres_isyarat_pengguna — progres per isyarat (17 Desember 2026)
 --     Satu baris = satu pengguna + satu isyarat yang sudah ditandai
 --     selesai di halaman pelajaran. Persen modul dihitung aplikasi
 --     dari tabel ini: isyarat selesai / total isyarat modul x 100
@@ -259,11 +266,11 @@ create table if not exists public.quiz_questions (
 --     Tabel ini satu-satunya sumber persen modul: tabel ringkasan
 --     user_progress dihapus 17 Desember 2026.
 -- ==============================================================================
-create table if not exists public.user_sign_progress (
-  user_id uuid references auth.users(id) on delete cascade not null,
-  sign_id uuid references public.signs(id) on delete cascade not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  primary key (user_id, sign_id)
+create table if not exists public.progres_isyarat_pengguna (
+  id_pengguna uuid references auth.users(id) on delete cascade not null,
+  id_isyarat uuid references public.isyarat(id_isyarat) on delete cascade not null,
+  dibuat_pada timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (id_pengguna, id_isyarat)
 );
 
 -- BACKFILL (17 Desember 2026): modul lama yang sudah selesai
@@ -276,22 +283,22 @@ create table if not exists public.user_sign_progress (
 do $$
 begin
   if to_regclass('public.user_progress') is not null then
-    insert into public.user_sign_progress (user_id, sign_id)
-    select up.user_id, s.id
+    insert into public.progres_isyarat_pengguna (id_pengguna, id_isyarat)
+    select up.id_pengguna, s.id_isyarat
     from public.user_progress up
-    join public.signs s on s.lesson_id = up.lesson_id
+    join public.isyarat s on s.id_modul = up.id_modul
     where up.selesai = true
-    on conflict (user_id, sign_id) do nothing;
+    on conflict (id_pengguna, id_isyarat) do nothing;
   end if;
 end $$;
 
 -- ==============================================================================
 -- HAPUS 3 TABEL (17 Desember 2026, keputusan Azis)
 -- Dijalankan SETELAH backfill di atas, supaya progres modul lama
--- sempat dipindahkan ke user_sign_progress sebelum user_progress
+-- sempat dipindahkan ke progres_isyarat_pengguna sebelum user_progress
 -- dihapus. Aman dijalankan ulang: DROP TABLE IF EXISTS.
 --   * user_progress — ringkasan turunan, persen murni dari
---     user_sign_progress; tidak ada fungsi pengguna yang hilang.
+--     progres_isyarat_pengguna; tidak ada fungsi pengguna yang hilang.
 --   * translation_history — riwayat terjemahan tidak disimpan lagi.
 --   * quiz_results — hasil kuis tidak disimpan lagi; tidak ada
 --     status "sudah selesai hari ini" dan tidak ada catatan skor.
@@ -301,109 +308,109 @@ end $$;
 drop table if exists public.user_progress cascade;
 drop table if exists public.translation_history cascade;
 drop table if exists public.quiz_results cascade;
-delete from public.lessons
-where id = '44444444-4444-4444-4444-444444444444';
+delete from public.modul
+where id_modul = '44444444-4444-4444-4444-444444444444';
 
 -- ==============================================================================
 -- INDEKS ANTI-DUPLIKAT (aman dijalankan ulang)
 -- ==============================================================================
-create unique index if not exists ux_lessons_kategori_judul
-  on public.lessons (kategori, judul);
-create unique index if not exists ux_signs_lesson_label
-  on public.signs (lesson_id, label);
-create unique index if not exists ux_quiz_questions_modul_pertanyaan
-  on public.quiz_questions (modul, pertanyaan);
+create unique index if not exists ux_modul_kategori_judul
+  on public.modul (kategori, judul);
+create unique index if not exists ux_isyarat_modul_nama
+  on public.isyarat (id_modul, nama);
+create unique index if not exists ux_soal_kuis_modul_pertanyaan
+  on public.soal_kuis (modul, pertanyaan);
 
 -- ==============================================================================
 -- KEAMANAN: Row Level Security (RLS)
 -- Aturan sederhana:
--- - profiles, user_sign_progress: pengguna cuma bisa baca/tulis
+-- - profil, progres_isyarat_pengguna: pengguna cuma bisa baca/tulis
 --   datanya sendiri.
--- - lessons, signs, quiz_questions: semua pengguna yang sudah login bisa
+-- - modul, isyarat, soal_kuis: semua pengguna yang sudah login bisa
 --   membaca. Hanya pemilik database (lewat SQL Editor / service role)
 --   yang bisa menambah atau mengubah isinya — aplikasi tidak menulis
 --   langsung ke tabel ini.
 -- Policy dibuat dengan pengecekan dulu, supaya file ini aman dijalankan
 -- ulang tanpa error "policy already exists".
 -- ==============================================================================
-alter table public.profiles enable row level security;
-alter table public.lessons enable row level security;
-alter table public.signs enable row level security;
-alter table public.quiz_questions enable row level security;
-alter table public.user_sign_progress enable row level security;
+alter table public.profil enable row level security;
+alter table public.modul enable row level security;
+alter table public.isyarat enable row level security;
+alter table public.soal_kuis enable row level security;
+alter table public.progres_isyarat_pengguna enable row level security;
 
 do $$
 begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'Pengguna dapat membaca profil sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profil' and policyname = 'Pengguna dapat membaca profil sendiri') then
     create policy "Pengguna dapat membaca profil sendiri"
-      on public.profiles for select using (auth.uid() = id);
+      on public.profil for select using (auth.uid() = id_pengguna);
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'Pengguna dapat memperbarui profil sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profil' and policyname = 'Pengguna dapat memperbarui profil sendiri') then
     create policy "Pengguna dapat memperbarui profil sendiri"
-      on public.profiles for update using (auth.uid() = id);
+      on public.profil for update using (auth.uid() = id_pengguna);
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'Pengguna dapat menambah profil sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profil' and policyname = 'Pengguna dapat menambah profil sendiri') then
     create policy "Pengguna dapat menambah profil sendiri"
-      on public.profiles for insert with check (auth.uid() = id);
+      on public.profil for insert with check (auth.uid() = id_pengguna);
   end if;
 
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'lessons' and policyname = 'Materi dapat dibaca semua pengguna login') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'modul' and policyname = 'Materi dapat dibaca semua pengguna login') then
     create policy "Materi dapat dibaca semua pengguna login"
-      on public.lessons for select using (auth.role() = 'authenticated');
+      on public.modul for select using (auth.role() = 'authenticated');
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'signs' and policyname = 'Kamus dan isyarat dapat dibaca semua pengguna login') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'isyarat' and policyname = 'Kamus dan isyarat dapat dibaca semua pengguna login') then
     create policy "Kamus dan isyarat dapat dibaca semua pengguna login"
-      on public.signs for select using (auth.role() = 'authenticated');
+      on public.isyarat for select using (auth.role() = 'authenticated');
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'quiz_questions' and policyname = 'Soal kuis dapat dibaca semua pengguna login') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'soal_kuis' and policyname = 'Soal kuis dapat dibaca semua pengguna login') then
     create policy "Soal kuis dapat dibaca semua pengguna login"
-      on public.quiz_questions for select using (auth.role() = 'authenticated');
+      on public.soal_kuis for select using (auth.role() = 'authenticated');
   end if;
 
 end $$;
 
--- RLS untuk tabel user_sign_progress (blok kedua, supaya aman
+-- RLS untuk tabel progres_isyarat_pengguna (blok kedua, supaya aman
 -- dijalankan ulang).
 do $$
 begin
   -- Progres per isyarat (17 Desember 2026): hanya pemiliknya yang
   -- boleh membaca, menambah (tandai selesai), dan menghapus
   -- (batalkan tanda selesai) barisnya sendiri.
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat membaca progres isyarat sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'progres_isyarat_pengguna' and policyname = 'Pengguna dapat membaca progres isyarat sendiri') then
     create policy "Pengguna dapat membaca progres isyarat sendiri"
-      on public.user_sign_progress for select using (auth.uid() = user_id);
+      on public.progres_isyarat_pengguna for select using (auth.uid() = id_pengguna);
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat menyimpan progres isyarat sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'progres_isyarat_pengguna' and policyname = 'Pengguna dapat menyimpan progres isyarat sendiri') then
     create policy "Pengguna dapat menyimpan progres isyarat sendiri"
-      on public.user_sign_progress for insert with check (auth.uid() = user_id);
+      on public.progres_isyarat_pengguna for insert with check (auth.uid() = id_pengguna);
   end if;
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_sign_progress' and policyname = 'Pengguna dapat menghapus progres isyarat sendiri') then
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'progres_isyarat_pengguna' and policyname = 'Pengguna dapat menghapus progres isyarat sendiri') then
     create policy "Pengguna dapat menghapus progres isyarat sendiri"
-      on public.user_sign_progress for delete using (auth.uid() = user_id);
+      on public.progres_isyarat_pengguna for delete using (auth.uid() = id_pengguna);
   end if;
 
 end $$;
 
 -- ==============================================================================
--- SEED DATA AWAL — MODUL (lessons)
+-- SEED DATA AWAL — MODUL (tabel modul)
 -- 3 modul untuk demo, id tetap sama seperti di supabase_schema.sql yang lama
--- supaya data signs yang sudah ada tetap terhubung. Baris lama
+--    supaya data isyarat yang sudah ada tetap terhubung. Baris lama
 -- "Kuis Harian" (dulu target foreign key quiz_results) sudah dihapus
 -- di bagian HAPUS 3 TABEL di atas.
 -- ==============================================================================
-insert into public.lessons (id, kategori, judul, urutan) values
+insert into public.modul (id_modul, kategori, judul, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Abjad BISINDO Dasar (A - Z)', 1),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka Dasar (0 - 9)', 2),
   ('33333333-3333-3333-3333-333333333333', 'Percakapan', 'Sapaan & Ungkapan Sehari-hari', 3)
-on conflict (id) do nothing;
+on conflict (id_modul) do nothing;
 
 -- Perluas judul modul lama ke cakupan penuh (A-Z dan 0-9). Aman dijalankan
 -- ulang; kalau judulnya sudah baru, update ini tidak mengubah apa-apa.
-update public.lessons set judul = 'Abjad BISINDO Dasar (A - Z)' where id = '11111111-1111-1111-1111-111111111111';
-update public.lessons set judul = 'Angka Dasar (0 - 9)' where id = '22222222-2222-2222-2222-222222222222';
+update public.modul set judul = 'Abjad BISINDO Dasar (A - Z)' where id_modul = '11111111-1111-1111-1111-111111111111';
+update public.modul set judul = 'Angka Dasar (0 - 9)' where id_modul = '22222222-2222-2222-2222-222222222222';
 
 -- ==============================================================================
--- SEED DATA AWAL — ISYARAT (signs)
+-- SEED DATA AWAL — ISYARAT (tabel isyarat)
 -- 19 isyarat: Abjad A-E (5), Angka 1-5 (5), Sapaan (9).
 -- A, B, C, 1, HALO, dan TERIMA KASIH memakai deskripsi dan langkah yang
 -- sama persis seperti seed di supabase_schema.sql yang lama (sudah sesuai
@@ -415,7 +422,7 @@ update public.lessons set judul = 'Angka Dasar (0 - 9)' where id = '22222222-222
 -- contoh_kalimat hanya diisi kalau ada di referensi; kalau tidak ada,
 -- kolomnya dikosongkan (NULL), bukan dikarang.
 -- ==============================================================================
-insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
+insert into public.isyarat (id_modul, nama, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
   ('11111111-1111-1111-1111-111111111111', 'A', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/A.jpg', 'Kepalkan kedua tangan, satukan kedua ujung jempol ke atas membentuk segitiga abjad A khas BISINDO.', 'Abjad',
    '[{"stepNumber":1,"title":"Posisi Awal","description":"Kepalkan kedua tangan setinggi dada secara sejajar menghadap ke depan."},{"stepNumber":2,"title":"Bentuk Huruf A","description":"Satukan kedua ujung ibu jari (jempol) ke arah atas sehingga membentuk segitiga huruf A khas BISINDO."},{"stepNumber":3,"title":"Kerapian Gerak","description":"Pastikan jari-jemari lainnya tetap mengepal rapi dan posisi tangan tidak menutupi wajah."}]',
    'BISINDO umumnya menggunakan dua tangan untuk abjad A. Pastikan kedua ujung jempol bertemu presisi tanpa bergetar. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Depan Dada, Satukan Jempol ke Atas', null),
@@ -473,7 +480,7 @@ insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kateg
   ('33333333-3333-3333-3333-333333333333', 'SELAMAT MALAM', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
-on conflict (lesson_id, label) do update set
+on conflict (id_modul, nama) do update set
   gambar_url = excluded.gambar_url,
   deskripsi_gerakan = excluded.deskripsi_gerakan,
   kategori = excluded.kategori,
@@ -489,14 +496,14 @@ on conflict (lesson_id, label) do update set
 -- (D, E, 2, 3, 4, 5, dan sapaan lainnya) ditambahkan.
 
 -- ==============================================================================
--- SEED DATA AWAL — SOAL KUIS (quiz_questions)
+-- SEED DATA AWAL — SOAL KUIS (tabel soal_kuis)
 -- 5 soal untuk modul Abjad, semuanya soal huruf (keputusan Azis
 -- 17 Desember 2026: soal HALO dan TERIMA KASIH yang dulu ada di
 -- modul ini diganti soal huruf D dan E, supaya kuis bab Abjad
 -- murni huruf). Soal A, B, C memakai deskripsi gerakan yang sudah
--- ada di seed signs di atas; soal D dan E berbasis gambar isyarat
--- dari tabel signs (gambar_url soal tetap NULL, aplikasi mengambil
--- gambar dari signs) karena deskripsi gerakan D dan E belum
+-- ada di seed isyarat di atas; soal D dan E berbasis gambar isyarat
+-- dari tabel isyarat (gambar_url soal tetap NULL, aplikasi mengambil
+-- gambar dari isyarat) karena deskripsi gerakan D dan E belum
 -- tervalidasi — jangan karang deskripsi baru. Jangan pakai gambar
 -- hasil generate AI.
 -- ==============================================================================
@@ -504,11 +511,11 @@ on conflict (lesson_id, label) do update set
 -- TERIMA KASIH) dari database yang sudah terisi. Soal HALO dan
 -- TERIMA KASIH di modul Sapaan TIDAK disentuh. Aman dijalankan
 -- ulang: sesudah bersih, perintah ini tidak menghapus apa-apa.
-delete from public.quiz_questions
-where lesson_id = '11111111-1111-1111-1111-111111111111'
+delete from public.soal_kuis
+where id_modul = '11111111-1111-1111-1111-111111111111'
   and jawaban_benar in ('HALO', 'TERIMA KASIH');
 
-insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
+insert into public.soal_kuis (id_modul, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan mengepalkan kedua tangan dan menyatukan kedua ujung jempol ke atas membentuk segitiga?', '["A", "B", "C", "D"]', 'A', 'Huruf A memakai dua tangan, kedua ujung jempol bertemu ke atas membentuk segitiga. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan membuka empat jari tangan kanan ke atas dan menekuk jempol menyentuh telapak tangan?', '["A", "B", "C", "D"]', 'B', 'Huruf B: empat jari tegak ke atas, jempol ditekuk menyentuh telapak tangan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
   ('11111111-1111-1111-1111-111111111111', 'Abjad', 'Huruf BISINDO apa yang dibentuk dengan melengkungkan telapak tangan kanan menyerupai huruf C ke arah depan?', '["A", "B", "C", "D"]', 'C', 'Huruf C: telapak tangan melengkung seperti huruf C. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
@@ -531,7 +538,7 @@ on conflict (modul, pertanyaan) do nothing;
 -- ke pengajar Tuli / GERKATIN.
 -- Baris lama (A, B, C, 1, HALO, TERIMA KASIH) TIDAK diubah di sini.
 -- ==============================================================================
-insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
+insert into public.isyarat (id_modul, nama, gambar_url, deskripsi_gerakan, kategori, langkah_panduan, perhatian_khusus, tipe_tangan, arah_gerak, contoh_kalimat) values
   ('11111111-1111-1111-1111-111111111111', 'F', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/F.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: jempol dan telunjuk membentuk lingkaran, jari lain ke atas. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf F memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('11111111-1111-1111-1111-111111111111', 'G', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/G.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk lurus ke depan, jempol ke samping, bentuk L. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf G memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('11111111-1111-1111-1111-111111111111', 'H', 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/H.jpg', 'Perlu validasi oleh guru Tuli / GERKATIN. Panduan web satu tangan: telunjuk dan jari tengah ke depan, rapat, jempol masuk. Bukan patokan BISINDO dua tangan.', 'Abjad', '[]', 'Huruf H memakai dua tangan menurut referensi. Deskripsi satu tangan di atas bukan patokan dua tangan. Perlu validasi oleh guru Tuli / GERKATIN.', 'Dua Tangan', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
@@ -558,7 +565,7 @@ insert into public.signs (lesson_id, label, gambar_url, deskripsi_gerakan, kateg
   ('22222222-2222-2222-2222-222222222222', '7', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): dua jari satu tangan + lima jari tangan lain.', 'Angka', '[]', 'Angka 7 menurut referensi memakai dua tangan. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '8', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): tiga jari + lima jari.', 'Angka', '[]', 'Angka 8 menurut referensi memakai tiga jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('22222222-2222-2222-2222-222222222222', '9', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN. Referensi (@ber.isyarat): empat jari + lima jari.', 'Angka', '[]', 'Angka 9 menurut referensi memakai empat jari ditambah lima jari. Tetap perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null)
-on conflict (lesson_id, label) do nothing;
+on conflict (id_modul, nama) do nothing;
 
 -- ==============================================================================
 -- SEED TAMBAHAN — SOAL KUIS (10 soal, total jadi 15)
@@ -568,7 +575,7 @@ on conflict (lesson_id, label) do nothing;
 -- dijadikan soal — deskripsinya belum terverifikasi, jadi soalnya
 -- akan mengarang gerakan yang belum pasti benar.
 -- ==============================================================================
-insert into public.quiz_questions (lesson_id, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
+insert into public.soal_kuis (id_modul, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan menegakkan jari telunjuk ke atas dan jari lainnya mengepal?', '["1", "2", "3", "5"]', '1', 'Angka 1: telunjuk tegak ke atas, jari lain mengepal. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan dua jari?', '["1", "2", "3", "5"]', '2', 'Angka 2: dua jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan telapak terbuka?', '["1", "3", "4", "5"]', '5', 'Angka 5: telapak terbuka, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
@@ -634,32 +641,32 @@ on conflict (modul, pertanyaan) do nothing;
 --    UPDATE ini mengisi lagi gambar_url TERIMA KASIH setiap kali
 --    file dijalankan.
 -- ==============================================================================
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where label = 'A';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where label = 'B';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where label = 'C';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where label = 'D';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where label = 'E';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where label = 'F';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where label = 'G';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where label = 'H';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where label = 'I';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where label = 'J';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where label = 'K';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where label = 'L';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where label = 'M';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where label = 'N';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where label = 'O';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where label = 'P';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where label = 'Q';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where label = 'R';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where label = 'S';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where label = 'T';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where label = 'U';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where label = 'V';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where label = 'W';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where label = 'X';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where label = 'Y';
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where label = 'Z';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where nama = 'A';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where nama = 'B';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where nama = 'C';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where nama = 'D';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where nama = 'E';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where nama = 'F';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where nama = 'G';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where nama = 'H';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where nama = 'I';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where nama = 'J';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where nama = 'K';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where nama = 'L';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where nama = 'M';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where nama = 'N';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where nama = 'O';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where nama = 'P';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where nama = 'Q';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where nama = 'R';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where nama = 'S';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where nama = 'T';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where nama = 'U';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where nama = 'V';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where nama = 'W';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where nama = 'X';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where nama = 'Y';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where nama = 'Z';
 -- PERBAIKAN RONDE 4 (item 4): sebelumnya tertulis 'TERIMA KASIH.webm'
 -- (pakai spasi), padahal nama file asli di bucket Storage signs/videos/
 -- adalah 'TERIMA_KASIH.webm' (garis bawah) — dibuktikan dari file yang
@@ -668,8 +675,8 @@ update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/st
 -- Sekarang diselaraskan dengan nama objek asli (dan dengan bagian
 -- UPDATE LINK STORAGE di bawah, yang sudah pakai garis bawah), supaya
 -- menjalankan ulang file ini tidak membalikkannya lagi.
-update public.signs set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg' where label = 'TERIMA KASIH';
+update public.isyarat set video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where nama = 'TERIMA KASIH';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg' where nama = 'TERIMA KASIH';
 
 -- ==============================================================================
 -- UPDATE LINK STORAGE — ganti link gambar/video lama jadi link Supabase Storage
@@ -691,42 +698,71 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 -- gambar_url dan video_url untuk 27 isyarat yang punya gambar/video, tidak
 -- menghapus baris apa pun. Isyarat yang gambar/video-nya masih NULL
 -- (Angka 0-9 dan 8 sapaan lain) TIDAK disentuh di sini, tetap NULL.
--- Nama kolom yang dipakai di sini adalah "label" — itu nama kolom isyarat
--- di tabel signs di file ini, bukan tebakan.
+-- Nama kolom yang dipakai di sini adalah "nama" — itu nama kolom isyarat
+-- di tabel isyarat di file ini, bukan tebakan.
 -- ==============================================================================
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/A.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where label = 'A';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/B.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where label = 'B';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/C.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where label = 'C';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/D.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where label = 'D';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/E.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where label = 'E';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/F.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where label = 'F';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/G.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where label = 'G';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/H.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where label = 'H';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/I.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where label = 'I';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/J.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where label = 'J';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/K.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where label = 'K';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/L.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where label = 'L';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/M.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where label = 'M';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/N.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where label = 'N';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/O.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where label = 'O';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/P.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where label = 'P';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Q.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where label = 'Q';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/R.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where label = 'R';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/S.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where label = 'S';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/T.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where label = 'T';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/U.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where label = 'U';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/V.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where label = 'V';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/W.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where label = 'W';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/X.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where label = 'X';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Y.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where label = 'Y';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Z.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where label = 'Z';
-update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where label = 'TERIMA KASIH';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/A.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/A.webm' where nama = 'A';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/B.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/B.webm' where nama = 'B';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/C.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/C.webm' where nama = 'C';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/D.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/D.webm' where nama = 'D';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/E.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/E.webm' where nama = 'E';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/F.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/F.webm' where nama = 'F';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/G.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/G.webm' where nama = 'G';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/H.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/H.webm' where nama = 'H';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/I.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/I.webm' where nama = 'I';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/J.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/J.webm' where nama = 'J';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/K.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/K.webm' where nama = 'K';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/L.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/L.webm' where nama = 'L';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/M.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/M.webm' where nama = 'M';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/N.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/N.webm' where nama = 'N';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/O.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/O.webm' where nama = 'O';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/P.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/P.webm' where nama = 'P';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Q.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Q.webm' where nama = 'Q';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/R.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/R.webm' where nama = 'R';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/S.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/S.webm' where nama = 'S';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/T.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/T.webm' where nama = 'T';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/U.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/U.webm' where nama = 'U';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/V.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/V.webm' where nama = 'V';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/W.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/W.webm' where nama = 'W';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/X.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/X.webm' where nama = 'X';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Y.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Y.webm' where nama = 'Y';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/Z.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/Z.webm' where nama = 'Z';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/TERIMA_KASIH.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/TERIMA_KASIH.webm' where nama = 'TERIMA KASIH';
 -- ==============================================================================
+
+-- =============================================================================
+-- MEDIA ANGKA DAN SAPAAN — gambar_url dan video_url dari Storage
+-- Angka 0-9: video dari BISINDO Video Dataset (Mendeley, Tito
+-- Sugiharto, DOI 10.17632/f33k9w86wr, CC BY 4.0); angka 0 dipotong
+-- dari ejaan tahun 2-0-2-3 di Introductory.mp4. HALO dan SELAMAT
+-- PAGI/SIANG/SORE/MALAM: dataset BISINDO 40 Kata mp4 (Kaggle, Anggi
+-- Yohanes Pardede, MIT). MAAF: WL-BISINDO (Kaggle, CC BY-NC 4.0,
+-- HANYA non-komersial, varian Banten). Semua gerakan perlu validasi
+-- guru Tuli / GERKATIN. TOLONG dan SAMA-SAMA tetap NULL (keputusan
+-- Azis: tidak usah diisi media). Aman dijalankan ulang.
+-- =============================================================================
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/0.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/0.webm' where nama = '0' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/1.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/1.webm' where nama = '1' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/2.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/2.webm' where nama = '2' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/3.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/3.webm' where nama = '3' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/4.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/4.webm' where nama = '4' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/5.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/5.webm' where nama = '5' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/6.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/6.webm' where nama = '6' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/7.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/7.webm' where nama = '7' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/8.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/8.webm' where nama = '8' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/9.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/9.webm' where nama = '9' and kategori = 'Angka';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/HALO.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/HALO.webm' where nama = 'HALO' and kategori = 'Sapaan';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/SELAMAT_PAGI.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/SELAMAT_PAGI.webm' where nama = 'SELAMAT PAGI' and kategori = 'Sapaan';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/SELAMAT_SIANG.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/SELAMAT_SIANG.webm' where nama = 'SELAMAT SIANG' and kategori = 'Sapaan';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/SELAMAT_SORE.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/SELAMAT_SORE.webm' where nama = 'SELAMAT SORE' and kategori = 'Sapaan';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/SELAMAT_MALAM.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/SELAMAT_MALAM.webm' where nama = 'SELAMAT MALAM' and kategori = 'Sapaan';
+update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/MAAF.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/MAAF.webm' where nama = 'MAAF' and kategori = 'Sapaan';
+
 -- SELESAI.
 -- Cek di Table Editor proyek isyarat_app (5 tabel, REDESAIN 10 Des 2026
 -- + TANPA BOOKMARK 12 Des 2026 + PROGRES PER ISYARAT dan HAPUS 3 TABEL
 -- 17 Des 2026):
---   profiles, lessons, signs, quiz_questions, user_sign_progress.
+--   profil, modul, isyarat, soal_kuis, progres_isyarat_pengguna.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
 -- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
 -- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
@@ -750,34 +786,34 @@ update public.signs set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/s
 -- ditolak (update mengembalikan sukses tapi 0 baris berubah). Itu salah
 -- satu penyebab XP kuis tidak tersimpan di ronde lalu.
 -- Perbaikan: HAPUS dulu policy lama untuk tabel yang ditulis aplikasi
--- (profiles, user_sign_progress), lalu BUAT ULANG tanpa
+-- (profil, progres_isyarat_pengguna), lalu BUAT ULANG tanpa
 -- pengecekan. Aman dijalankan ulang: DROP ... IF EXISTS tidak error
 -- kalau policy-nya memang belum ada.
 -- REDESAIN (10 Des 2026): policy user_badges dihapus (tabelnya dihapus).
--- Catatan: tabel lessons/signs/quiz_questions hanya dibaca aplikasi,
+-- Catatan: tabel modul/isyarat/soal_kuis hanya dibaca aplikasi,
 -- isinya diubah lewat SQL Editor.
 -- ==============================================================================
-drop policy if exists "Pengguna dapat membaca profil sendiri" on public.profiles;
-drop policy if exists "Pengguna dapat memperbarui profil sendiri" on public.profiles;
-drop policy if exists "Pengguna dapat menambah profil sendiri" on public.profiles;
+drop policy if exists "Pengguna dapat membaca profil sendiri" on public.profil;
+drop policy if exists "Pengguna dapat memperbarui profil sendiri" on public.profil;
+drop policy if exists "Pengguna dapat menambah profil sendiri" on public.profil;
 create policy "Pengguna dapat membaca profil sendiri"
-  on public.profiles for select using (auth.uid() = id);
+  on public.profil for select using (auth.uid() = id_pengguna);
 create policy "Pengguna dapat memperbarui profil sendiri"
-  on public.profiles for update using (auth.uid() = id);
+  on public.profil for update using (auth.uid() = id_pengguna);
 create policy "Pengguna dapat menambah profil sendiri"
-  on public.profiles for insert with check (auth.uid() = id);
+  on public.profil for insert with check (auth.uid() = id_pengguna);
 
 -- Progres per isyarat (17 Desember 2026): sama seperti di atas, hapus
 -- dulu policy lama dengan nama yang sama lalu buat ulang yang benar.
-drop policy if exists "Pengguna dapat membaca progres isyarat sendiri" on public.user_sign_progress;
-drop policy if exists "Pengguna dapat menyimpan progres isyarat sendiri" on public.user_sign_progress;
-drop policy if exists "Pengguna dapat menghapus progres isyarat sendiri" on public.user_sign_progress;
+drop policy if exists "Pengguna dapat membaca progres isyarat sendiri" on public.progres_isyarat_pengguna;
+drop policy if exists "Pengguna dapat menyimpan progres isyarat sendiri" on public.progres_isyarat_pengguna;
+drop policy if exists "Pengguna dapat menghapus progres isyarat sendiri" on public.progres_isyarat_pengguna;
 create policy "Pengguna dapat membaca progres isyarat sendiri"
-  on public.user_sign_progress for select using (auth.uid() = user_id);
+  on public.progres_isyarat_pengguna for select using (auth.uid() = id_pengguna);
 create policy "Pengguna dapat menyimpan progres isyarat sendiri"
-  on public.user_sign_progress for insert with check (auth.uid() = user_id);
+  on public.progres_isyarat_pengguna for insert with check (auth.uid() = id_pengguna);
 create policy "Pengguna dapat menghapus progres isyarat sendiri"
-  on public.user_sign_progress for delete using (auth.uid() = user_id);
+  on public.progres_isyarat_pengguna for delete using (auth.uid() = id_pengguna);
 
 -- ==============================================================================
 -- KEBIJAKAN STORAGE — bucket "avatars" (foto profil)

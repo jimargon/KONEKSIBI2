@@ -69,19 +69,19 @@ class SupabaseService {
       throw const AuthException('Login gagal. Email atau kata sandi tidak cocok.');
     }
 
-    // Ambil data profil dari public.profiles
+    // Ambil data profil dari public.profil
     String nama = 'Pengguna Isyarat';
     String? avatarUrl;
     try {
       final profile = await _client
-          .from('profiles')
-          .select('nama, avatar_url')
-          .eq('id', user.id)
+          .from('profil')
+          .select('nama, foto_url')
+          .eq('id_pengguna', user.id)
           .maybeSingle();
       if (profile != null && profile['nama'] != null) {
         nama = profile['nama'].toString();
       }
-      final rowAvatar = profile?['avatar_url']?.toString().trim() ?? '';
+      final rowAvatar = profile?['foto_url']?.toString().trim() ?? '';
       if (rowAvatar.isNotEmpty) avatarUrl = rowAvatar;
     } catch (_) {
       nama = user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat';
@@ -144,14 +144,14 @@ class SupabaseService {
     String? avatarUrl;
     try {
       final profile = await _client
-          .from('profiles')
-          .select('nama, avatar_url')
-          .eq('id', user.id)
+          .from('profil')
+          .select('nama, foto_url')
+          .eq('id_pengguna', user.id)
           .maybeSingle();
       if (profile != null && profile['nama'] != null) {
         nama = profile['nama'].toString();
       }
-      final rowAvatar = profile?['avatar_url']?.toString().trim() ?? '';
+      final rowAvatar = profile?['foto_url']?.toString().trim() ?? '';
       if (rowAvatar.isNotEmpty) avatarUrl = rowAvatar;
     } catch (_) {}
 
@@ -178,7 +178,7 @@ class SupabaseService {
   /// lokal dibiarkan apa adanya dan proses masuk tetap berhasil.
   Future<void> _syncLocalAccountData() async {
     // Progres per isyarat (17 Desember 2026): samakan cache lokal
-    // isyarat selesai dengan tabel user_sign_progress milik pengguna
+    // isyarat selesai dengan tabel progres_isyarat_pengguna milik pengguna
     // ini. Server yang menang; kalau tabelnya belum ada (SQL belum
     // di-run ulang) atau offline, cache lokal dibiarkan apa adanya.
     try {
@@ -187,13 +187,13 @@ class SupabaseService {
     } catch (_) {}
   }
 
-  // --- 2. Materi Pelajaran (/lessons) & Cache Offline ---
+  // --- 2. Materi Pelajaran (tabel modul) & Cache Offline ---
 
   Future<List<LessonDto>> getLessons() async {
     try {
       final data = await _client
-          .from('lessons')
-          .select('*, signs(*)')
+          .from('modul')
+          .select('*, isyarat(*)')
           .order('urutan', ascending: true);
 
       final lessons = (data as List)
@@ -213,14 +213,14 @@ class SupabaseService {
     }
   }
 
-  // --- 3. Kamus Isyarat (/signs) & Cache Offline ---
+  // --- 3. Kamus Isyarat (tabel isyarat) & Cache Offline ---
 
   Future<List<SignDto>> getSigns() async {
     try {
       final data = await _client
-          .from('signs')
+          .from('isyarat')
           .select('*')
-          .order('label', ascending: true);
+          .order('nama', ascending: true);
 
       final signs = (data as List)
           .map((item) => SignDto.fromJson(item as Map<String, dynamic>))
@@ -244,7 +244,7 @@ class SupabaseService {
   // di layar hasil sesi itu; tidak ada status "sudah selesai hari
   // ini" dan tidak ada catatan skor lama.
 
-  // --- 4. Profil pengguna (/profiles): identitas, bukan gamifikasi ---
+  // --- 4. Profil pengguna (tabel profil): identitas, bukan gamifikasi ---
   // (Redesain 10 Des 2026: XP/level/streak dihapus. Profil hanya berisi
   // identitas yang bisa diedit: foto, nama, nomor HP, jenis kelamin.
   // Email ditampilkan dari pendaftaran dan tidak bisa diubah.)
@@ -255,9 +255,9 @@ class SupabaseService {
     if (user == null) return null;
     try {
       final row = await _client
-          .from('profiles')
-          .select('id, nama, email, avatar_url, phone, gender, created_at')
-          .eq('id', user.id)
+          .from('profil')
+          .select('id_pengguna, nama, email, foto_url, nomor_hp, jenis_kelamin, dibuat_pada')
+          .eq('id_pengguna', user.id)
           .maybeSingle();
       if (row == null) return null;
       return Map<String, dynamic>.from(row as Map);
@@ -266,8 +266,8 @@ class SupabaseService {
     }
   }
 
-  /// Pastikan baris profiles ada untuk pengguna yang sedang login.
-  /// Kalau barisnya belum ada (misalnya trigger handle_new_user belum
+  /// Pastikan baris profil ada untuk pengguna yang sedang login.
+  /// Kalau barisnya belum ada (misalnya trigger buat_profil_pengguna_baru belum
   /// sempat membuatkan saat daftar), barisnya dibuat dulu (upsert)
   /// kalau belum ada.
   Future<void> ensureProfile({String? nama}) async {
@@ -275,16 +275,16 @@ class SupabaseService {
     if (user == null) return;
     try {
       final existing = await _client
-          .from('profiles')
-          .select('id')
-          .eq('id', user.id)
+          .from('profil')
+          .select('id_pengguna')
+          .eq('id_pengguna', user.id)
           .maybeSingle();
       if (existing != null) return;
-      await _client.from('profiles').upsert({
-        'id': user.id,
+      await _client.from('profil').upsert({
+        'id_pengguna': user.id,
         'nama': nama ?? user.userMetadata?['nama']?.toString() ?? 'Pengguna Isyarat',
         'email': user.email ?? '',
-      }, onConflict: 'id');
+      }, onConflict: 'id_pengguna');
     } catch (_) {}
   }
 
@@ -302,13 +302,13 @@ class SupabaseService {
     if (user == null) return false;
     final data = <String, dynamic>{};
     if (nama != null) data['nama'] = nama;
-    if (phone != null) data['phone'] = phone;
-    if (gender != null) data['gender'] = gender;
-    if (avatarUrl != null) data['avatar_url'] = avatarUrl;
+    if (phone != null) data['nomor_hp'] = phone;
+    if (gender != null) data['jenis_kelamin'] = gender;
+    if (avatarUrl != null) data['foto_url'] = avatarUrl;
     if (data.isEmpty) return true;
     try {
       await ensureProfile();
-      await _client.from('profiles').update(data).eq('id', user.id);
+      await _client.from('profil').update(data).eq('id_pengguna', user.id);
       return true;
     } catch (e) {
       debugPrint('updateProfile gagal: $e');
@@ -352,7 +352,7 @@ class SupabaseService {
     }
   }
 
-  // --- 5. Bank soal kuis (/quiz_questions) ---
+  // --- 5. Bank soal kuis (tabel soal_kuis) ---
 
   /// Ambil soal kuis dari database. Satu bank soal dipakai kuis modul
   /// dan kuis harian, supaya soalnya tidak diulang-ulang di dua tempat.
@@ -363,9 +363,9 @@ class SupabaseService {
     String? modul,
   }) async {
     try {
-      var query = _client.from('quiz_questions').select('*');
+      var query = _client.from('soal_kuis').select('*');
       if (lessonId != null && lessonId.isNotEmpty) {
-        query = query.eq('lesson_id', lessonId);
+        query = query.eq('id_modul', lessonId);
       }
       if (modul != null && modul.isNotEmpty) {
         query = query.eq('modul', modul);
@@ -379,7 +379,7 @@ class SupabaseService {
     }
   }
 
-  // --- 6. Progres per isyarat (/user_sign_progress) ---
+  // --- 6. Progres per isyarat (tabel progres_isyarat_pengguna) ---
   // Satu baris = satu isyarat yang ditandai selesai oleh pengguna.
   // Persen modul dihitung dari jumlah baris ini per modul
   // (lihat LessonRepository), bukan lagi dari tombol modul.
@@ -392,12 +392,12 @@ class SupabaseService {
     final user = currentAuthUser;
     if (user == null) return {};
     final data = await _client
-        .from('user_sign_progress')
-        .select('sign_id')
-        .eq('user_id', user.id);
+        .from('progres_isyarat_pengguna')
+        .select('id_isyarat')
+        .eq('id_pengguna', user.id);
     return {
       for (final item in (data as List))
-        (item as Map)['sign_id'].toString(),
+        (item as Map)['id_isyarat'].toString(),
     };
   }
 
@@ -411,16 +411,16 @@ class SupabaseService {
     final user = currentAuthUser;
     if (user == null) return;
     if (selesai) {
-      await _client.from('user_sign_progress').upsert({
-        'user_id': user.id,
-        'sign_id': signId,
-      }, onConflict: 'user_id,sign_id');
+      await _client.from('progres_isyarat_pengguna').upsert({
+        'id_pengguna': user.id,
+        'id_isyarat': signId,
+      }, onConflict: 'id_pengguna,id_isyarat');
     } else {
       await _client
-          .from('user_sign_progress')
+          .from('progres_isyarat_pengguna')
           .delete()
-          .eq('user_id', user.id)
-          .eq('sign_id', signId);
+          .eq('id_pengguna', user.id)
+          .eq('id_isyarat', signId);
     }
   }
 

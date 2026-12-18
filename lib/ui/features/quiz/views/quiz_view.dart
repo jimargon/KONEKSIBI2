@@ -73,7 +73,7 @@ class _QuizViewState extends State<QuizView> {
     _loadQuestions();
   }
 
-  /// Muat soal dari bank soal di database (tabel quiz_questions).
+  /// Muat soal dari bank soal di database (tabel soal_kuis).
   /// lessonId berupa UUID modul -> soal modul itu saja.
   /// Kuis harian (lessonId bukan UUID) -> semua soal dari bank soal.
   Future<void> _loadQuestions() async {
@@ -186,7 +186,7 @@ class _QuizContentState extends State<_QuizContent> {
   /// hanya tampil di layar hasil sesi ini, tidak ada status "sudah
   /// selesai hari ini" dan tidak ada catatan skor lama. Persen modul
   /// juga tidak diubah kuis — murni dari isyarat yang ditandai
-  /// selesai (user_sign_progress).
+  /// selesai (progres_isyarat_pengguna).
   Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
     if (_isFinishing) return;
     setState(() => _isFinishing = true);
@@ -384,7 +384,7 @@ class _QuizContentState extends State<_QuizContent> {
             padding: EdgeInsets.all(24),
             child: Text(
               'Belum ada soal kuis untuk modul ini di database.\n'
-              'Soal kuis ditambahkan lewat tabel quiz_questions.',
+              'Soal kuis ditambahkan lewat tabel soal_kuis.',
               textAlign: TextAlign.center,
             ),
           ),

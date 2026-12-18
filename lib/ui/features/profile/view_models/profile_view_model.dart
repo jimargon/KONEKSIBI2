@@ -154,12 +154,12 @@ class ProfileViewModel extends ChangeNotifier {
         if (rowNama.isNotEmpty) _nama = rowNama;
         final rowEmail = profile['email']?.toString().trim() ?? '';
         if (rowEmail.isNotEmpty) _email = rowEmail;
-        final rowAvatar = profile['avatar_url']?.toString().trim() ?? '';
+        final rowAvatar = profile['foto_url']?.toString().trim() ?? '';
         _avatarUrl = rowAvatar.isEmpty ? null : rowAvatar;
-        _phone = profile['phone']?.toString().trim() ?? '';
-        final rowGender = profile['gender']?.toString().trim() ?? '';
+        _phone = profile['nomor_hp']?.toString().trim() ?? '';
+        final rowGender = profile['jenis_kelamin']?.toString().trim() ?? '';
         _gender = rowGender.isEmpty ? null : rowGender;
-        _joinedText = _formatJoined(profile['created_at']?.toString());
+        _joinedText = _formatJoined(profile['dibuat_pada']?.toString());
       }
     } catch (e) {
       debugPrint('ProfileViewModel.loadProfile (profil) gagal: $e');

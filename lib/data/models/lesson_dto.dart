@@ -21,7 +21,7 @@ class LessonDto {
   });
 
   factory LessonDto.fromJson(Map<String, dynamic> json) {
-    var rawSigns = json['signs'];
+    var rawSigns = json['isyarat'] ?? json['signs'];
     List<SignDto> parsedSigns = [];
     if (rawSigns is List) {
       parsedSigns = rawSigns
@@ -31,7 +31,7 @@ class LessonDto {
     }
 
     return LessonDto(
-      id: json['id']?.toString() ?? '',
+      id: (json['id_modul'] ?? json['id'])?.toString() ?? '',
       kategori: json['kategori']?.toString() ?? 'Umum',
       judul: json['judul']?.toString() ?? '',
       signs: parsedSigns,

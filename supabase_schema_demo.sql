@@ -16,7 +16,7 @@
 -- dan TERIMA KASIH di modul Abjad diganti soal huruf D dan E;
 -- baris lama keduanya di modul Abjad dihapus saat file ini
 -- dijalankan ulang (soal Sapaan tidak disentuh):
--- 5 tabel, 45 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
+-- 5 tabel, 43 isyarat, 45+ pelajaran (3 modul), 15 soal kuis. Tanpa
 -- XP/level/streak/lencana/notifikasi/pengaturan/TTS/bookmark, dan
 -- tanpa tabel lama user_progress, translation_history, quiz_results
 -- (ketiganya dihapus — lihat PERINGATAN di bawah). Semua data aplikasi ada di database, bukan lagi ditulis
@@ -185,7 +185,7 @@ alter table public.modul add column if not exists video_url text;
 --    ke Supabase Storage bucket "signs" (publik) di proyek isyarat_app,
 --    jadi gambar_url di bawah ini memakai URL Storage, bukan lagi URL
 --    mentah GitHub. Contoh: .../signs/images/A.jpg
---    Untuk Angka 0-9 dan 8 sapaan (HALO, MAAF, TOLONG, SAMA-SAMA,
+--    Untuk Angka 0-9 dan 6 sapaan (HALO, MAAF,
 --    SELAMAT PAGI/SIANG/SORE/MALAM) TIDAK ADA foto publik yang bisa
 --    dipakai sebagai URL langsung (dataset di atas hanya A-Z), jadi
 --    gambar_url-nya NULL. Satu sapaan sudah ada gambarnya: TERIMA
@@ -415,7 +415,7 @@ update public.modul set judul = 'Angka Dasar (0 - 9)' where id_modul = '22222222
 -- A, B, C, 1, HALO, dan TERIMA KASIH memakai deskripsi dan langkah yang
 -- sama persis seperti seed di supabase_schema.sql yang lama (sudah sesuai
 -- docs/BISINDO_REFERENCE.md, tetap perlu validasi guru Tuli).
--- D, E, 2, 3, 4, 5, MAAF, TOLONG, SAMA-SAMA, SELAMAT PAGI/SIANG/SORE/MALAM:
+-- D, E, 2, 3, 4, 5, MAAF, SELAMAT PAGI/SIANG/SORE/MALAM:
 -- deskripsinya ditulis "Perlu validasi oleh guru Tuli / GERKATIN", atau
 -- memakai deskripsi singkat dari referensi dengan catatan belum
 -- terverifikasi. Jangan pakai deskripsi ini sebagai patokan akhir.
@@ -462,12 +462,6 @@ insert into public.isyarat (id_modul, nama, gambar_url, deskripsi_gerakan, kateg
   ('33333333-3333-3333-3333-333333333333', 'MAAF', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Referensi: genggam tangan, letakkan di dada, putar perlahan. Status: belum terverifikasi, jangan pakai dulu. Perlu validasi oleh guru Tuli / GERKATIN.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'TOLONG', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
-   '[]',
-   'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
-  ('33333333-3333-3333-3333-333333333333', 'SAMA-SAMA', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
-   '[]',
-   'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
   ('33333333-3333-3333-3333-333333333333', 'SELAMAT PAGI', NULL, 'Perlu validasi oleh guru Tuli / GERKATIN.', 'Sapaan',
    '[]',
    'Belum ada deskripsi yang terverifikasi. Jangan pakai dulu sampai ada sumber kuat dan sudah dicek ke pengajar Tuli.', 'Perlu validasi oleh guru Tuli / GERKATIN', 'Perlu validasi oleh guru Tuli / GERKATIN', null),
@@ -525,7 +519,7 @@ on conflict (modul, pertanyaan) do nothing;
 
 
 -- ==============================================================================
--- SEED TAMBAHAN — ISYARAT BARU (26 isyarat, total jadi 45)
+-- SEED TAMBAHAN — ISYARAT BARU (26 isyarat, total jadi 43)
 -- Abjad F-Z (21), Angka 0, 6, 7, 8, 9 (5).
 -- Sumber deskripsi: docs/BISINDO_REFERENCE.md.
 -- Satu/dua tangan mengikuti referensi (Rohmah Ageng Mursita 2015).
@@ -571,7 +565,7 @@ on conflict (id_modul, nama) do nothing;
 -- SEED TAMBAHAN — SOAL KUIS (10 soal, total jadi 15)
 -- 5 soal Angka + 5 soal Sapaan. Soal Sapaan hanya memakai HALO dan
 -- TERIMA KASIH, karena dua isyarat itu yang deskripsinya ada di referensi.
--- MAAF, TOLONG, SAMA-SAMA, dan SELAMAT PAGI/SIANG/SORE/MALAM tidak
+-- MAAF dan SELAMAT PAGI/SIANG/SORE/MALAM tidak
 -- dijadikan soal — deskripsinya belum terverifikasi, jadi soalnya
 -- akan mengarang gerakan yang belum pasti benar.
 -- ==============================================================================
@@ -581,10 +575,10 @@ insert into public.soal_kuis (id_modul, modul, pertanyaan, pilihan_jawaban, jawa
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan telapak terbuka?', '["1", "3", "4", "5"]', '5', 'Angka 5: telapak terbuka, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan jempol ditambah lima jari?', '["5", "6", "7", "9"]', '6', 'Angka 6: jempol + lima jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
   ('22222222-2222-2222-2222-222222222222', 'Angka', 'Angka BISINDO apa yang dibentuk dengan empat jari ditambah lima jari?', '["6", "7", "8", "9"]', '9', 'Angka 9: empat jari + lima jari, menurut referensi @ber.isyarat. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5),
-  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan membuka telapak tangan di dekat pelipis lalu melambaikan perlahan ke kanan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'HALO', 'HALO: tangan terbuka di dekat pelipis, lambaikan perlahan ke kanan dengan senyuman. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
-  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan menyentuhkan ujung jari tangan kanan ke dagu lalu menggerakkan tangan mendatar ke depan?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH: ujung jari menyentuh dagu, lalu tangan bergerak mendatar ke depan dengan ramah. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
-  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk menyapa orang yang baru bertemu?', '["HALO", "TERIMA KASIH", "MAAF", "SAMA-SAMA"]', 'HALO', 'HALO adalah isyarat untuk menyapa. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
-  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk mengucapkan terima kasih setelah dibantu?', '["HALO", "TERIMA KASIH", "MAAF", "TOLONG"]', 'TERIMA KASIH', 'TERIMA KASIH adalah isyarat untuk mengucapkan terima kasih. Contoh kalimat di database: "SAYA TERIMA KASIH KAMU BANTU". Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan membuka telapak tangan di dekat pelipis lalu melambaikan perlahan ke kanan?', '["HALO", "TERIMA KASIH", "MAAF", "SELAMAT PAGI"]', 'HALO', 'HALO: tangan terbuka di dekat pelipis, lambaikan perlahan ke kanan dengan senyuman. Perlu validasi oleh guru Tuli / GERKATIN.', null, 1),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dibentuk dengan menyentuhkan ujung jari tangan kanan ke dagu lalu menggerakkan tangan mendatar ke depan?', '["HALO", "TERIMA KASIH", "MAAF", "SELAMAT PAGI"]', 'TERIMA KASIH', 'TERIMA KASIH: ujung jari menyentuh dagu, lalu tangan bergerak mendatar ke depan dengan ramah. Perlu validasi oleh guru Tuli / GERKATIN.', null, 2),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk menyapa orang yang baru bertemu?', '["HALO", "TERIMA KASIH", "MAAF", "SELAMAT PAGI"]', 'HALO', 'HALO adalah isyarat untuk menyapa. Perlu validasi oleh guru Tuli / GERKATIN.', null, 3),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat apa yang dipakai untuk mengucapkan terima kasih setelah dibantu?', '["HALO", "TERIMA KASIH", "MAAF", "SELAMAT PAGI"]', 'TERIMA KASIH', 'TERIMA KASIH adalah isyarat untuk mengucapkan terima kasih. Contoh kalimat di database: "SAYA TERIMA KASIH KAMU BANTU". Perlu validasi oleh guru Tuli / GERKATIN.', null, 4),
   ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Di mana posisi awal tangan untuk isyarat HALO?', '["Di dekat pelipis", "Di dekat dagu", "Di depan dada", "Di atas kepala"]', 'Di dekat pelipis', 'HALO: tangan terbuka di dekat pelipis, lalu dilambaikan perlahan ke kanan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
 on conflict (modul, pertanyaan) do nothing;
 
@@ -610,7 +604,7 @@ on conflict (modul, pertanyaan) do nothing;
 --    ada di Supabase Storage bucket "signs" di proyek isyarat_app.
 --    Yang ADA videonya: 26 huruf A-Z + TERIMA KASIH (27 video).
 --    Yang TIDAK ADA video publiknya (sudah dicari 4 Des 2026):
---    Angka 0-9, HALO, MAAF, TOLONG, SAMA-SAMA, SELAMAT PAGI,
+--    Angka 0-9, HALO, MAAF, SELAMAT PAGI,
 --    SELAMAT SIANG, SELAMAT SORE, SELAMAT MALAM. Sumber yang sudah
 --    dicari dan TIDAK bisa dipakai sebagai URL langsung:
 --    - Dataset Kaggle BISINDO Jawa Barat (ihsanfadil/deteksi-
@@ -738,8 +732,9 @@ update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co
 -- PAGI/SIANG/SORE/MALAM: dataset BISINDO 40 Kata mp4 (Kaggle, Anggi
 -- Yohanes Pardede, MIT). MAAF: WL-BISINDO (Kaggle, CC BY-NC 4.0,
 -- HANYA non-komersial, varian Banten). Semua gerakan perlu validasi
--- guru Tuli / GERKATIN. TOLONG dan SAMA-SAMA tetap NULL (keputusan
--- Azis: tidak usah diisi media). Aman dijalankan ulang.
+-- guru Tuli / GERKATIN. SAMA-SAMA dan TOLONG DIHAPUS dari aplikasi
+-- 18 Des 2026 (keputusan Azis: tidak ada media berlisensi, supaya
+-- tidak mengotori Kamus Sapaan). Aman dijalankan ulang.
 -- =============================================================================
 update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/0.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/0.webm' where nama = '0' and kategori = 'Angka';
 update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/images/1.jpg', video_url = 'https://yebffqllepqfsowujbow.supabase.co/storage/v1/object/public/signs/videos/1.webm' where nama = '1' and kategori = 'Angka';
@@ -763,8 +758,8 @@ update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co
 -- + TANPA BOOKMARK 12 Des 2026 + PROGRES PER ISYARAT dan HAPUS 3 TABEL
 -- 17 Des 2026):
 --   profil, modul, isyarat, soal_kuis, progres_isyarat_pengguna.
--- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 45 isyarat
--- (Abjad A-Z 26, Angka 0-9 10, Sapaan 9), 15 soal kuis
+-- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 43 isyarat
+-- (Abjad A-Z 26, Angka 0-9 10, Sapaan 7), 15 soal kuis
 -- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
 -- File ini SUDAH dijalankan Azis berkali-kali. Kalau dijalankan ulang,
 -- baca dulu PERINGATAN di atas: tabel/kolom gamifikasi lama, tabel

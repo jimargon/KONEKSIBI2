@@ -209,7 +209,7 @@ class QuizViewModel extends ChangeNotifier {
 
   /// Satu baris soal_kuis -> satu QuizQuestion.
   /// pilihan_jawaban di database adalah array JSON, contoh:
-  /// ["Tolong", "Maaf", "Terima Kasih", "Sama-sama"].
+  /// ["Selamat Pagi", "Maaf", "Terima Kasih", "Halo"].
   /// jawaban_benar adalah teks jawaban yang benar, bukan nomor.
   static QuizQuestion _fromRow(Map<String, dynamic> row) {
     final rawOptions = row['pilihan_jawaban'];

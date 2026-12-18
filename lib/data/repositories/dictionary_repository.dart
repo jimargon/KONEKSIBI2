@@ -20,7 +20,7 @@ class DictionaryRepository {
   /// Kosakata bawaan BISINDO sesuai katalog desain Stitch
   /// Deskripsi A, B, C, 1, HALO, dan TERIMA KASIH mengikuti seed di
   /// supabase_schema.sql dan docs/BISINDO_REFERENCE.md; semuanya masih
-  /// perlu validasi guru Tuli. Deskripsi MAAF dan TOLONG di bawah belum
+  /// perlu validasi guru Tuli. Deskripsi MAAF di bawah belum
   /// terverifikasi menurut referensi itu, jangan jadikan patokan akhir.
   /// TIDAK ADA lagi isyarat bawaan (hardcoded) di sini.
   /// Semua entri Kamus dibaca dari tabel signs di Supabase (proyek

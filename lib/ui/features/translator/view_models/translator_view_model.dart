@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:isyarat/data/services/gesture_detection_service.dart';
+import 'package:isyarat/data/services/real_detection_service.dart';
 
 class TranslatorViewModel extends ChangeNotifier {
   final GestureDetectionService _gestureDetectionService;
 
   bool _isSentenceMode = false;
   bool _isFrozen = false;
-  bool _isOfflineMode = true;
+  bool _isOfflineMode = false;
   bool _isCameraActive = false;
   bool _isModelLoaded = false;
   // Banner izin kamera sudah ditutup pengguna (X) — penutupan ini
@@ -25,6 +29,22 @@ class TranslatorViewModel extends ChangeNotifier {
   String _currentContextSentence =
       'Arahkan kamera untuk mendeteksi isyarat baru.';
   double _currentConfidence = 0.0;
+
+  // --- Server laptop (deteksi angka 1-5) ---
+  // Alamat diisi pengguna (IP laptop di WiFi yang sama, contoh
+  // http://192.168.1.10:8000) dan tersimpan di perangkat.
+  static const String _kunciAlamatServer = 'alamat_server_penerjemah';
+  String _alamatServer = kIsWeb ? 'http://localhost:8000' : '';
+  bool _serverTerhubung = false;
+  bool _sedangCekServer = false;
+  bool _sedangDeteksi = false;
+  String? _pesanServer;
+
+  String get alamatServer => _alamatServer;
+  bool get serverTerhubung => _serverTerhubung;
+  bool get sedangCekServer => _sedangCekServer;
+  bool get sedangDeteksi => _sedangDeteksi;
+  String? get pesanServer => _pesanServer;
 
   StreamSubscription? _detectionSubscription;
 
@@ -52,10 +72,12 @@ class TranslatorViewModel extends ChangeNotifier {
   /// Sekarang kata "Aktif" tidak dipakai kalau modenya offline tapi
   /// modelnya tidak ada.
   String get modePillLabel {
-    if (_isOfflineMode && !_isModelLoaded) {
+    if (_isOfflineMode) {
       return 'Mode Offline — belum ada model';
     }
-    return 'Mode $modeLabel Aktif';
+    return _serverTerhubung
+        ? 'Server terhubung — angka 1-5'
+        : 'Server laptop — belum terhubung';
   }
 
   /// Deteksi live nyata hanya ada kalau layanan deteksi memakai server
@@ -86,6 +108,7 @@ class TranslatorViewModel extends ChangeNotifier {
   String get currentContextSentence => _currentContextSentence;
   double get currentConfidence => _currentConfidence;
   void startSession() {
+    _muatAlamatServer();
     _isCameraActive = true;
     _cameraErrorMessage = null;
     // Deteksi simulasi TIDAK dijalankan: timer simulasi menghasilkan
@@ -97,7 +120,8 @@ class TranslatorViewModel extends ChangeNotifier {
     } else {
       _currentWord = '...';
       _currentConfidence = 0.0;
-      _currentContextSentence = 'Kamera Belum Terhubung';
+      _currentContextSentence =
+          'Isi alamat server laptop, tekan Cek Server, lalu arahkan kamera ke angka 1-5 dan tekan Cek Isyarat.';
     }
     if (_isOfflineMode) {
       _loadOfflineModel();
@@ -117,7 +141,7 @@ class TranslatorViewModel extends ChangeNotifier {
     // Jangan pura-pura model sudah dimuat.
     _isModelLoaded = false;
     _modelErrorMessage =
-        'Model terjemahan langsung belum tersedia, jadi deteksi offline belum bisa jalan.';
+        'Belum ada model offline di perangkat. Deteksi memakai server laptop (angka 1-5 satu tangan).';
     notifyListeners();
   }
 
@@ -196,6 +220,84 @@ class TranslatorViewModel extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  Future<void> _muatAlamatServer() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final tersimpan = prefs.getString(_kunciAlamatServer);
+      if (tersimpan != null && tersimpan.isNotEmpty) {
+        _alamatServer = tersimpan;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  String _rapikanAlamat(String alamat) {
+    var a = alamat.trim();
+    if (a.isEmpty) return a;
+    if (!a.startsWith('http://') && !a.startsWith('https://')) {
+      a = 'http://$a';
+    }
+    while (a.endsWith('/')) {
+      a = a.substring(0, a.length - 1);
+    }
+    return a;
+  }
+
+  /// Cek server laptop: GET /health ke alamat yang diisi pengguna.
+  Future<void> cekServer(String alamat) async {
+    final rapi = _rapikanAlamat(alamat);
+    if (rapi.isEmpty) {
+      _serverTerhubung = false;
+      _pesanServer =
+          'Alamat server masih kosong. Isi IP laptopmu, contoh http://192.168.1.10:8000';
+      notifyListeners();
+      return;
+    }
+    _alamatServer = rapi;
+    _sedangCekServer = true;
+    _pesanServer = 'Menghubungi server...';
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kunciAlamatServer, rapi);
+    } catch (_) {}
+    final ok = await RealDetectionService(baseUrl: rapi).ping();
+    _sedangCekServer = false;
+    _serverTerhubung = ok;
+    _pesanServer = ok
+        ? 'Server terhubung. Arahkan kamera ke angka 1-5, lalu tekan Cek Isyarat.'
+        : 'Server tidak terhubung. Pastikan server di laptop menyala, HP dan laptop satu WiFi, dan alamat IP-nya benar.';
+    notifyListeners();
+  }
+
+  /// Kirim satu gambar kamera ke POST /detect dan tampilkan hasilnya.
+  Future<void> deteksiDariGambar(Uint8List jpegBytes) async {
+    if (!_serverTerhubung) {
+      _pesanServer =
+          'Server belum terhubung. Isi alamat server lalu tekan Cek Server dulu.';
+      notifyListeners();
+      return;
+    }
+    _sedangDeteksi = true;
+    notifyListeners();
+    final hasil =
+        await RealDetectionService(baseUrl: _alamatServer).detectImage(jpegBytes);
+    _sedangDeteksi = false;
+    if (hasil == null) {
+      _currentWord = '...';
+      _currentConfidence = 0.0;
+      _currentContextSentence =
+          'Tidak ada tangan yang terbaca. Tunjukkan angka 1-5 dengan satu tangan di depan kamera, lalu tekan Cek Isyarat lagi.';
+    } else {
+      _currentWord = hasil.prediction.label.toUpperCase();
+      _currentConfidence = hasil.prediction.confidence;
+      _currentContextSentence = hasil.message.isNotEmpty
+          ? hasil.message
+          : 'Terdeteksi angka $_currentWord.';
+    }
+    notifyListeners();
   }
 
   void togglePause() {

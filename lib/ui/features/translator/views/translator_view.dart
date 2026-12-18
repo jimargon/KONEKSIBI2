@@ -56,6 +56,9 @@ class _TranslatorContentState extends State<_TranslatorContent>
   // akan dicoba lagi walau izin sudah diubah di browser.
   int _cameraFeedKey = 0;
   bool _isFrontCamera = true;
+  final TextEditingController _alamatServerController =
+      TextEditingController();
+  bool _alamatServerTerisi = false;
 
   @override
   void initState() {
@@ -242,6 +245,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
+    _alamatServerController.dispose();
     super.dispose();
   }
 
@@ -356,9 +360,42 @@ class _TranslatorContentState extends State<_TranslatorContent>
     );
   }
 
+  Future<void> _cekIsyarat() async {
+    final vm = context.read<TranslatorViewModel>();
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Kamera belum aktif. Aktifkan izin kamera dulu, lalu coba lagi.'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+    try {
+      final foto = await controller.takePicture();
+      final bytes = await foto.readAsBytes();
+      await vm.deteksiDariGambar(bytes);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengambil gambar kamera: $e'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<TranslatorViewModel>();
+    if (!_alamatServerTerisi && vm.alamatServer.isNotEmpty) {
+      _alamatServerController.text = vm.alamatServer;
+      _alamatServerTerisi = true;
+    }
     final camera = vm.cameraState;
     // True hanya kalau preview kamera perangkat benar-benar sudah
     // terbuka. Kalau false, yang terlihat di viewfinder bukan gambar
@@ -897,6 +934,84 @@ class _TranslatorContentState extends State<_TranslatorContent>
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Kartu server laptop: alamat, Cek Server, Cek Isyarat.
+            // Deteksi saat ini hanya angka 1-5 satu tangan.
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.cardPadding),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Server Penerjemah (Laptop)',
+                    style: AppTypography.labelLg.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Deteksi saat ini hanya angka 1-5 dengan satu tangan. Huruf dan sapaan belum bisa dideteksi.',
+                    style: AppTypography.bodyMd.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: _alamatServerController,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Alamat server',
+                      hintText: 'http://192.168.1.10:8000',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.wifi_tethering, size: 18),
+                          label: Text(vm.sedangCekServer
+                              ? 'Mengecek...'
+                              : 'Cek Server'),
+                          onPressed: vm.sedangCekServer
+                              ? null
+                              : () => vm.cekServer(
+                                  _alamatServerController.text),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.sign_language, size: 18),
+                          label: Text(vm.sedangDeteksi
+                              ? 'Mendeteksi...'
+                              : 'Cek Isyarat'),
+                          onPressed: vm.sedangDeteksi ? null : _cekIsyarat,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (vm.pesanServer != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      vm.pesanServer!,
+                      style: AppTypography.bodyMd.copyWith(
+                        color: vm.serverTerhubung
+                            ? AppColors.successGreen
+                            : AppColors.secondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
 

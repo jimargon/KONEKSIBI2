@@ -26,12 +26,32 @@ class LessonDetailView extends StatefulWidget {
 }
 
 class _LessonDetailViewState extends State<LessonDetailView> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<LessonDetailViewModel>().init(widget.lesson);
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // Pindah isyarat selalu mulai dari paling atas halaman,
+  // supaya video dan judul isyarat baru langsung terlihat.
+  void _gulirKeAtas() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   @override
@@ -96,6 +116,7 @@ class _LessonDetailViewState extends State<LessonDetailView> {
           children: [
             Expanded(
               child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -809,7 +830,12 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                       child: SecondaryButton(
                         label: 'Sebelumnya',
                         icon: Icons.arrow_back,
-                        onPressed: viewModel.hasPrevious ? () => viewModel.previousSign() : null,
+                        onPressed: viewModel.hasPrevious
+                            ? () {
+                                viewModel.previousSign();
+                                _gulirKeAtas();
+                              }
+                            : null,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -826,7 +852,10 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                         // isyarat), tanpa menutup halaman supaya
                         // SnackBar sempat terlihat.
                         onPressed: viewModel.hasNext
-                            ? () => viewModel.nextSign()
+                            ? () {
+                                viewModel.nextSign();
+                                _gulirKeAtas();
+                              }
                             : () async {
                                 final signLabel =
                                     viewModel.currentSign?.label ?? '';

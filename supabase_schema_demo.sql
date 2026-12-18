@@ -582,6 +582,24 @@ insert into public.soal_kuis (id_modul, modul, pertanyaan, pilihan_jawaban, jawa
   ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Di mana posisi awal tangan untuk isyarat HALO?', '["Di dekat pelipis", "Di dekat dagu", "Di depan dada", "Di atas kepala"]', 'Di dekat pelipis', 'HALO: tangan terbuka di dekat pelipis, lalu dilambaikan perlahan ke kanan. Perlu validasi oleh guru Tuli / GERKATIN.', null, 5)
 on conflict (modul, pertanyaan) do nothing;
 
+-- Tambahan 18 Desember 2026 (keputusan Azis): 10 soal Sapaan berbasis
+-- gambar untuk MAAF, SELAMAT PAGI, APA, BAGAIMANA, SIAPA, DIMANA,
+-- KAPAN, SAYA, KAMU, TEMAN. Gambar diambil aplikasi dari tabel
+-- isyarat berdasarkan jawaban_benar. Total soal Sapaan jadi 15 baris
+-- (kuis menampilkan 12, satu soal per kata).
+insert into public.soal_kuis (id_modul, modul, pertanyaan, pilihan_jawaban, jawaban_benar, penjelasan, gambar_url, urutan) values
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Perhatikan gambar isyarat ini. Kata sapaan apa yang ditunjukkan?', '["MAAF", "HALO", "TERIMA KASIH", "SELAMAT PAGI"]', 'MAAF', 'Isyarat pada gambar adalah MAAF. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 6),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Lihat gambar gerakan tangan ini. Isyarat sapaan apa ini?', '["SELAMAT MALAM", "SELAMAT PAGI", "SELAMAT SORE", "HALO"]', 'SELAMAT PAGI', 'Isyarat pada gambar adalah SELAMAT PAGI. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 7),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Gambar ini menunjukkan isyarat kata tanya apa?', '["APA", "SIAPA", "KAPAN", "DIMANA"]', 'APA', 'Isyarat pada gambar adalah APA. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 8),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Perhatikan gambar ini baik-baik. Isyaratnya berarti apa?', '["BERAPA", "MENGAPA", "BAGAIMANA", "KAPAN"]', 'BAGAIMANA', 'Isyarat pada gambar adalah BAGAIMANA. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 9),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat pada gambar ini dipakai untuk menanyakan apa?', '["SIAPA", "APA", "DIMANA", "BERAPA"]', 'SIAPA', 'Isyarat pada gambar adalah SIAPA. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 10),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Lihat gambar isyarat ini. Kata apa yang sedang diperagakan?', '["KAPAN", "DIMANA", "SIAPA", "MENGAPA"]', 'DIMANA', 'Isyarat pada gambar adalah DIMANA. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 11),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Gambar gerakan ini adalah isyarat untuk kata apa?', '["APA", "BERAPA", "KAPAN", "BAGAIMANA"]', 'KAPAN', 'Isyarat pada gambar adalah KAPAN. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 12),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Perhatikan gambar ini. Isyarat kata ganti apa yang ditunjukkan?', '["KAMU", "SAYA", "TEMAN", "KELUARGA"]', 'SAYA', 'Isyarat pada gambar adalah SAYA. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 13),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Isyarat pada gambar ini artinya apa?', '["SAYA", "TEMAN", "KAMU", "BAIK"]', 'KAMU', 'Isyarat pada gambar adalah KAMU. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 14),
+  ('33333333-3333-3333-3333-333333333333', 'Sapaan', 'Lihat gambar ini. Kata sapaan apa yang diperagakan?', '["KELUARGA", "SENANG", "TULI", "TEMAN"]', 'TEMAN', 'Isyarat pada gambar adalah TEMAN. Deskripsi gerakannya perlu validasi oleh guru Tuli / GERKATIN.', null, 15)
+on conflict (modul, pertanyaan) do nothing;
+
 
 
 -- ==============================================================================
@@ -759,8 +777,8 @@ update public.isyarat set gambar_url = 'https://yebffqllepqfsowujbow.supabase.co
 -- 17 Des 2026):
 --   profil, modul, isyarat, soal_kuis, progres_isyarat_pengguna.
 -- Isi akhir: 3 modul (Abjad A-Z, Angka 0-9, Sapaan), 43 isyarat
--- (Abjad A-Z 26, Angka 0-9 10, Sapaan 7), 15 soal kuis
--- (5 Abjad, 5 Angka, 5 Sapaan). Tanpa lencana dan tanpa notifikasi.
+-- (Abjad A-Z 26, Angka 0-9 10, Sapaan 7), 25 soal kuis
+-- (5 Abjad, 5 Angka, 15 Sapaan). Tanpa lencana dan tanpa notifikasi.
 -- File ini SUDAH dijalankan Azis berkali-kali. Kalau dijalankan ulang,
 -- baca dulu PERINGATAN di atas: tabel/kolom gamifikasi lama, tabel
 -- bookmarks, dan 3 tabel (user_progress, translation_history,

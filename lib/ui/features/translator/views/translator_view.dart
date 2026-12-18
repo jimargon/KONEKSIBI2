@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -69,14 +70,7 @@ class _TranslatorContentState extends State<_TranslatorContent>
       if (mounted) {
         final vm = context.read<TranslatorViewModel>();
         _vmLive = vm;
-        vm.daftarkanPengambilGambarLive(() async {
-          final controller = _cameraController;
-          if (controller == null || !controller.value.isInitialized) {
-            return null;
-          }
-          final foto = await controller.takePicture();
-          return foto.readAsBytes();
-        });
+        vm.daftarkanPengambilGambarLive(_ambilGambarKamera);
         vm.startSession();
         _requestPermissionAndInitCamera();
       }
@@ -375,28 +369,51 @@ class _TranslatorContentState extends State<_TranslatorContent>
     );
   }
 
+  /// Ambil satu gambar dari kamera yang sedang tampil. Di HP memakai
+  /// CameraController; di web preview sering berjalan lewat elemen
+  /// video getUserMedia (CameraController tidak terinisialisasi
+  /// walau gambar kamera tampil), jadi bingkainya diambil dari
+  /// elemen video itu. Tanpa jalur kedua ini, Cek Isyarat di web
+  /// selalu gagal "Kamera belum aktif" padahal preview terlihat.
+  Future<Uint8List?> _ambilGambarKamera() async {
+    final controller = _cameraController;
+    if (controller != null && controller.value.isInitialized) {
+      try {
+        final foto = await controller.takePicture();
+        return foto.readAsBytes();
+      } catch (_) {
+        // Jatuh ke jalur bingkai platform di bawah.
+      }
+    }
+    return ambilBingkaiKameraPlatform();
+  }
+
   Future<void> _cekIsyarat() async {
     final vm = context.read<TranslatorViewModel>();
-    final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Kamera belum aktif. Aktifkan izin kamera dulu, lalu coba lagi.'),
-          duration: Duration(seconds: 3),
-        ),
-      );
-      return;
-    }
     try {
-      final foto = await controller.takePicture();
-      final bytes = await foto.readAsBytes();
+      final bytes = await _ambilGambarKamera();
+      if (bytes == null) {
+        const pesan =
+            'Gambar kamera belum bisa diambil. Pastikan izin kamera aktif dan gambar kamera tampil, lalu tekan Cek Isyarat lagi.';
+        vm.catatKegagalanAmbilGambar(pesan);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(pesan),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
       await vm.deteksiDariGambar(bytes);
     } catch (e) {
+      final pesan = 'Gagal mengambil gambar kamera: $e';
+      vm.catatKegagalanAmbilGambar(pesan);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal mengambil gambar kamera: $e'),
+            content: Text(pesan),
             duration: const Duration(seconds: 3),
           ),
         );

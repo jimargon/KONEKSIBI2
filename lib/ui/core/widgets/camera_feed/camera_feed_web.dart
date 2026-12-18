@@ -1,8 +1,36 @@
 // ignore_for_file: deprecated_member_use, avoid_web_libraries_in_flutter
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:html' as html;
 import 'dart:ui_web' as ui_web;
 import 'package:flutter/material.dart';
+
+// Elemen video kamera web yang sedang tampil. Preview Penerjemah di
+// web berjalan lewat getUserMedia ini bila CameraController paket
+// camera tidak terinisialisasi (izin permission_handler di web tidak
+// granted), jadi pengambil gambar harus bisa membaca bingkai dari
+// elemen video ini — sebelumnya preview tampil tapi Cek Isyarat
+// selalu gagal "Kamera belum aktif" karena hanya CameraController
+// yang bisa takePicture.
+html.VideoElement? _videoKameraAktif;
+
+/// Ambil satu bingkai dari video kamera web sebagai JPEG.
+/// Mengembalikan null bila kamera web belum tampil/berjalan.
+Future<Uint8List?> ambilBingkaiKameraJpeg() async {
+  final video = _videoKameraAktif;
+  if (video == null || video.readyState < 2) return null;
+  final lebar = video.videoWidth;
+  final tinggi = video.videoHeight;
+  if (lebar == 0 || tinggi == 0) return null;
+  final kanvas = html.CanvasElement(width: lebar, height: tinggi);
+  final konteks = kanvas.context2D;
+  konteks.drawImageScaled(video, 0, 0, lebar, tinggi);
+  final dataUrl = kanvas.toDataUrl('image/jpeg', 0.85);
+  final koma = dataUrl.indexOf(',');
+  if (koma < 0) return null;
+  return base64Decode(dataUrl.substring(koma + 1));
+}
 
 Widget buildCameraFeedPlatformView({
   Key? key,
@@ -126,6 +154,7 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
 
       _mediaStream = stream;
       _videoElement.srcObject = stream;
+      _videoKameraAktif = _videoElement;
       await _videoElement.play();
 
       if (mounted) {
@@ -149,6 +178,9 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
 
   @override
   void dispose() {
+    if (_videoKameraAktif == _videoElement) {
+      _videoKameraAktif = null;
+    }
     _stopCamera();
     super.dispose();
   }

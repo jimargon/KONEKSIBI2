@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import '../../theme/app_colors.dart';
@@ -6,6 +7,12 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import 'camera_feed_stub.dart'
     if (dart.library.html) 'camera_feed_web.dart' as platform;
+
+/// Ambil satu bingkai JPEG dari preview kamera platform (web:
+/// elemen video getUserMedia). Null bila tidak ada preview platform
+/// yang berjalan; pemanggil lalu memakai CameraController.
+Future<Uint8List?> ambilBingkaiKameraPlatform() =>
+    platform.ambilBingkaiKameraJpeg();
 
 /// Widget kamera live universal untuk Flutter Web & Mobile.
 /// Mengambil feed fisik kamera perangkat via HTML5 getUserMedia di Web,

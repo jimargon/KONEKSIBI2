@@ -313,6 +313,17 @@ class TranslatorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Catat kegagalan mengambil gambar kamera supaya pesannya tampil
+  /// menetap di kartu server dan area hasil, bukan hanya SnackBar
+  /// sesaat yang mudah terlewat.
+  void catatKegagalanAmbilGambar(String pesan) {
+    _pesanServer = pesan;
+    _currentWord = '...';
+    _currentConfidence = 0.0;
+    _currentContextSentence = pesan;
+    notifyListeners();
+  }
+
   /// Tampilan mendaftarkan cara mengambil satu gambar dari kamera
   /// yang sedang tampil. Mengembalikan null bila kamera belum aktif.
   void daftarkanPengambilGambarLive(

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 Widget buildCameraFeedPlatformView({
@@ -27,3 +28,7 @@ class _StubCameraFeedView extends StatelessWidget {
   }
 }
 
+
+/// Di luar web tidak ada elemen video getUserMedia; pengambilan
+/// gambar memakai CameraController di halaman pemilik.
+Future<Uint8List?> ambilBingkaiKameraJpeg() async => null;

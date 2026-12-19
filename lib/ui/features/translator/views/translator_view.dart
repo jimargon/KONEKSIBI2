@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -16,20 +17,27 @@ import 'package:isyarat/ui/features/translator/view_models/translator_view_model
 /// Keputusan Azis 19 Des 2026.
 class TranslatorView extends StatelessWidget {
   final VoidCallback? onOpenProfile;
-  const TranslatorView({super.key, this.onOpenProfile});
+
+  /// True hanya saat tab Penerjemah sedang dibuka. Kamera dan
+  /// MediaPipe hanya menyala saat aktif (keputusan Azis
+  /// 19 Des 2026: "kamera menyala saat ada di halaman
+  /// penerjemah saja").
+  final bool aktif;
+  const TranslatorView({super.key, this.onOpenProfile, this.aktif = true});
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<TranslatorViewModel>(
-      create: (_) => TranslatorViewModel()..mulai(),
-      child: _TranslatorContent(onOpenProfile: onOpenProfile),
+      create: (_) => TranslatorViewModel(),
+      child: _TranslatorContent(onOpenProfile: onOpenProfile, aktif: aktif),
     );
   }
 }
 
 class _TranslatorContent extends StatefulWidget {
   final VoidCallback? onOpenProfile;
-  const _TranslatorContent({this.onOpenProfile});
+  final bool aktif;
+  const _TranslatorContent({this.onOpenProfile, required this.aktif});
 
   @override
   State<_TranslatorContent> createState() => _TranslatorContentState();
@@ -46,9 +54,40 @@ class _TranslatorContentState extends State<_TranslatorContent> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _requestPermissionAndInitCamera();
-    });
+    // Di web preview tampil lewat getUserMedia (LiveCameraFeed) dan
+    // MediaPipe membaca elemen video yang sama. CameraController
+    // kedua membuat elemen video lain yang bisa terbaca MediaPipe,
+    // sehingga kerangka meleset dari tangan yang tampil.
+    if (widget.aktif) _nyalakan();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TranslatorContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.aktif && !oldWidget.aktif) {
+      _nyalakan();
+    } else if (!widget.aktif && oldWidget.aktif) {
+      _matikan();
+    }
+  }
+
+  void _nyalakan() {
+    context.read<TranslatorViewModel>().mulai();
+    if (!kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.aktif) _requestPermissionAndInitCamera();
+      });
+    }
+  }
+
+  void _matikan() {
+    // Berhenti membaca titik + MediaPipe berhenti, kamera
+    // non-web dilepas. Kamera web mati karena LiveCameraFeed
+    // tidak dibangun saat tidak aktif (dispose menghentikan
+    // track getUserMedia, lampu kamera padam).
+    context.read<TranslatorViewModel>().berhenti();
+    _cameraController?.dispose();
+    _cameraController = null;
   }
 
   Future<void> _requestPermissionAndInitCamera() async {
@@ -212,7 +251,8 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    LiveCameraFeed(
+                    if (widget.aktif)
+                      LiveCameraFeed(
                       key: ValueKey('translator_feed_$_cameraFeedKey'),
                       controller: _cameraController,
                       isFrontCamera: _isFrontCamera,
@@ -221,13 +261,15 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                       showErrorCard: false,
                     ),
                     IgnorePointer(
-                      child: CustomPaint(
+                      child: SizedBox.expand(
+                        child: CustomPaint(
                         painter: _KerangkaTanganPainter(
                           tangan: vm.titikTangan,
                           cermin: _isFrontCamera,
                           adaHasil: vm.hasil != null,
                           lebarVideo: vm.lebarVideo,
                           tinggiVideo: vm.tinggiVideo,
+                        ),
                         ),
                       ),
                     ),
@@ -348,11 +390,12 @@ class _KerangkaTanganPainter extends CustomPainter {
   final bool adaHasil;
 
   /// Ukuran video kamera asli (piksel). Gambar kamera ditampilkan
-  /// dengan object-fit: cover: video diskalakan sampai menutupi kotak
-  /// lalu sisanya terpotong di tengah. Titik MediaPipe (0-1 dari
-  /// video penuh) harus dipetakan dengan skala dan geseran potongan
-  /// yang sama, kalau tidak kerangka meleset dari tangan (laporan
-  /// Azis 19 Des 2026: "pipa ga tepat pada tangan").
+  /// dengan object-fit: contain: seluruh bingkai video terlihat,
+  /// tidak ada yang terpotong, sisa kotak jadi ruang kosong di sisi.
+  /// Titik MediaPipe (0-1 dari video penuh) dipetakan dengan skala
+  /// terkecil dan geseran tengah yang sama persis, jadi kerangka
+  /// menempel di tangan. Cara cover sebelumnya membuat kerangka
+  /// makin meleset (laporan Azis 19 Des 2026).
   final double lebarVideo;
   final double tinggiVideo;
   const _KerangkaTanganPainter({
@@ -371,13 +414,13 @@ class _KerangkaTanganPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final titik = Paint()..color = Colors.amber;
 
-    // Pemetaan cover: skala terbesar, gambar terpusat, sisa terpotong.
+    // Pemetaan contain: skala terkecil, gambar utuh terpusat.
     var tampilLebar = size.width;
     var tampilTinggi = size.height;
     if (lebarVideo > 0 && tinggiVideo > 0) {
       final skalaLebar = size.width / lebarVideo;
       final skalaTinggi = size.height / tinggiVideo;
-      final skala = skalaLebar > skalaTinggi ? skalaLebar : skalaTinggi;
+      final skala = skalaLebar < skalaTinggi ? skalaLebar : skalaTinggi;
       tampilLebar = lebarVideo * skala;
       tampilTinggi = tinggiVideo * skala;
     }

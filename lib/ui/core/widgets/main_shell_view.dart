@@ -43,6 +43,10 @@ class _MainShellViewState extends State<MainShellView> {
 
           // Tab 1: Penerjemah Gestur Kamera Real-Time (Layar 9 - TranslatorView)
           TranslatorView(
+            // Kamera hanya menyala saat tab Penerjemah aktif
+            // (keputusan Azis 19 Des 2026). IndexedStack menjaga
+            // halaman tetap hidup, jadi status aktif diteruskan.
+            aktif: _currentIndex == 1,
             onOpenProfile: () {
               setState(() => _currentIndex = 3);
             },

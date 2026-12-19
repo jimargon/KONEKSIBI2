@@ -78,7 +78,8 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
       ..setAttribute('webkit-playsinline', 'true')
       ..style.width = '100%'
       ..style.height = '100%'
-      ..style.objectFit = 'cover';
+      ..style.objectFit = 'contain'
+      ..setAttribute('data-koneksibi-kamera', 'tampil');
 
     _updateMirrorEffect();
 

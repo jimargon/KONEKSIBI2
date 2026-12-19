@@ -35,6 +35,16 @@ class TranslatorViewModel extends ChangeNotifier {
     _timer = Timer.periodic(const Duration(milliseconds: 50), (_) => _baca());
   }
 
+  /// Matikan pembacaan titik dan MediaPipe (pindah tab).
+  void berhenti() {
+    _timer?.cancel();
+    _timer = null;
+    berhentiTitikTangan();
+    titikTangan = const [];
+    hasil = null;
+    notifyListeners();
+  }
+
   void _baca() {
     final bingkai = bingkaiTitikTanganTerbaru();
     titikTangan = bingkai.tangan;

@@ -299,7 +299,7 @@ String? _hurufSatuTangan(
  * Hanya dipanggil saat MediaPipe mendeteksi 2 tangan bersamaan, sehingga
  * tidak pernah mengganggu akurasi 6 huruf 1-tangan di Unit 1.
  */
-_FN_isHandFormingV(List<TitikTangan> lm) {
+bool _isHandFormingV(List<TitikTangan> lm) {
   final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
   if (palm < 0.01) return false;
   final idx = _isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.55);
@@ -431,8 +431,8 @@ String? _hurufDuaTangan(
       topHand[_Lm.MIDDLE_PIP],
     ];
     var minDist = double.infinity;
-    for (const p of topProbes) {
-      for (const a of palmAnchors) {
+    for (final p in topProbes) {
+      for (final a in palmAnchors) {
         final d = _dist(p, a);
         if (d < minDist) minDist = d;
       }
@@ -501,7 +501,7 @@ String? _hurufDuaTangan(
       final dIdx = _pointToSegment(threeHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / maxPalm;
       final dMid = _pointToSegment(threeHand[_Lm.MIDDLE_TIP], stemBase, stemTip).dist / maxPalm;
       final dRng = _pointToSegment(threeHand[_Lm.RING_TIP], stemBase, stemTip).dist / maxPalm;
-      if (math.min(dIdx, dMid, dRng) < 1.35) {
+      if (math.min(dIdx, math.min(dMid, dRng)) < 1.35) {
         return 'B';
       }
     }
@@ -541,8 +541,10 @@ String? _hurufDuaTangan(
     if (predA == 'C' && predB == 'C') {
       final cDist = math.min(
         _dist(handA[_Lm.INDEX_TIP], handB[_Lm.INDEX_TIP]),
-        _dist(handA[_Lm.INDEX_TIP], handB[_Lm.THUMB_TIP]),
-        _dist(handA[_Lm.THUMB_TIP], handB[_Lm.INDEX_TIP])
+        math.min(
+          _dist(handA[_Lm.INDEX_TIP], handB[_Lm.THUMB_TIP]),
+          _dist(handA[_Lm.THUMB_TIP], handB[_Lm.INDEX_TIP]),
+        ),
       );
       if (cDist / maxPalm < 1.35) {
         return 'S';
@@ -602,7 +604,7 @@ String? _hurufDuaTangan(
     final vTip = aIsVertical ? aTip : bTip;
     final hBase = aIsVertical ? bBase : aBase;
     final hTip = aIsVertical ? bTip : aTip;
-    const { dist: touchDist } = _pointToSegment(vTip, hBase, hTip);
+    final touchDist = _pointToSegment(vTip, hBase, hTip).dist;
     if (touchDist / avgPalm < 0.65 && absCos < 0.45) {
       return 'T';
     }
@@ -660,17 +662,17 @@ String? _hurufDuaTangan(
  * Prioritaskan gestur 2-tangan (A, T, X) jika 2 tangan terdeteksi,
  * lalu fallback ke gestur 1-tangan (C, I, L, O, U, V).
  */
-String? klasifikasiHurufBisindo(hands: List<List<TitikTangan>>) {
+String? klasifikasiHurufBisindo(List<List<TitikTangan>> hands) {
   if (hands.isEmpty) return null;
 
   if (hands.length >= 2) {
     final twoHandPred = _hurufDuaTangan(hands[0], hands[1]);
-    if (twoHandPred) return twoHandPred;
+    if (twoHandPred != null) return twoHandPred;
   }
 
-  for (const hand of hands) {
+  for (final hand in hands) {
     final singlePred = _hurufSatuTangan(hand);
-    if (singlePred) return singlePred;
+    if (singlePred != null) return singlePred;
   }
 
   return null;

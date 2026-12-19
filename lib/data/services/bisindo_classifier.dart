@@ -1,0 +1,850 @@
+// Aturan huruf A-Z dipindah apa adanya (ambang sama) dari Tutur Tangan
+// tim Walker Alpha (src/utils/bisindoClassifier.ts dan
+// motionGestureTracker.ts), keputusan Azis 19 Des 2026. MediaPipe hanya
+// memberi 21 titik per tangan; huruf ditentukan hitungan geometri ini.
+// Bentuk isyarat perlu validasi guru Tuli/GERKATIN.
+import 'dart:math' as math;
+
+class TitikTangan {
+  final double x;
+  final double y;
+  const TitikTangan(this.x, this.y);
+}
+
+double _hypot(double a, double b) => math.sqrt(a * a + b * b);
+double _abs(double a) => a.abs();
+
+
+
+class _Lm {
+  static const int WRIST = 0;
+  static const int THUMB_CMC = 1;
+  static const int THUMB_MCP = 2;
+  static const int THUMB_IP = 3;
+  static const int THUMB_TIP = 4;
+  static const int INDEX_MCP = 5;
+  static const int INDEX_PIP = 6;
+  static const int INDEX_DIP = 7;
+  static const int INDEX_TIP = 8;
+  static const int MIDDLE_MCP = 9;
+  static const int MIDDLE_PIP = 10;
+  static const int MIDDLE_DIP = 11;
+  static const int MIDDLE_TIP = 12;
+  static const int RING_MCP = 13;
+  static const int RING_PIP = 14;
+  static const int RING_DIP = 15;
+  static const int RING_TIP = 16;
+  static const int PINKY_MCP = 17;
+  static const int PINKY_PIP = 18;
+  static const int PINKY_DIP = 19;
+  static const int PINKY_TIP = 20;
+}
+
+
+double _dist(TitikTangan a, TitikTangan b) {
+  return _hypot(a.x - b.x, a.y - b.y);
+}
+
+/**
+ * Kosinus sudut kelurusan jari pada sendi PIP:
+ * ~1.0 = jari lurus penuh, ~0.0 = melengkung 90°, < 0 = terlipat rapat.
+ */
+double _fingerStraightness(
+  List<TitikTangan> lm,
+  int mcpIdx,
+  int pipIdx,
+  int tipIdx
+) {
+  final mcp = lm[mcpIdx];
+  final pip = lm[pipIdx];
+  final tip = lm[tipIdx];
+
+  final v1x = pip.x - mcp.x;
+  final v1y = pip.y - mcp.y;
+  final v2x = tip.x - pip.x;
+  final v2y = tip.y - pip.y;
+
+  final mag1 = _hypot(v1x, v1y);
+  final mag2 = _hypot(v2x, v2y);
+  if (mag1 < 1e-5 || mag2 < 1e-5) return 0;
+
+  return (v1x * v2x + v1y * v2y) / (mag1 * mag2);
+}
+
+/** Kelurusan sendi ujung jari (DIP -> TIP vs PIP -> DIP) untuk membedakan telunjuk lurus (L) vs melengkung (C) */
+double _fingerTipStraightness(
+  List<TitikTangan> lm,
+  int pipIdx,
+  int dipIdx,
+  int tipIdx
+) {
+  final pip = lm[pipIdx];
+  final dip = lm[dipIdx];
+  final tip = lm[tipIdx];
+
+  final v1x = dip.x - pip.x;
+  final v1y = dip.y - pip.y;
+  final v2x = tip.x - dip.x;
+  final v2y = tip.y - dip.y;
+
+  final mag1 = _hypot(v1x, v1y);
+  final mag2 = _hypot(v2x, v2y);
+  if (mag1 < 1e-5 || mag2 < 1e-5) return 0;
+
+  return (v1x * v2x + v1y * v2y) / (mag1 * mag2);
+}
+
+/** Jari berdiri lurus (untuk I, L, U, V) */
+bool _isFingerStraight(
+  List<TitikTangan> lm,
+  int mcpIdx,
+  int pipIdx,
+  int tipIdx,
+  [double minCos = 0.68]
+) {
+  final wrist = lm[_Lm.WRIST];
+  final tipDist = _dist(wrist, lm[tipIdx]);
+  final pipDist = _dist(wrist, lm[pipIdx]);
+  final mcpDist = _dist(wrist, lm[mcpIdx]);
+  final cos = _fingerStraightness(lm, mcpIdx, pipIdx, tipIdx);
+
+  return tipDist > pipDist * 1.06 && tipDist > mcpDist * 1.15 && cos > minCos;
+}
+
+/** Ibu jari terbuka menjauh dari telapak */
+bool _isThumbOut(List<TitikTangan> lm, double palmSize) {
+  final thumbTip = lm[_Lm.THUMB_TIP];
+  final thumbIp = lm[_Lm.THUMB_IP];
+  final indexMcp = lm[_Lm.INDEX_MCP];
+  final pinkyMcp = lm[_Lm.PINKY_MCP];
+
+  final awayFromPinky = _dist(thumbTip, pinkyMcp) > _dist(thumbIp, pinkyMcp) * 1.02;
+  final awayFromIndex = _dist(thumbTip, indexMcp) > palmSize * 0.4;
+  return awayFromPinky && awayFromIndex;
+}
+
+/**
+ * Mengklasifikasikan 21 landmark tangan MediaPipe menjadi huruf BISINDO statis:
+ * C, I, L, O, U, atau V. Mengembalikan null jika pose belum cocok.
+ */
+String? _hurufSatuTangan(
+  List<TitikTangan> landmarks
+) {
+  if (landmarks.length < 21) return null;
+
+  final palmSize = _dist(landmarks[_Lm.WRIST], landmarks[_Lm.MIDDLE_MCP]);
+  if (palmSize < 0.01) return null;
+
+  final thumbOut = _isThumbOut(landmarks, palmSize);
+
+  final indexStraight = _isFingerStraight(landmarks, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.72);
+  final middleStraight = _isFingerStraight(landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.68);
+  final ringStraight = _isFingerStraight(landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.68);
+  final pinkyStraight = _isFingerStraight(landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.65);
+
+  final indexPipCos = _fingerStraightness(landmarks, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+  final indexTipCos = _fingerTipStraightness(landmarks, _Lm.INDEX_PIP, _Lm.INDEX_DIP, _Lm.INDEX_TIP);
+  final middlePipCos = _fingerStraightness(landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+
+  final thumbToIndex = _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.INDEX_TIP]) / palmSize;
+  final thumbToMiddle = _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.MIDDLE_TIP]) / palmSize;
+  final thumbToPinky = _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.PINKY_TIP]) / palmSize;
+  final indexToMiddle = _dist(landmarks[_Lm.INDEX_TIP], landmarks[_Lm.MIDDLE_TIP]) / palmSize;
+  final middleToRing = _dist(landmarks[_Lm.MIDDLE_TIP], landmarks[_Lm.RING_TIP]) / palmSize;
+  final indexReach = _dist(landmarks[_Lm.WRIST], landmarks[_Lm.INDEX_TIP]) / palmSize;
+
+  // 0. HURUF F: Ibu jari & telunjuk menempel (lingkaran OK), 3 jari lain (tengah, manis, kelingking) berdiri tegak
+  if (
+    !indexStraight &&
+    middleStraight &&
+    ringStraight &&
+    pinkyStraight &&
+    thumbToIndex < 0.55
+  ) {
+    return 'F';
+  }
+
+  // 0B. HURUF E: 3 jari (telunjuk, tengah, manis) lurus sejajar membentuk 3 garis E, kelingking terlipat
+  if (indexStraight && middleStraight && ringStraight && !pinkyStraight) {
+    return 'E';
+  }
+
+  // 1. HURUF I: Hanya kelingking yang berdiri lurus, ibu jari terlipat (tidak terbuka lebar ke samping)
+  if (pinkyStraight && !indexStraight && !middleStraight && !ringStraight && !thumbOut) {
+    return 'I';
+  }
+
+  // 1B. HURUF L (toleransi chirality terbalik saat punggung tangan/cahaya redup: 1 jari tegak + ibu jari terbuka 90°)
+  if (
+    pinkyStraight &&
+    !indexStraight &&
+    !middleStraight &&
+    !ringStraight &&
+    thumbOut &&
+    thumbToPinky > 1.0
+  ) {
+    return 'L';
+  }
+
+  // 2. HURUF R, U & V: Telunjuk & jari tengah berdiri lurus, jari manis & kelingking terlipat
+  if (indexStraight && middleStraight && !ringStraight && !pinkyStraight) {
+    final mcpDx = landmarks[_Lm.INDEX_MCP].x - landmarks[_Lm.MIDDLE_MCP].x;
+    final tipDx = landmarks[_Lm.INDEX_TIP].x - landmarks[_Lm.MIDDLE_TIP].x;
+    final crossedBySign = mcpDx * tipDx < 0;
+    final crossInter = _segmentIntersectionParams(
+      landmarks[_Lm.INDEX_MCP],
+      landmarks[_Lm.INDEX_TIP],
+      landmarks[_Lm.MIDDLE_MCP],
+      landmarks[_Lm.MIDDLE_TIP]
+    );
+    final crossedBySeg =
+      !crossInter.parallel &&
+      crossInter.t >= 0.1 &&
+      crossInter.t <= 0.95 &&
+      crossInter.u >= 0.1 &&
+      crossInter.u <= 0.95;
+
+    if (crossedBySign || crossedBySeg) {
+      return 'R';
+    }
+    return indexToMiddle >= 0.34 ? 'V' : 'U';
+  }
+
+  // 3. HURUF O: Ujung ibu jari bertemu dekat dengan ujung telunjuk/tengah membentuk lingkaran
+  if (
+    !pinkyStraight &&
+    !ringStraight &&
+    (thumbToIndex < 0.42 || (thumbToIndex < 0.48 && thumbToMiddle < 0.48))
+  ) {
+    return 'O';
+  }
+
+  // 4. HURUF L: Telunjuk berdiri LURUS penuh (tidak melengkung) & ibu jari terbuka 90°, 3 jari lain terlipat
+  final indexVeryStraight = indexStraight && indexPipCos > 0.82 && indexTipCos > 0.78;
+  if (
+    indexVeryStraight &&
+    thumbOut &&
+    !middleStraight &&
+    !ringStraight &&
+    !pinkyStraight &&
+    thumbToIndex > 0.75
+  ) {
+    return 'L';
+  }
+
+  // 5A. HURUF C (Gaya BISINDO 1 jari): Ibu jari & telunjuk melengkung membentuk huruf C, 3 jari lain terlipat
+  final indexCurvedForC =
+    indexReach > 0.85 && (indexPipCos <= 0.85 || indexTipCos <= 0.82);
+  if (
+    indexCurvedForC &&
+    !middleStraight &&
+    !ringStraight &&
+    !pinkyStraight &&
+    thumbToIndex >= 0.42 &&
+    thumbToIndex <= 1.45
+  ) {
+    return 'C';
+  }
+
+  // 5B. HURUF C (Gaya 4 jari melengkung bersamaan): semua jari merapat melengkung dengan celah terbuka terhadap ibu jari
+  final fingersGrouped = indexToMiddle < 0.5 && middleToRing < 0.52;
+  final fingersCurved = indexPipCos < 0.9 || middlePipCos < 0.9;
+  if (
+    fingersGrouped &&
+    fingersCurved &&
+    indexReach > 0.85 &&
+    thumbToIndex >= 0.42 &&
+    thumbToIndex <= 1.45 &&
+    thumbToMiddle >= 0.38 &&
+    thumbToMiddle <= 1.5
+  ) {
+    return 'C';
+  }
+
+  return null;
+}
+
+/** Jarak minimum dari titik P ke segmen garis A-B serta parameter proyeksi t in [0, 1] */
+({double dist, double t}) _pointToSegment(TitikTangan p, TitikTangan a, TitikTangan b) {
+  final vx = b.x - a.x;
+  final vy = b.y - a.y;
+  final lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-8) return (dist: _dist(p, a), t: 0.0);
+  final rawT = ((p.x - a.x) * vx + (p.y - a.y) * vy) / lenSq;
+  final t = math.max(0.0, math.min(1.0, rawT));
+  final projX = a.x + t * vx;
+  final projY = a.y + t * vy;
+  return (dist: _hypot(p.x - projX, p.y - projY), t: t);
+}
+
+/** Mengecek perpotongan 2 segmen 2D (A1-A2 dan B1-B2) dan mengembalikan parameter t, u */
+({double t, double u, bool parallel}) _segmentIntersectionParams(TitikTangan a1, TitikTangan a2, TitikTangan b1, TitikTangan b2) {
+  final rX = a2.x - a1.x;
+  final rY = a2.y - a1.y;
+  final sX = b2.x - b1.x;
+  final sY = b2.y - b1.y;
+  final denom = rX * sY - rY * sX;
+  if (_abs(denom) < 1e-6) {
+    return (t: -1.0, u: -1.0, parallel: true);
+  }
+  final qpX = b1.x - a1.x;
+  final qpY = b1.y - a1.y;
+  final t = (qpX * sY - qpY * sX) / denom;
+  final u = (qpX * rY - qpY * rX) / denom;
+  return (t: t, u: u, parallel: false);
+}
+
+/**
+ * Mengklasifikasikan gestur 2 tangan BISINDO (Unit 2): A, T, dan X.
+ * Hanya dipanggil saat MediaPipe mendeteksi 2 tangan bersamaan, sehingga
+ * tidak pernah mengganggu akurasi 6 huruf 1-tangan di Unit 1.
+ */
+_FN_isHandFormingV(List<TitikTangan> lm) {
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  if (palm < 0.01) return false;
+  final idx = _isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.55);
+  final mid = _isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.55);
+  final rng = _isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.72);
+  final pnk = _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
+  final spread = _dist(lm[_Lm.INDEX_TIP], lm[_Lm.MIDDLE_TIP]) / palm;
+  return idx && mid && !rng && !pnk && spread >= 0.24;
+}
+
+bool _isHandSingleIndex(List<TitikTangan> lm) {
+  final idx = _isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.45);
+  final mid = _isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.68);
+  final rng = _isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.72);
+  final pnk = _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
+  return idx && !mid && !rng && !pnk;
+}
+
+/** Jari terbuka dengan toleransi perspektif/kemiringan (khusus telapak datar M & N) */
+bool _isFingerOpenRelaxed(
+  List<TitikTangan> lm,
+  int mcpIdx,
+  int pipIdx,
+  int tipIdx
+) {
+  final wrist = lm[_Lm.WRIST];
+  final tipDist = _dist(wrist, lm[tipIdx]);
+  final pipDist = _dist(wrist, lm[pipIdx]);
+  final mcpDist = _dist(wrist, lm[mcpIdx]);
+  final cos = _fingerStraightness(lm, mcpIdx, pipIdx, tipIdx);
+
+  return tipDist > pipDist * 0.96 && tipDist > mcpDist * 1.02 && cos > 0.12;
+}
+
+/** Jari terlipat dengan toleransi untuk 2 tangan (M & N) */
+bool _isFingerFoldedRelaxed(
+  List<TitikTangan> lm,
+  int mcpIdx,
+  int pipIdx,
+  int tipIdx
+) {
+  final wrist = lm[_Lm.WRIST];
+  final tipDist = _dist(wrist, lm[tipIdx]);
+  final pipDist = _dist(wrist, lm[pipIdx]);
+  final cos = _fingerStraightness(lm, mcpIdx, pipIdx, tipIdx);
+
+  return tipDist < pipDist * 1.08 || cos < 0.28;
+}
+
+bool _isHandOpenPalm(List<TitikTangan> lm) {
+  final idx = _isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+  final mid = _isFingerOpenRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+  final rng = _isFingerOpenRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+  final pnk = _isFingerOpenRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+  final openCount = (idx ? 1 : 0) + (mid ? 1 : 0) + (rng ? 1 : 0) + (pnk ? 1 : 0);
+  // Telapak terbuka: kelingking ikut terbuka + minimal 3 dari 4 jari terbuka (tahan perspektif datar & oklusi parsial)
+  return pnk && openCount >= 3;
+}
+
+bool _isHandThreeFingers(List<TitikTangan> lm) {
+  final idx = _isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+  final mid = _isFingerOpenRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+  final rng = _isFingerOpenRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+  final pnkFolded = _isFingerFoldedRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+  return idx && mid && rng && pnkFolded;
+}
+
+bool _isHandTwoFingers(List<TitikTangan> lm) {
+  final idx = _isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+  final mid = _isFingerOpenRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+  final rngFolded = _isFingerFoldedRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+  final pnkFolded = _isFingerFoldedRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+  return idx && mid && rngFolded && pnkFolded;
+}
+
+/** Tangan mengepal rapat (4 jari terlipat ketat ke arah telapak — khusus huruf G) */
+bool _isHandClosedFist(List<TitikTangan> lm) {
+  final wrist = lm[_Lm.WRIST];
+  final pairs = <List<int>>[
+    [_Lm.INDEX_PIP, _Lm.INDEX_TIP],
+    [_Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP],
+    [_Lm.RING_PIP, _Lm.RING_TIP],
+    [_Lm.PINKY_PIP, _Lm.PINKY_TIP],
+  ];
+  return pairs.every((pair) { final pip = pair[0]; final tip = pair[1]; return _dist(wrist, lm[tip]) < _dist(wrist, lm[pip]) * 1.05; });
+}
+
+String? _hurufDuaTangan(
+  List<TitikTangan> handA,
+  List<TitikTangan> handB
+) {
+  if (handA.length < 21 || handB.length < 21) return null;
+
+  final palmA = _dist(handA[_Lm.WRIST], handA[_Lm.MIDDLE_MCP]);
+  final palmB = _dist(handB[_Lm.WRIST], handB[_Lm.MIDDLE_MCP]);
+  final avgPalm = (palmA + palmB) / 2;
+  final maxPalm = math.max(palmA, palmB);
+  if (avgPalm < 0.01) return null;
+
+  // 000. HURUF G (2 Tangan): Dua kepalan tangan bertumpuk vertikal atas-bawah
+  if (_isHandClosedFist(handA) && _isHandClosedFist(handB)) {
+    final cA = handA[_Lm.MIDDLE_MCP];
+    final cB = handB[_Lm.MIDDLE_MCP];
+    final dx = _abs(cA.x - cB.x);
+    final dy = _abs(cA.y - cB.y);
+    final fistDist = _dist(cA, cB) / maxPalm;
+    if (dy > dx * 0.7 && fistDist < 2.2) {
+      return 'G';
+    }
+  }
+
+  // 00. HURUF M & N (2 Tangan): Satu telapak terbuka (minimal 3 jari + kelingking) + 3 jari (M) atau 2 jari (N) tangan lain di dekat/atasnya
+  final aOpen = _isHandOpenPalm(handA);
+  final bOpen = _isHandOpenPalm(handB);
+  if ((aOpen && !bOpen) || (bOpen && !aOpen)) {
+    final palmHand = aOpen ? handA : handB;
+    final topHand = aOpen ? handB : handA;
+    final palmAnchors = [
+      palmHand[_Lm.WRIST],
+      palmHand[_Lm.INDEX_MCP],
+      palmHand[_Lm.MIDDLE_MCP],
+      palmHand[_Lm.RING_MCP],
+      palmHand[_Lm.MIDDLE_PIP],
+    ];
+    final topProbes = [
+      topHand[_Lm.INDEX_TIP],
+      topHand[_Lm.MIDDLE_TIP],
+      topHand[_Lm.INDEX_PIP],
+      topHand[_Lm.MIDDLE_PIP],
+    ];
+    var minDist = double.infinity;
+    for (const p of topProbes) {
+      for (const a of palmAnchors) {
+        final d = _dist(p, a);
+        if (d < minDist) minDist = d;
+      }
+    }
+    if (minDist / maxPalm < 1.9) {
+      if (_isHandThreeFingers(topHand)) return 'M';
+      if (_isHandTwoFingers(topHand)) return 'N';
+    }
+  }
+
+  // 0A. HURUF W (2 Tangan): Kedua tangan membentuk huruf V berdampingan (VV = W)
+  final aIsV = _isHandFormingV(handA);
+  final bIsV = _isHandFormingV(handB);
+  if (aIsV && bIsV) {
+    return 'W';
+  }
+
+  // 0B. HURUF K & Y (2 Tangan): Satu tangan membentuk V / 2 jari + satu tangan meluruskan 1 telunjuk
+  final aSingleIdx = _isHandSingleIndex(handA);
+  final bSingleIdx = _isHandSingleIndex(handB);
+  final aTwoFingers = aIsV || _isHandTwoFingers(handA);
+  final bTwoFingers = bIsV || _isHandTwoFingers(handB);
+  if ((aTwoFingers && bSingleIdx) || (bTwoFingers && aSingleIdx)) {
+    final vHand = aTwoFingers ? handA : handB;
+    final stemHand = aTwoFingers ? handB : handA;
+    final stemBase = stemHand[_Lm.INDEX_MCP];
+    final stemTip = stemHand[_Lm.INDEX_TIP];
+    final svx = stemTip.x - stemBase.x;
+    final svy = stemTip.y - stemBase.y;
+    final stemVertical = _abs(svy) > _abs(svx) * 1.05 && svy < 0;
+
+    final vCenter = TitikTangan((vHand[_Lm.INDEX_MCP].x + vHand[_Lm.MIDDLE_MCP].x) / 2, (vHand[_Lm.INDEX_MCP].y + vHand[_Lm.MIDDLE_MCP].y) / 2);
+    final vTopY = math.min(vHand[_Lm.INDEX_TIP].y, vHand[_Lm.MIDDLE_TIP].y);
+
+    // HURUF K: telunjuk tegak vertikal setinggi/lebih tinggi dari pangkal 2 jari yang menyentuh sisi batangnya
+    if (stemVertical && stemTip.y < vCenter.y + 0.05 * maxPalm) {
+      final idxTouch = _pointToSegment(vHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / maxPalm;
+      final midTouch = _pointToSegment(vHand[_Lm.MIDDLE_TIP], stemBase, stemTip).dist / maxPalm;
+      final sideOffset = _abs(vHand[_Lm.MIDDLE_MCP].x - stemBase.x) / maxPalm;
+      if (math.min(idxTouch, midTouch) < 1.2 && sideOffset > 0.25) {
+        return 'K';
+      }
+    }
+
+    // HURUF Y: satu tangan membentuk V di atas, telunjuk tangan lainnya lurus di bagian bawahnya
+    if (aIsV || bIsV) {
+      final nearBase = _dist(stemTip, vCenter) / avgPalm < 1.35;
+      if (nearBase && stemTip.y > vTopY + 0.08 * avgPalm) {
+        return 'Y';
+      }
+    }
+  }
+
+  // 0B2. HURUF B (2 Tangan): Satu telunjuk tegak vertikal (|) + 3 jari tangan lain menyentuh di sampingnya
+  final aThree = _isHandThreeFingers(handA);
+  final bThree = _isHandThreeFingers(handB);
+  if ((aSingleIdx && bThree) || (bSingleIdx && aThree)) {
+    final stemHand = aSingleIdx ? handA : handB;
+    final threeHand = aSingleIdx ? handB : handA;
+    final stemBase = stemHand[_Lm.INDEX_MCP];
+    final stemTip = stemHand[_Lm.INDEX_TIP];
+    final svx = stemTip.x - stemBase.x;
+    final svy = stemTip.y - stemBase.y;
+    final stemVertical = _abs(svy) > _abs(svx) * 1.05 && svy < 0;
+    if (stemVertical) {
+      final dIdx = _pointToSegment(threeHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / maxPalm;
+      final dMid = _pointToSegment(threeHand[_Lm.MIDDLE_TIP], stemBase, stemTip).dist / maxPalm;
+      final dRng = _pointToSegment(threeHand[_Lm.RING_TIP], stemBase, stemTip).dist / maxPalm;
+      if (math.min(dIdx, dMid, dRng) < 1.35) {
+        return 'B';
+      }
+    }
+  }
+
+  // 0C. HURUF D, P & Q (2 Tangan): Satu telunjuk (|) + tangan lainnya membentuk C (D) atau O (P jika vertikal, Q jika miring/ekor)
+  if ((aSingleIdx && !bSingleIdx) || (bSingleIdx && !aSingleIdx)) {
+    final stemHand = aSingleIdx ? handA : handB;
+    final curveHand = aSingleIdx ? handB : handA;
+    final stemBase = stemHand[_Lm.INDEX_MCP];
+    final stemTip = stemHand[_Lm.INDEX_TIP];
+    final svx = stemTip.x - stemBase.x;
+    final svy = stemTip.y - stemBase.y;
+    final stemVertical = _abs(svy) > _abs(svx) * 1.1 && svy < 0;
+
+    final curvePred = _hurufSatuTangan(curveHand);
+    if (curvePred == 'O' || curvePred == 'C') {
+      final idxNear = _pointToSegment(curveHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / avgPalm;
+      final thumbNear = _pointToSegment(curveHand[_Lm.THUMB_TIP], stemBase, stemTip).dist / avgPalm;
+      if (stemVertical && math.min(idxNear, thumbNear) < 1.15) {
+        return curvePred == 'O' ? 'P' : 'D';
+      }
+      // HURUF Q: tangan membentuk O + telunjuk miring/menunjuk masuk ke bawah lingkaran O sebagai ekor Q
+      if (!stemVertical && curvePred == 'O') {
+        final oCenter = TitikTangan((curveHand[_Lm.THUMB_TIP].x + curveHand[_Lm.INDEX_TIP].x) / 2, (curveHand[_Lm.THUMB_TIP].y + curveHand[_Lm.INDEX_TIP].y) / 2);
+        if (_dist(stemTip, oCenter) / maxPalm < 1.35) {
+          return 'Q';
+        }
+      }
+    }
+  }
+
+  // 0D. HURUF S (2 Tangan): Kedua tangan membentuk C saling berhadapan/berkaitan
+  if (!aSingleIdx && !bSingleIdx) {
+    final predA = _hurufSatuTangan(handA);
+    final predB = _hurufSatuTangan(handB);
+    if (predA == 'C' && predB == 'C') {
+      final cDist = math.min(
+        _dist(handA[_Lm.INDEX_TIP], handB[_Lm.INDEX_TIP]),
+        _dist(handA[_Lm.INDEX_TIP], handB[_Lm.THUMB_TIP]),
+        _dist(handA[_Lm.THUMB_TIP], handB[_Lm.INDEX_TIP])
+      );
+      if (cDist / maxPalm < 1.35) {
+        return 'S';
+      }
+    }
+  }
+
+  final indexStraightA = _isFingerStraight(
+    handA,
+    _Lm.INDEX_MCP,
+    _Lm.INDEX_PIP,
+    _Lm.INDEX_TIP,
+    0.45
+  );
+  final indexStraightB = _isFingerStraight(
+    handB,
+    _Lm.INDEX_MCP,
+    _Lm.INDEX_PIP,
+    _Lm.INDEX_TIP,
+    0.45
+  );
+  if (!indexStraightA || !indexStraightB) return null;
+
+  // Pastikan jari manis & kelingking tidak ikut berdiri (bukan telapak terbuka)
+  final ringStraightA = _isFingerStraight(handA, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.72);
+  final pinkyStraightA = _isFingerStraight(handA, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
+  final ringStraightB = _isFingerStraight(handB, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.72);
+  final pinkyStraightB = _isFingerStraight(handB, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
+  if (ringStraightA || pinkyStraightA || ringStraightB || pinkyStraightB) return null;
+
+  final aBase = handA[_Lm.INDEX_MCP];
+  final aPip = handA[_Lm.INDEX_PIP];
+  final aTip = handA[_Lm.INDEX_TIP];
+  final bBase = handB[_Lm.INDEX_MCP];
+  final bPip = handB[_Lm.INDEX_PIP];
+  final bTip = handB[_Lm.INDEX_TIP];
+
+  final vAx = aTip.x - aBase.x;
+  final vAy = aTip.y - aBase.y;
+  final vBx = bTip.x - bBase.x;
+  final vBy = bTip.y - bBase.y;
+  final lenA = _hypot(vAx, vAy);
+  final lenB = _hypot(vBx, vBy);
+  if (lenA < 1e-4 || lenB < 1e-4) return null;
+
+  final absCos = _abs((vAx * vBx + vAy * vBy) / (lenA * lenB));
+  final tipDist = _dist(aTip, bTip) / avgPalm;
+  final baseDist = _dist(aBase, bBase) / avgPalm;
+
+  // 1. HURUF T: Satu telunjuk vertikal, satu telunjuk horizontal menyentuh ujung/bagian atasnya
+  final aIsVertical = _abs(vAy) > _abs(vAx) * 1.35 && vAy < 0;
+  final bIsVertical = _abs(vBy) > _abs(vBx) * 1.35 && vBy < 0;
+  final aIsHorizontal = _abs(vAx) > _abs(vAy) * 1.35;
+  final bIsHorizontal = _abs(vBx) > _abs(vBy) * 1.35;
+
+  if ((aIsVertical && bIsHorizontal) || (bIsVertical && aIsHorizontal)) {
+    final vTip = aIsVertical ? aTip : bTip;
+    final hBase = aIsVertical ? bBase : aBase;
+    final hTip = aIsVertical ? bTip : aTip;
+    const { dist: touchDist } = _pointToSegment(vTip, hBase, hTip);
+    if (touchDist / avgPalm < 0.65 && absCos < 0.45) {
+      return 'T';
+    }
+  }
+
+  // 1B. HURUF H (2 Tangan): Kedua telunjuk berdiri sejajar vertikal (| |) & kedua ibu jari bertemu di tengah (|-|)
+  if (aIsVertical && bIsVertical && absCos > 0.78 && tipDist > 0.65 && baseDist > 0.65) {
+    final thumbsDist = _dist(handA[_Lm.THUMB_TIP], handB[_Lm.THUMB_TIP]) / avgPalm;
+    if (thumbsDist < 0.75) {
+      return 'H';
+    }
+  }
+
+  // Urutkan tangan kiri vs kanan berdasarkan posisi pangkal telunjuk (INDEX_MCP.x)
+  final leftIsA = aBase.x <= bBase.x;
+  final leftTip = leftIsA ? aTip : bTip;
+  final rightTip = leftIsA ? bTip : aTip;
+  final leftPip = leftIsA ? aPip : bPip;
+  final rightPip = leftIsA ? bPip : aPip;
+
+  // 2. HURUF X (dicek SEBELUM A agar jari yang menyilang tidak salah terbaca sebagai A):
+  //    a) Kedua segmen telunjuk berpotongan di bagian tengah (bukan hanya di ujung), ATAU
+  //    b) Ujung telunjuk kiri sudah melewati ke kanan ujung telunjuk kanan (menyilang jelas)
+  final inter = _segmentIntersectionParams(aBase, aTip, bBase, bTip);
+  final segmentsCrossInMiddle =
+    !inter.parallel &&
+    inter.t >= 0.05 &&
+    inter.t <= 0.88 &&
+    inter.u >= 0.05 &&
+    inter.u <= 0.88 &&
+    tipDist > 0.22 &&
+    absCos < 0.88;
+
+  final tipsCrossedOver =
+    leftTip.x > rightTip.x + 0.06 * avgPalm &&
+    _dist(leftPip, rightPip) / avgPalm < 0.95 &&
+    absCos < 0.88;
+
+  if (segmentsCrossInMiddle || tipsCrossedOver) {
+    return 'X';
+  }
+
+  // 3. HURUF A: Kedua ujung telunjuk bertemu di puncak segitiga (/\) TANPA saling menyilang
+  final bothPointingUp = vAy < -lenA * 0.25 && vBy < -lenB * 0.25;
+  final notCrossed = leftTip.x <= rightTip.x + 0.1 * avgPalm;
+  if (bothPointingUp && notCrossed && tipDist < 0.58 && baseDist > tipDist + 0.3 && absCos < 0.92) {
+    return 'A';
+  }
+
+  return null;
+}
+
+/**
+ * Klasifikasi terpadu untuk 1 atau 2 tangan.
+ * Prioritaskan gestur 2-tangan (A, T, X) jika 2 tangan terdeteksi,
+ * lalu fallback ke gestur 1-tangan (C, I, L, O, U, V).
+ */
+String? klasifikasiHurufBisindo(hands: List<List<TitikTangan>>) {
+  if (hands.isEmpty) return null;
+
+  if (hands.length >= 2) {
+    final twoHandPred = _hurufDuaTangan(hands[0], hands[1]);
+    if (twoHandPred) return twoHandPred;
+  }
+
+  for (const hand of hands) {
+    final singlePred = _hurufSatuTangan(hand);
+    if (singlePred) return singlePred;
+  }
+
+  return null;
+}
+
+const List<List<int>> koneksiTangan = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17],
+];
+
+/// Hitung jari tegak satu tangan (4 jari + ibu jari terbuka).
+int _hitungJariTegak(List<TitikTangan> lm) {
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  var n = 0;
+  if (_isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP)) n++;
+  if (_isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP)) n++;
+  if (_isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP)) n++;
+  if (_isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP)) n++;
+  if (palm > 0.01 && _isThumbOut(lm, palm)) n++;
+  return n;
+}
+
+/// Angka 0-9 dari hitung jari. Aturan baru (Tutur Tangan tidak punya
+/// aturan angka): satu tangan 0-5 (0 = kepalan/tidak ada jari tegak),
+/// dua tangan 6-9 (5 + 1..4). Ini BUKAN bentuk resmi angka BISINDO
+/// 6-10 yang bentuknya khusus; perlu validasi guru Tuli/GERKATIN.
+String? klasifikasiAngka(List<List<TitikTangan>> hands) {
+  final valid = hands.where((h) => h.length >= 21).toList();
+  if (valid.isEmpty) return null;
+  if (valid.length >= 2) {
+    final a = _hitungJariTegak(valid[0]);
+    final b = _hitungJariTegak(valid[1]);
+    final total = a + b;
+    if (total >= 6 && total <= 9) return '$total';
+    if (total == 10) return null; // 10 di luar 0-9
+    return '$total';
+  }
+  return '${_hitungJariTegak(valid[0])}';
+}
+
+/// Pelacak gerakan J (ayunan kelingking) dan Z (zig-zag telunjuk),
+/// dipindah dari motionGestureTracker.ts Tutur Tangan (jendela 1650ms,
+/// hasil ditahan 1850ms).
+class PelacakGerakanJZ {
+  final List<({double x, double y, int t})> _j = [];
+  final List<({double x, double y, int t})> _z = [];
+  String? _terkunci;
+  int _terkunciSampai = 0;
+
+  void reset() {
+    _j.clear();
+    _z.clear();
+    _terkunci = null;
+    _terkunciSampai = 0;
+  }
+
+  bool _jariPanjang(List<TitikTangan> lm, int mcp, int pip, int tip) {
+    final w = lm[_Lm.WRIST];
+    return _dist(w, lm[tip]) > _dist(w, lm[pip]) * 1.03 &&
+        _dist(w, lm[tip]) > _dist(w, lm[mcp]) * 1.12;
+  }
+
+  bool _poseJ(List<TitikTangan> lm) =>
+      _jariPanjang(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP) &&
+      !_jariPanjang(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+      !_jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+      !_jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+
+  bool _poseZ(List<TitikTangan> lm) =>
+      _jariPanjang(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+      !_jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+      !_jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
+      !_jariPanjang(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+
+  void _dorong(List<({double x, double y, int t})> trail, double x, double y, int t) {
+    if (trail.isNotEmpty) {
+      final last = trail.last;
+      if (_hypot(last.x - x, last.y - y) < 0.008 && t - last.t < 60) return;
+    }
+    trail.add((x: x, y: y, t: t));
+    if (trail.length > 48) trail.removeAt(0);
+  }
+
+  String? update(List<List<TitikTangan>> hands, int nowMs) {
+    if (_terkunci != null && nowMs < _terkunciSampai) return _terkunci;
+    if (nowMs >= _terkunciSampai) _terkunci = null;
+    final cutoff = nowMs - 1650;
+    _j.removeWhere((p) => p.t < cutoff);
+    _z.removeWhere((p) => p.t < cutoff);
+    if (hands.length != 1 || hands[0].length < 21) return null;
+    final lm = hands[0];
+    if (_poseJ(lm)) {
+      final pt = lm[_Lm.PINKY_TIP];
+      _dorong(_j, pt.x, pt.y, nowMs);
+      if (_deteksiJ(_j)) {
+        _terkunci = 'J';
+        _terkunciSampai = nowMs + 1850;
+        return 'J';
+      }
+    } else if (_j.isNotEmpty && nowMs - _j.last.t > 450) {
+      _j.clear();
+    }
+    if (_poseZ(lm)) {
+      final pt = lm[_Lm.INDEX_TIP];
+      _dorong(_z, pt.x, pt.y, nowMs);
+      if (_deteksiZ(_z)) {
+        _terkunci = 'Z';
+        _terkunciSampai = nowMs + 1850;
+        return 'Z';
+      }
+    } else if (_z.isNotEmpty && nowMs - _z.last.t > 450) {
+      _z.clear();
+    }
+    return null;
+  }
+
+  bool _deteksiJ(List<({double x, double y, int t})> trail) {
+    if (trail.length < 10) return false;
+    final first = trail.first;
+    final last = trail.last;
+    var maxY = double.negativeInfinity;
+    var maxYIdx = 0;
+    var pathLen = 0.0;
+    for (var i = 0; i < trail.length; i++) {
+      if (trail[i].y > maxY) {
+        maxY = trail[i].y;
+        maxYIdx = i;
+      }
+      if (i > 0) pathLen += _hypot(trail[i - 1].x - trail[i].x, trail[i - 1].y - trail[i].y);
+    }
+    final dropY = maxY - first.y;
+    final horizHook = _abs(last.x - first.x);
+    final bottomCurve = _abs(last.x - trail[maxYIdx].x);
+    final midPt = trail[math.max(1, (maxYIdx * 0.7).floor())];
+    final firstHalfDrop = midPt.y - first.y;
+    return pathLen >= 0.22 &&
+        dropY >= 0.11 &&
+        firstHalfDrop >= 0.11 * 0.45 &&
+        (horizHook >= 0.075 || bottomCurve >= 0.035) &&
+        maxYIdx >= 2;
+  }
+
+  bool _deteksiZ(List<({double x, double y, int t})> trail) {
+    if (trail.length < 9) return false;
+    final step = math.max(1, trail.length ~/ 18);
+    final pts = <({double x, double y, int t})>[];
+    for (var i = 0; i < trail.length; i += step) {
+      pts.add(trail[i]);
+    }
+    if (pts.last != trail.last) pts.add(trail.last);
+    final n = pts.length;
+    for (var i = 0; i < n - 3; i++) {
+      for (var j = i + 1; j < n - 2; j++) {
+        final dx1 = pts[j].x - pts[i].x;
+        final dy1 = pts[j].y - pts[i].y;
+        if (_abs(dx1) < 0.055 || _abs(dy1) > _abs(dx1) * 0.95) continue;
+        for (var k = j + 1; k < n - 1; k++) {
+          final dx2 = pts[k].x - pts[j].x;
+          final dy2 = pts[k].y - pts[j].y;
+          if (dy2 < 0.05 || dx1 * dx2 >= 0 || _abs(dx2) < 0.04) continue;
+          for (var m = k + 1; m < n; m++) {
+            final dx3 = pts[m].x - pts[k].x;
+            final dy3 = pts[m].y - pts[k].y;
+            if (dx1 * dx3 > 0 && _abs(dx3) >= 0.05 && _abs(dy3) <= _abs(dx3) * 1.0) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+}

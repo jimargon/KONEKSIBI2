@@ -42,5 +42,62 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+  <script type="module">
+    // MediaPipe HandLandmarker untuk Penerjemah KONEKSIBI: membaca elemen
+    // video kamera yang sedang tampil tiap bingkai, menyimpan 21 titik
+    // per tangan (maks 2) sebagai JSON untuk dibaca Dart. Tanpa server.
+    let landmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
+    let titikTerbaru = '[]', tsTerakhir = 0;
+    window.koneksibiStatusTitikTangan = () => statusMp;
+    window.koneksibiTitikTanganTerbaru = () => titikTerbaru;
+    window.koneksibiBerhentiTitikTangan = () => { jalan = false; titikTerbaru = '[]'; };
+    window.koneksibiMulaiTitikTangan = async () => {
+      if (jalan) return;
+      jalan = true;
+      try {
+        if (!landmarker) {
+          statusMp = 'Memuat MediaPipe...';
+          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/+esm');
+          const fileset = await vision.FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm');
+          landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+              delegate: 'CPU',
+            },
+            runningMode: 'VIDEO', numHands: 2,
+            minHandDetectionConfidence: 0.3,
+            minHandPresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3,
+          });
+        }
+        statusMp = 'MediaPipe siap. Tunjukkan tangan ke kamera.';
+        const loop = () => {
+          if (!jalan) return;
+          try {
+            const videos = document.querySelectorAll('video');
+            let video = null;
+            for (const v of videos) {
+              if (v.readyState >= 2 && v.videoWidth > 0 && v.srcObject) { video = v; break; }
+            }
+            if (video && landmarker) {
+              const ts = Math.max(Math.floor(performance.now()), tsTerakhir + 1);
+              tsTerakhir = ts;
+              const hasil = landmarker.detectForVideo(video, ts);
+              const tangan = (hasil.landmarks || []).map(h => h.map(p => [p.x, p.y]));
+              titikTerbaru = JSON.stringify(tangan);
+            } else {
+              titikTerbaru = '[]';
+            }
+          } catch (e) { /* satu bingkai gagal, lanjut */ }
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      } catch (e) {
+        jalan = false;
+        statusMp = 'MediaPipe gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.';
+      }
+    };
+  </script>
 </body>
 </html>

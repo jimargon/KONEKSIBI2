@@ -3,17 +3,20 @@ import 'package:flutter/foundation.dart';
 import 'package:isyarat/data/services/bisindo_classifier.dart';
 import 'package:isyarat/data/services/hand_landmarker/hand_landmarker.dart';
 
-/// Penerjemah langsung A-Z dan 0-9 di perangkat (MediaPipe web),
-/// tanpa server, tanpa suara, tanpa ejaan/kalimat (keputusan Azis
-/// 19 Des 2026). Hasil yang sedang terbaca tampil besar dan berganti
-/// mengikuti tangan.
+/// Penerjemah langsung A-Z dan 0-9 satu mode (MediaPipe web), tanpa
+/// suara, tanpa ejaan/kalimat (keputusan Azis 19 Des 2026). Hasil
+/// yang sedang terbaca tampil besar dan berganti mengikuti tangan.
 class TranslatorViewModel extends ChangeNotifier {
   Timer? _timer;
   final PelacakGerakanJZ _pelacak = PelacakGerakanJZ();
 
-  bool modeAngka = false;
   String? hasil;
   List<List<TitikTangan>> titikTangan = const [];
+
+  /// Ukuran video kamera (piksel), untuk menggambar kerangka tangan
+  /// tepat di atas gambar yang terpotong object-fit: cover.
+  double lebarVideo = 0;
+  double tinggiVideo = 0;
   String status = 'Menyiapkan kamera...';
   bool kameraSiap = false;
   String? pesanKamera;
@@ -33,19 +36,20 @@ class TranslatorViewModel extends ChangeNotifier {
   }
 
   void _baca() {
-    titikTangan = titikTanganTerbaru();
+    final bingkai = bingkaiTitikTanganTerbaru();
+    titikTangan = bingkai.tangan;
+    if (bingkai.lebarVideo > 0 && bingkai.tinggiVideo > 0) {
+      lebarVideo = bingkai.lebarVideo;
+      tinggiVideo = bingkai.tinggiVideo;
+    }
     status = statusTitikTangan;
     String? baru;
     if (titikTangan.isNotEmpty) {
-      if (modeAngka) {
-        baru = klasifikasiAngka(titikTangan);
-      } else {
-        baru = _pelacak.update(
-              titikTangan,
-              DateTime.now().millisecondsSinceEpoch,
-            ) ??
-            klasifikasiHurufBisindo(titikTangan);
-      }
+      baru = _pelacak.update(
+            titikTangan,
+            DateTime.now().millisecondsSinceEpoch,
+          ) ??
+          klasifikasiTerpadu(titikTangan);
     }
     final sekarang = DateTime.now();
     if (baru != null) {
@@ -56,13 +60,6 @@ class TranslatorViewModel extends ChangeNotifier {
       // Tahan hasil terakhir 600ms supaya tidak berkedip.
       hasil = null;
     }
-    notifyListeners();
-  }
-
-  void setModeAngka(bool angka) {
-    modeAngka = angka;
-    hasil = null;
-    _pelacak.reset();
     notifyListeners();
   }
 

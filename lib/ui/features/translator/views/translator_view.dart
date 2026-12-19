@@ -11,8 +11,8 @@ import 'package:isyarat/ui/core/widgets/camera_feed/camera_feed_view.dart';
 import 'package:isyarat/ui/features/profile/views/profile_view.dart';
 import 'package:isyarat/ui/features/translator/view_models/translator_view_model.dart';
 
-/// Penerjemah langsung huruf A-Z dan angka 0-9 di perangkat
-/// (MediaPipe web), tanpa server, tanpa suara, tanpa ejaan.
+/// Penerjemah langsung huruf A-Z dan angka 0-9 satu mode
+/// (MediaPipe web), tanpa suara, tanpa ejaan.
 /// Keputusan Azis 19 Des 2026.
 class TranslatorView extends StatelessWidget {
   final VoidCallback? onOpenProfile;
@@ -191,17 +191,8 @@ class _TranslatorContentState extends State<_TranslatorContent> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Expanded(
-                  child: SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Huruf A-Z')),
-                      ButtonSegment(value: true, label: Text('Angka 0-9')),
-                    ],
-                    selected: {vm.modeAngka},
-                    onSelectionChanged: (s) => vm.setModeAngka(s.first),
-                  ),
-                ),
                 IconButton(
                   icon: const Icon(Icons.flip_camera_ios_outlined),
                   tooltip: 'Ganti Kamera',
@@ -235,6 +226,8 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                           tangan: vm.titikTangan,
                           cermin: _isFrontCamera,
                           adaHasil: vm.hasil != null,
+                          lebarVideo: vm.lebarVideo,
+                          tinggiVideo: vm.tinggiVideo,
                         ),
                       ),
                     ),
@@ -306,7 +299,7 @@ class _TranslatorContentState extends State<_TranslatorContent> {
               child: Column(
                 children: [
                   Text(
-                    vm.modeAngka ? 'Angka terbaca' : 'Huruf terbaca',
+                    'Terbaca',
                     style: AppTypography.labelLg.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),
@@ -323,7 +316,7 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                     vm.titikTangan.isEmpty
                         ? vm.status
                         : '${vm.titikTangan.length} tangan terlihat. '
-                            '${vm.modeAngka ? 'Tunjukkan angka 0-9 dengan hitungan jari.' : 'Tahan bentuk hurufnya sebentar.'}',
+                            'Tunjukkan huruf A-Z atau angka 0-9.',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodyMd.copyWith(
                       color: AppColors.onSurfaceVariant,
@@ -334,8 +327,8 @@ class _TranslatorContentState extends State<_TranslatorContent> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Membaca huruf A-Z dan angka 0-9 langsung di perangkat, '
-              'tanpa server. Bentuk isyarat perlu validasi guru Tuli/GERKATIN.',
+              'Membaca huruf A-Z dan angka 0-9. '
+              'Bentuk isyarat perlu validasi guru Tuli/GERKATIN.',
               textAlign: TextAlign.center,
               style: AppTypography.labelSm.copyWith(
                 color: AppColors.onSurfaceVariant,
@@ -353,10 +346,21 @@ class _KerangkaTanganPainter extends CustomPainter {
   final List<List<TitikTangan>> tangan;
   final bool cermin;
   final bool adaHasil;
+
+  /// Ukuran video kamera asli (piksel). Gambar kamera ditampilkan
+  /// dengan object-fit: cover: video diskalakan sampai menutupi kotak
+  /// lalu sisanya terpotong di tengah. Titik MediaPipe (0-1 dari
+  /// video penuh) harus dipetakan dengan skala dan geseran potongan
+  /// yang sama, kalau tidak kerangka meleset dari tangan (laporan
+  /// Azis 19 Des 2026: "pipa ga tepat pada tangan").
+  final double lebarVideo;
+  final double tinggiVideo;
   const _KerangkaTanganPainter({
     required this.tangan,
     required this.cermin,
     required this.adaHasil,
+    required this.lebarVideo,
+    required this.tinggiVideo,
   });
 
   @override
@@ -366,8 +370,24 @@ class _KerangkaTanganPainter extends CustomPainter {
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round;
     final titik = Paint()..color = Colors.amber;
-    Offset pos(TitikTangan p) =>
-        Offset((cermin ? 1 - p.x : p.x) * size.width, p.y * size.height);
+
+    // Pemetaan cover: skala terbesar, gambar terpusat, sisa terpotong.
+    var tampilLebar = size.width;
+    var tampilTinggi = size.height;
+    if (lebarVideo > 0 && tinggiVideo > 0) {
+      final skalaLebar = size.width / lebarVideo;
+      final skalaTinggi = size.height / tinggiVideo;
+      final skala = skalaLebar > skalaTinggi ? skalaLebar : skalaTinggi;
+      tampilLebar = lebarVideo * skala;
+      tampilTinggi = tinggiVideo * skala;
+    }
+    final geserX = (size.width - tampilLebar) / 2;
+    final geserY = (size.height - tampilTinggi) / 2;
+
+    Offset pos(TitikTangan p) => Offset(
+          geserX + (cermin ? 1 - p.x : p.x) * tampilLebar,
+          geserY + p.y * tampilTinggi,
+        );
     for (final h in tangan) {
       if (h.length < 21) continue;
       for (final k in koneksiTangan) {
@@ -381,5 +401,9 @@ class _KerangkaTanganPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _KerangkaTanganPainter old) =>
-      old.tangan != tangan || old.adaHasil != adaHasil || old.cermin != cermin;
+      old.tangan != tangan ||
+      old.adaHasil != adaHasil ||
+      old.cermin != cermin ||
+      old.lebarVideo != lebarVideo ||
+      old.tinggiVideo != tinggiVideo;
 }

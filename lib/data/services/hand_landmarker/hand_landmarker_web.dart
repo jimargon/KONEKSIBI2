@@ -32,13 +32,30 @@ String get statusTitikTangan {
   }
 }
 
-List<List<TitikTangan>> titikTanganTerbaru() {
+/// Titik tangan + ukuran video kamera (piksel) dari bingkai terakhir.
+/// Ukuran video perlu untuk menggambar kerangka tepat di atas gambar
+/// kamera yang terpotong object-fit: cover.
+({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})
+    bingkaiTitikTanganTerbaru() {
   try {
     final teks = _terbaru()?.toDart;
-    if (teks == null || teks.isEmpty) return const [];
-    final data = jsonDecode(teks) as List;
-    return data.map((tangan) {
-      return (tangan as List).map((p) {
+    if (teks == null || teks.isEmpty) {
+      return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
+    }
+    final data = jsonDecode(teks);
+    // Format lama: daftar tangan saja. Format baru: {w, h, tangan}.
+    final List daftar;
+    var lebar = 0.0;
+    var tinggi = 0.0;
+    if (data is Map) {
+      daftar = (data['tangan'] as List?) ?? const [];
+      lebar = (data['w'] as num?)?.toDouble() ?? 0;
+      tinggi = (data['h'] as num?)?.toDouble() ?? 0;
+    } else {
+      daftar = data as List;
+    }
+    final tangan = daftar.map((t) {
+      return (t as List).map((p) {
         final titik = p as List;
         return TitikTangan(
           (titik[0] as num).toDouble(),
@@ -46,7 +63,11 @@ List<List<TitikTangan>> titikTanganTerbaru() {
         );
       }).toList();
     }).toList();
+    return (tangan: tangan, lebarVideo: lebar, tinggiVideo: tinggi);
   } catch (_) {
-    return const [];
+    return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
   }
 }
+
+List<List<TitikTangan>> titikTanganTerbaru() =>
+    bingkaiTitikTanganTerbaru().tangan;

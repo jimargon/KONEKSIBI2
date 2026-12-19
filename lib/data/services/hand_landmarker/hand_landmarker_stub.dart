@@ -6,3 +6,6 @@ void mulaiTitikTangan() {}
 void berhentiTitikTangan() {}
 String get statusTitikTangan => 'Penerjemah langsung saat ini khusus web.';
 List<List<TitikTangan>> titikTanganTerbaru() => const [];
+({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})
+    bingkaiTitikTanganTerbaru() =>
+        (tangan: const [], lebarVideo: 0, tinggiVideo: 0);

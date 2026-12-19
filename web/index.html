@@ -45,12 +45,14 @@
   <script type="module">
     // MediaPipe HandLandmarker untuk Penerjemah KONEKSIBI: membaca elemen
     // video kamera yang sedang tampil tiap bingkai, menyimpan 21 titik
-    // per tangan (maks 2) sebagai JSON untuk dibaca Dart. Tanpa server.
+    // per tangan (maks 2) + ukuran video sebagai JSON untuk dibaca Dart.
+    // Ukuran video dipakai menggambar kerangka tangan tepat di atas
+    // gambar yang terpotong object-fit: cover.
     let landmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
-    let titikTerbaru = '[]', tsTerakhir = 0;
+    let titikTerbaru = '{"w":0,"h":0,"tangan":[]}', tsTerakhir = 0;
     window.koneksibiStatusTitikTangan = () => statusMp;
     window.koneksibiTitikTanganTerbaru = () => titikTerbaru;
-    window.koneksibiBerhentiTitikTangan = () => { jalan = false; titikTerbaru = '[]'; };
+    window.koneksibiBerhentiTitikTangan = () => { jalan = false; titikTerbaru = '{"w":0,"h":0,"tangan":[]}'; };
     window.koneksibiMulaiTitikTangan = async () => {
       if (jalan) return;
       jalan = true;
@@ -85,9 +87,9 @@
               tsTerakhir = ts;
               const hasil = landmarker.detectForVideo(video, ts);
               const tangan = (hasil.landmarks || []).map(h => h.map(p => [p.x, p.y]));
-              titikTerbaru = JSON.stringify(tangan);
+              titikTerbaru = JSON.stringify({w: video.videoWidth, h: video.videoHeight, tangan});
             } else {
-              titikTerbaru = '[]';
+              titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
             }
           } catch (e) { /* satu bingkai gagal, lanjut */ }
           requestAnimationFrame(loop);

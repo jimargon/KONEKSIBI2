@@ -687,7 +687,46 @@ const List<List<int>> koneksiTangan = [
   [0, 17],
 ];
 
-/// Hitung jari tegak satu tangan (4 jari + ibu jari terbuka).
+/// Ibu jari benar-benar terbuka menjauh, bukan sekadar menyentuh ujung
+/// jari lain. Pada bentuk angka 0 ibu jari bertemu ujung jari yang
+/// melingkar; ibu jari seperti itu TIDAK boleh terhitung jari tegak
+/// (itulah sebab 0 terbaca 1 pada laporan Azis 19 Des 2026).
+bool _ibuJariTerbuka(List<TitikTangan> lm, double palm) {
+  if (!_isThumbOut(lm, palm)) return false;
+  final thumbTip = lm[_Lm.THUMB_TIP];
+  final jauhDariUjungJari =
+      _dist(thumbTip, lm[_Lm.INDEX_TIP]) / palm > 0.55 &&
+      _dist(thumbTip, lm[_Lm.MIDDLE_TIP]) / palm > 0.55;
+  return jauhDariUjungJari;
+}
+
+/// Bentuk angka 0: ujung jari berkumpul melingkar bertemu ibu jari.
+/// Dibedakan dari huruf O: pada O hanya telunjuk yang bertemu ibu
+/// jari, ujung jari tengah/manis masih jauh; pada 0 ujung telunjuk,
+/// tengah, dan manis sama-sama berkumpul dekat ibu jari.
+bool _bentukNol(List<TitikTangan> lm) {
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  if (palm < 0.01) return false;
+  final thumbTip = lm[_Lm.THUMB_TIP];
+  final keTelunjuk = _dist(thumbTip, lm[_Lm.INDEX_TIP]) / palm;
+  final keTengah = _dist(thumbTip, lm[_Lm.MIDDLE_TIP]) / palm;
+  final keManis = _dist(thumbTip, lm[_Lm.RING_TIP]) / palm;
+  final keKelingking = _dist(thumbTip, lm[_Lm.PINKY_TIP]) / palm;
+  final tidakAdaJariTegak =
+      !_isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+      !_isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+      !_isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
+      !_isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+  // Semua ujung jari benar-benar berkumpul dekat ibu jari; pada O
+  // ujung jari manis/kelingking yang terlipat masih jauh dari ibu jari.
+  return tidakAdaJariTegak &&
+      keTelunjuk < 0.5 &&
+      keTengah < 0.45 &&
+      keManis < 0.4 &&
+      keKelingking < 0.8;
+}
+
+/// Hitung jari tegak satu tangan (4 jari + ibu jari terbuka menjauh).
 int _hitungJariTegak(List<TitikTangan> lm) {
   final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
   var n = 0;
@@ -695,26 +734,102 @@ int _hitungJariTegak(List<TitikTangan> lm) {
   if (_isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP)) n++;
   if (_isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP)) n++;
   if (_isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP)) n++;
-  if (palm > 0.01 && _isThumbOut(lm, palm)) n++;
+  if (palm > 0.01 && _ibuJariTerbuka(lm, palm)) n++;
   return n;
 }
 
 /// Angka 0-9 dari hitung jari. Aturan baru (Tutur Tangan tidak punya
-/// aturan angka): satu tangan 0-5 (0 = kepalan/tidak ada jari tegak),
-/// dua tangan 6-9 (5 + 1..4). Ini BUKAN bentuk resmi angka BISINDO
-/// 6-10 yang bentuknya khusus; perlu validasi guru Tuli/GERKATIN.
+/// aturan angka): satu tangan 0-5 (0 = ujung jari melingkar bertemu
+/// ibu jari, atau kepalan), dua tangan 6-9 (5 + 1..4). Ini BUKAN
+/// bentuk resmi angka BISINDO 6-10 yang bentuknya khusus; perlu
+/// validasi guru Tuli/GERKATIN.
 String? klasifikasiAngka(List<List<TitikTangan>> hands) {
   final valid = hands.where((h) => h.length >= 21).toList();
   if (valid.isEmpty) return null;
+  if (valid.length == 1 && _bentukNol(valid[0])) return '0';
   if (valid.length >= 2) {
-    final a = _hitungJariTegak(valid[0]);
-    final b = _hitungJariTegak(valid[1]);
-    final total = a + b;
+    final total = _hitungJariTegak(valid[0]) + _hitungJariTegak(valid[1]);
     if (total >= 6 && total <= 9) return '$total';
     if (total == 10) return null; // 10 di luar 0-9
     return '$total';
   }
   return '${_hitungJariTegak(valid[0])}';
+}
+
+/// Klasifikasi SATU mode: huruf A-Z dan angka 0-9 dibaca sekaligus
+/// dari kamera yang sama (keputusan Azis 19 Des 2026, tanpa pemilih
+/// mode). Bentuk yang sama persis untuk huruf dan angka dipilih satu
+/// secara konsisten:
+/// - J/Z bergerak dan huruf dua tangan didahulukan (di view model
+///   J/Z dicek sebelum fungsi ini; di sini huruf dua tangan sebelum
+///   angka 6-9, jadi W tidak terbaca 4 dan M/N tidak terbaca 8/7
+///   selama tangan atas menempel telapak).
+/// - F (lingkaran + 3 jari), L (telunjuk + ibu jari), R (menyilang),
+///   I (kelingking), C melengkung: huruf, karena bentuknya khas.
+/// - Telunjuk saja = 1, telunjuk+tengah rapat = 2, telunjuk+tengah
+///   menganga = V. Jadi U rapat terbaca 2.
+/// - Telunjuk+tengah+manis tanpa ibu jari = E; dengan ibu jari
+///   terbuka = 4. Angka 3 = ibu jari+telunjuk+tengah.
+/// - Empat jari tanpa ibu jari = 4, telapak terbuka penuh = 5.
+/// - Ujung jari berkumpul melingkar ke ibu jari = 0; hanya telunjuk
+///   bertemu ibu jari = O. Kepalan tanpa jari tegak = 0.
+String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
+  final valid = hands.where((h) => h.length >= 21).toList();
+  if (valid.isEmpty) return null;
+
+  if (valid.length >= 2) {
+    final hurufDua = _hurufDuaTangan(valid[0], valid[1]);
+    if (hurufDua != null) return hurufDua;
+    final angka = klasifikasiAngka(valid);
+    if (angka != null) return angka;
+    for (final hand in valid) {
+      final satu = klasifikasiTerpadu([hand]);
+      if (satu != null) return satu;
+    }
+    return null;
+  }
+
+  final lm = valid[0];
+  if (_bentukNol(lm)) return '0';
+
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  if (palm < 0.01) return null;
+  final ibuTerbuka = _ibuJariTerbuka(lm, palm);
+  final telunjuk =
+      _isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.72);
+  final tengah =
+      _isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.68);
+  final manis =
+      _isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.68);
+  final kelingking =
+      _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.65);
+
+  // Pola angka yang khas, dicek sebelum huruf supaya tidak tertukar:
+  // 3 = ibu jari + telunjuk + tengah; 4 = ibu jari + 3 jari pertama.
+  if (ibuTerbuka && telunjuk && tengah && !manis && !kelingking) return '3';
+  if (ibuTerbuka && telunjuk && tengah && manis && !kelingking) return '4';
+  // 5 = telapak terbuka penuh; 4 = empat jari tanpa ibu jari.
+  if (telunjuk && tengah && manis && kelingking) {
+    return ibuTerbuka ? '5' : '4';
+  }
+  // 1 = telunjuk saja tanpa ibu jari (I memakai kelingking).
+  if (telunjuk && !tengah && !manis && !kelingking && !ibuTerbuka) {
+    // Telunjuk melengkung adalah C, bukan 1.
+    final huruf = _hurufSatuTangan(lm);
+    if (huruf == 'C') return 'C';
+    return '1';
+  }
+
+  final huruf = _hurufSatuTangan(lm);
+  if (huruf != null) {
+    // Telunjuk+tengah rapat dipilih angka 2; menganga tetap V.
+    if (huruf == 'U') return '2';
+    return huruf;
+  }
+
+  // Tidak ada bentuk huruf yang cocok: jatuh ke hitung jari
+  // (termasuk kepalan = 0).
+  return klasifikasiAngka(valid);
 }
 
 /// Pelacak gerakan J (ayunan kelingking) dan Z (zig-zag telunjuk),

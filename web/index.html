@@ -48,20 +48,24 @@
     // per tangan (maks 2) + ukuran video sebagai JSON untuk dibaca Dart.
     // Ukuran video dipakai menggambar kerangka tangan tepat di atas
     // gambar object-fit: contain yang tampil.
-    let landmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
+    let landmarker = null, poseLandmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
+    let poseTerbaru = null, tsPoseTerakhir = 0;
     let titikTerbaru = '{"w":0,"h":0,"tangan":[]}', tsTerakhir = 0;
-    // Model sapaan (keputusan Azis 20 Des 2026: satukan satu kamera).
-    // Titik tangan dikumpulkan 30 bingkai contoh tiap ~66ms (jendela
-    // gerakan ~2 detik), tangan diurutkan kiri-ke-kanan dan fitur
-    // dibuat persis seperti saat latih (lihat inferensi_browser.js).
-    // Kata hanya diteruskan ke Dart bila skor >= 0,75, label sama pada
-    // 2 prediksi berurutan, dan ada gerakan nyata di jendela itu,
-    // supaya huruf/angka diam tidak jadi kata palsu.
+    // Model sapaan v2 tangan+badan (keputusan Azis 20 Des 2026: pasang
+    // model v2). Titik tangan + 13 titik badan terpilih dikumpulkan
+    // 20 bingkai contoh tiap ~50ms (jendela gerakan ~1 detik), tangan
+    // diurutkan kiri-ke-kanan dan fitur dibuat persis seperti saat
+    // latih v2 (lihat inferensi_browser.js model v2). Kata diteruskan
+    // ke Dart bila skor >= 0,6 pada 1 prediksi DAN ada gerakan nyata
+    // di jendela itu; syarat gerakan wajib karena pose huruf/angka
+    // diam skornya sering tinggi. Bila PoseLandmarker gagal dimuat,
+    // fitur badan kosong dan sapaan tetap dicoba dari tangan saja;
+    // huruf/angka tidak terpengaruh.
     let modelSapaan = null, modelDimuat = false;
     let jendela = [], contohTerakhir = 0, prediksiTerakhir = 0;
-    let calonLabel = null, calonHitung = 0, sapaanTerbaru = '';
+    let sapaanTerbaru = '';
     let kataTerakhirPada = 0, labelTerakhir = null;
-    const AMBANG_SAPAAN = 0.75;
+    const AMBANG_SAPAAN = 0.6;
     window.koneksibiSapaanTerbaru = () => sapaanTerbaru;
     async function muatModelSapaan() {
       if (modelSapaan || modelDimuat) return;
@@ -72,11 +76,13 @@
       } catch (e) { /* sapaan tidak tersedia, huruf/angka tetap jalan */ }
     }
     function buatFiturSapaan() {
-      const F = [];
-      for (let f = 0; f < 30; f++) {
+      const PTS = modelSapaan.pose_points, F = [];
+      const jepit = (v, m) => Math.max(-m, Math.min(m, v));
+      for (let f = 0; f < 20; f++) {
         const rel = [], pos = [], hadir = [];
+        const bingkai = jendela[f];
         for (let h = 0; h < 2; h++) {
-          const tangan = jendela[f][h];
+          const tangan = bingkai.tangan[h];
           if (!tangan) {
             for (let i = 0; i < 42; i++) rel.push(0);
             pos.push(0, 0); hadir.push(0); continue;
@@ -84,12 +90,32 @@
           const w = tangan[0];
           const palm = Math.max(Math.hypot(tangan[9][0] - w[0], tangan[9][1] - w[1]), 1e-4);
           for (let i = 0; i < 21; i++) {
-            rel.push(Math.max(-3, Math.min(3, (tangan[i][0] - w[0]) / palm)));
-            rel.push(Math.max(-3, Math.min(3, (tangan[i][1] - w[1]) / palm)));
+            rel.push(jepit((tangan[i][0] - w[0]) / palm, 3));
+            rel.push(jepit((tangan[i][1] - w[1]) / palm, 3));
           }
           pos.push(w[0] - 0.5, w[1] - 0.5); hadir.push(1);
         }
         F.push(...rel, ...pos, ...hadir);
+        const badan = bingkai.pose;
+        if (!badan) {
+          for (let i = 0; i < PTS.length * 2 + 4; i++) F.push(0);
+          F.push(0); continue;
+        }
+        const tengah = [(badan[11][0] + badan[12][0]) / 2,
+                        (badan[11][1] + badan[12][1]) / 2];
+        const lebar = Math.max(Math.hypot(badan[11][0] - badan[12][0],
+                                          badan[11][1] - badan[12][1]), 1e-4);
+        for (const idx of PTS) {
+          F.push(jepit((badan[idx][0] - tengah[0]) / lebar, 4));
+          F.push(jepit((badan[idx][1] - tengah[1]) / lebar, 4));
+        }
+        for (let h = 0; h < 2; h++) {
+          const tangan = bingkai.tangan[h];
+          if (!tangan) { F.push(0, 0); continue; }
+          F.push(jepit((tangan[0][0] - tengah[0]) / lebar, 4));
+          F.push(jepit((tangan[0][1] - tengah[1]) / lebar, 4));
+        }
+        F.push(1);
       }
       return F;
     }
@@ -127,8 +153,8 @@
       // jendela cukup besar. Pose diam (huruf/angka ditahan) kecil.
       let minX = 1, maxX = 0, minY = 1, maxY = 0, adaTangan = 0;
       for (const bingkai of jendela) {
-        if (bingkai.length) adaTangan++;
-        for (const tangan of bingkai) {
+        if (bingkai.tangan.length) adaTangan++;
+        for (const tangan of bingkai.tangan) {
           for (const idx of [0, 4, 8, 12]) {
             const p = tangan[idx];
             if (p[0] < minX) minX = p[0];
@@ -138,33 +164,30 @@
           }
         }
       }
-      return adaTangan >= 15 && (maxX - minX > 0.06 || maxY - minY > 0.06);
+      return adaTangan >= 10 && (maxX - minX > 0.06 || maxY - minY > 0.06);
     }
     function prosesSapaan(tangan, sekarang) {
       if (!modelSapaan) return;
-      if (sekarang - contohTerakhir < 66) return;
+      if (sekarang - contohTerakhir < 50) return;
       contohTerakhir = sekarang;
       const urut = [...tangan].sort((a, b) => a[0][0] - b[0][0]).slice(0, 2);
-      jendela.push(urut);
-      if (jendela.length > 30) jendela.shift();
-      if (jendela.length < 30) return;
-      if (sekarang - prediksiTerakhir < 300) return;
+      jendela.push({ tangan: urut, pose: poseTerbaru });
+      if (jendela.length > 20) jendela.shift();
+      if (jendela.length < 20) return;
+      if (sekarang - prediksiTerakhir < 150) return;
       prediksiTerakhir = sekarang;
-      if (!adaGerakan()) { calonLabel = null; calonHitung = 0; return; }
+      if (!adaGerakan()) return;
       const hasil = prediksiSapaan();
-      if (hasil.skor < AMBANG_SAPAAN) { calonLabel = null; calonHitung = 0; return; }
-      if (hasil.label === calonLabel) calonHitung++;
-      else { calonLabel = hasil.label; calonHitung = 1; }
+      if (hasil.skor < AMBANG_SAPAAN) return;
       const jedaSama = hasil.label === labelTerakhir &&
         sekarang - kataTerakhirPada < 4000;
-      if (calonHitung >= 2 && !jedaSama) {
+      if (!jedaSama) {
         labelTerakhir = hasil.label;
         kataTerakhirPada = sekarang;
         sapaanTerbaru = JSON.stringify({
           label: hasil.label, skor: hasil.skor, pada: sekarang,
         });
         jendela = [];
-        calonLabel = null; calonHitung = 0;
       }
     }
     window.koneksibiStatusTitikTangan = () => statusMp;
@@ -172,7 +195,7 @@
     window.koneksibiBerhentiTitikTangan = () => {
       jalan = false;
       titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
-      jendela = []; calonLabel = null; calonHitung = 0; sapaanTerbaru = '';
+      jendela = []; sapaanTerbaru = ''; poseTerbaru = null;
     };
     window.koneksibiMulaiTitikTangan = async () => {
       if (jalan) return;
@@ -195,6 +218,27 @@
             minTrackingConfidence: 0.3,
           });
         }
+        if (!poseLandmarker) {
+          // Badan bagian atas untuk model sapaan v2. Gagal dimuat
+          // tidak menghentikan huruf/angka; sapaan jalan tangan saja.
+          try {
+            const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/+esm');
+            const fileset = await vision.FilesetResolver.forVisionTasks(
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm');
+            const buatPose = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, {
+              baseOptions: {
+                modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+                delegate,
+              },
+              runningMode: 'VIDEO', numPoses: 1,
+              minPoseDetectionConfidence: 0.3,
+              minPosePresenceConfidence: 0.3,
+              minTrackingConfidence: 0.3,
+            });
+            try { poseLandmarker = await buatPose('GPU'); }
+            catch (e) { poseLandmarker = await buatPose('CPU'); }
+          } catch (e) { poseLandmarker = null; }
+        }
         statusMp = 'MediaPipe siap. Tunjukkan tangan ke kamera.';
         const loop = () => {
           if (!jalan) return;
@@ -210,7 +254,17 @@
               const hasil = landmarker.detectForVideo(video, ts);
               const tangan = (hasil.landmarks || []).map(h => h.map(p => [p.x, p.y]));
               titikTerbaru = JSON.stringify({w: video.videoWidth, h: video.videoHeight, tangan});
-              prosesSapaan(tangan, performance.now());
+              const sekarang = performance.now();
+              if (poseLandmarker && sekarang - contohTerakhir >= 50) {
+                try {
+                  const tsPose = Math.max(Math.floor(sekarang), tsPoseTerakhir + 1);
+                  tsPoseTerakhir = tsPose;
+                  const hasilPose = poseLandmarker.detectForVideo(video, tsPose);
+                  const badan = (hasilPose.landmarks || [])[0];
+                  poseTerbaru = badan ? badan.map(p => [p.x, p.y]) : null;
+                } catch (e) { poseTerbaru = null; }
+              }
+              prosesSapaan(tangan, sekarang);
             } else {
               titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
             }

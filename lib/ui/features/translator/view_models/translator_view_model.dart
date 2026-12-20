@@ -3,14 +3,22 @@ import 'package:flutter/foundation.dart';
 import 'package:isyarat/data/services/bisindo_classifier.dart';
 import 'package:isyarat/data/services/hand_landmarker/hand_landmarker.dart';
 
-/// Penerjemah langsung A-Z dan 0-9 satu mode (MediaPipe web), tanpa
-/// suara, tanpa ejaan/kalimat (keputusan Azis 19 Des 2026). Hasil
-/// yang sedang terbaca tampil besar dan berganti mengikuti tangan.
+/// Penerjemah langsung A-Z, 0-9, dan gerakan sapaan menyatu satu
+/// kamera (MediaPipe web + model sapaan), tanpa suara, tanpa
+/// ejaan/kalimat (keputusan Azis 19-20 Des 2026). Huruf/angka
+/// terbaca seketika; kata sapaan tampil besar beberapa detik bila
+/// gerakan ~2 detik skornya melewati ambang di sisi JS.
 class TranslatorViewModel extends ChangeNotifier {
   Timer? _timer;
   final PelacakGerakanJZ _pelacak = PelacakGerakanJZ();
 
   String? hasil;
+
+  /// Kata sapaan yang sedang ditampilkan besar (mengalahkan
+  /// huruf/angka sesaat), null bila tidak ada.
+  String? kataSapaan;
+  int _sapaanPadaTerakhir = 0;
+  DateTime? _kataSampai;
   List<List<TitikTangan>> titikTangan = const [];
 
   /// Ukuran video kamera (piksel), untuk menggambar kerangka tangan
@@ -42,6 +50,8 @@ class TranslatorViewModel extends ChangeNotifier {
     berhentiTitikTangan();
     titikTangan = const [];
     hasil = null;
+    kataSapaan = null;
+    _kataSampai = null;
     notifyListeners();
   }
 
@@ -62,6 +72,16 @@ class TranslatorViewModel extends ChangeNotifier {
           klasifikasiTerpadu(titikTangan);
     }
     final sekarang = DateTime.now();
+    // Kata sapaan baru dari model: tampil besar 3 detik.
+    final sapaan = sapaanTerbaru();
+    if (sapaan != null && sapaan.pada != _sapaanPadaTerakhir) {
+      _sapaanPadaTerakhir = sapaan.pada;
+      kataSapaan = sapaan.label.replaceAll('_', ' ');
+      _kataSampai = sekarang.add(const Duration(seconds: 3));
+    } else if (_kataSampai != null && sekarang.isAfter(_kataSampai!)) {
+      kataSapaan = null;
+      _kataSampai = null;
+    }
     if (baru != null) {
       hasil = baru;
       _hasilTerakhirPada = sekarang;

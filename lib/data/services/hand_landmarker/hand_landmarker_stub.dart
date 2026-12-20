@@ -9,3 +9,4 @@ List<List<TitikTangan>> titikTanganTerbaru() => const [];
 ({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})
     bingkaiTitikTanganTerbaru() =>
         (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
+({String label, double skor, int pada})? sapaanTerbaru() => null;

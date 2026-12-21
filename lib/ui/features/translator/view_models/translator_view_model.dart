@@ -98,7 +98,17 @@ class TranslatorViewModel extends ChangeNotifier {
         final angkaDuaTangan = aturanAngka &&
             titikTangan.length >= 2 &&
             '6789'.contains(aturan);
-        if (!aturanAngka || !bingkai.modelAngkaSiap || angkaDuaTangan) {
+        // Penyelamat geometri ketat (tes Azis 21 Des 2026: 0, 2,
+        // 4, 5 tidak terbaca, 1 susah — model menolak di ambang
+        // 0,5 dan angka aturan disembunyikan, jadi kosong).
+        // Pola 0/1/2/4/5 yang jelas dan tidak menabrak huruf
+        // tetap tampil dari aturan bila model menolak.
+        final angkaJelas = aturanAngka &&
+            angkaGeometriJelas(titikTangan) == aturan;
+        if (!aturanAngka ||
+            !bingkai.modelAngkaSiap ||
+            angkaDuaTangan ||
+            angkaJelas) {
           baru = aturan;
         }
       }

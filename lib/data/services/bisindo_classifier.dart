@@ -921,6 +921,61 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   return klasifikasiAngka(valid);
 }
 
+/// Angka satu tangan yang polanya jelas dan tidak menabrak huruf,
+/// sebagai penyelamat bila model angka menolak (tes Azis 21 Des
+/// 2026: 0, 2, 4, 5 tidak terbaca dan 1 susah, padahal 3 terbaca
+/// dan 6-9 aturan terbaca — polanya persis ambang model: 1/3
+/// ambang rendah, 0/2/4/5 ambang 0,5, dan angka aturan bentuk
+/// disembunyikan selama model siap sehingga penolakan model
+/// berarti kosong). Hanya pola ketat di sini yang boleh tampil
+/// dari aturan; hitung jari umum tidak, supaya huruf tidak jadi
+/// angka (V/U/R, L, F, O, C tetap huruf dari klasifikasiTerpadu).
+String? angkaGeometriJelas(List<List<TitikTangan>> hands) {
+  final valid = hands.where((h) => h.length >= 21).toList();
+  if (valid.length != 1) return null;
+  final lm = valid[0];
+  if (_bentukNol(lm)) return '0';
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  if (palm < 0.01) return null;
+  final ibuTerbuka = _ibuJariTerbuka(lm, palm);
+  final telunjuk =
+      _isFingerStraight(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP, 0.72);
+  final tengah =
+      _isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.68);
+  final manis =
+      _isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.68);
+  final kelingking =
+      _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.65);
+  // 5 telapak penuh, 4 empat jari tanpa ibu jari (B BISINDO dua
+  // tangan, jadi satu tangan empat jari tidak menabrak huruf).
+  if (telunjuk && tengah && manis && kelingking) {
+    return ibuTerbuka ? '5' : '4';
+  }
+  final ibuBerdiri = _isThumbOut(lm, palm) &&
+      lm[_Lm.THUMB_TIP].y < lm[_Lm.INDEX_MCP].y + palm * 0.2;
+  if ((ibuTerbuka || ibuBerdiri) &&
+      telunjuk && tengah && manis && !kelingking && !_jariMendatar(lm)) {
+    return '4';
+  }
+  // 2: telunjuk+tengah tegak, manis/kelingking terlipat ditahan
+  // ibu jari, tidak menyilang (R) — sama dengan pembeda U/V/2.
+  if (telunjuk && tengah && !manis && !kelingking) {
+    final mcpDx = lm[_Lm.INDEX_MCP].x - lm[_Lm.MIDDLE_MCP].x;
+    final tipDx = lm[_Lm.INDEX_TIP].x - lm[_Lm.MIDDLE_TIP].x;
+    final ibuMenahan =
+        _dist(lm[_Lm.THUMB_TIP], lm[_Lm.RING_MCP]) / palm < 0.55 ||
+            _dist(lm[_Lm.THUMB_TIP], lm[_Lm.PINKY_MCP]) / palm < 0.55;
+    if (mcpDx * tipDx >= 0 && ibuMenahan) return '2';
+    return null;
+  }
+  // 1: telunjuk saja tegak ke atas tanpa ibu jari (L memakai
+  // ibu jari, I kelingking, C melengkung tidak lurus).
+  if (telunjuk && !tengah && !manis && !kelingking && !ibuTerbuka) {
+    if (_arahJari(lm).dy < -0.02) return '1';
+  }
+  return null;
+}
+
 /// Pelacak gerakan J (ayunan kelingking) dan Z (zig-zag telunjuk),
 /// dipindah dari motionGestureTracker.ts Tutur Tangan (jendela 1650ms,
 /// hasil ditahan 1850ms).

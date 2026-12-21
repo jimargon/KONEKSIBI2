@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 import 'package:isyarat/data/models/lesson_dto.dart';
 import 'package:isyarat/data/services/supabase_service.dart';
 import 'package:isyarat/domain/models/practice_evaluation.dart';
@@ -153,6 +154,7 @@ class _QuizContentState extends State<_QuizContent> {
   /// selama ini supaya tidak bisa diketuk dua kali (ketukan ganda
   /// membuat dua penulisan hasil yang saling menimpa).
   bool _isFinishing = false;
+  final GlobalKey<_VideoSoalState> _videoSoalKey = GlobalKey();
 
   /// True setelah tombol "Periksa Jawaban" diketuk tanpa ada pilihan:
   /// petunjuk "Pilih jawaban dulu yuk!" tampil sebagai teks inline DI
@@ -633,7 +635,7 @@ class _QuizContentState extends State<_QuizContent> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  onPressed: () {},
+                                  onPressed: () => _videoSoalKey.currentState?.putarUlang(),
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
                                     padding: const EdgeInsets.symmetric(
@@ -658,7 +660,13 @@ class _QuizContentState extends State<_QuizContent> {
                             ),
                             child: Stack(
                               children: [
-                                if (q.visualAssetUrl != null &&
+                                if (q.videoAssetUrl != null &&
+                                    q.videoAssetUrl!.isNotEmpty)
+                                  _VideoSoal(
+                                    key: _videoSoalKey,
+                                    url: q.videoAssetUrl!,
+                                  )
+                                else if (q.visualAssetUrl != null &&
                                     q.visualAssetUrl!.isNotEmpty)
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(
@@ -1185,6 +1193,73 @@ class _QuizContentState extends State<_QuizContent> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Video soal kuis sapaan/J/Z: diputar otomatis berulang tanpa
+/// suara, ketuk untuk memutar ulang dari awal. Tombol "Ulangi
+/// Isyarat" di atas memanggil putarUlang() lewat GlobalKey.
+class _VideoSoal extends StatefulWidget {
+  final String url;
+  const _VideoSoal({super.key, required this.url});
+  @override
+  State<_VideoSoal> createState() => _VideoSoalState();
+}
+
+class _VideoSoalState extends State<_VideoSoal> {
+  VideoPlayerController? _c;
+  @override
+  void initState() {
+    super.initState();
+    _muat();
+  }
+  @override
+  void didUpdateWidget(_VideoSoal old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _muat();
+  }
+  Future<void> _muat() async {
+    final lama = _c;
+    final c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _c = c;
+    try {
+      await c.initialize();
+      await c.setLooping(true);
+      await c.setVolume(0);
+      await c.play();
+    } catch (_) {}
+    await lama?.dispose();
+    if (mounted) setState(() {});
+  }
+  void putarUlang() {
+    _c?.seekTo(Duration.zero);
+    _c?.play();
+  }
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    if (c == null || !c.value.isInitialized) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return GestureDetector(
+      onTap: putarUlang,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: c.value.size.width,
+            height: c.value.size.height,
+            child: VideoPlayer(c),
+          ),
+        ),
       ),
     );
   }

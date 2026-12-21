@@ -582,7 +582,14 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                               width: double.infinity,
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.play_circle_outline, size: 18),
-                                label: const Text('Lihat Video Isyarat'),
+                                label: Text(
+                                  (currentSign?.kategori == 'Sapaan' ||
+                                          currentSign?.kategori == 'Percakapan' ||
+                                          currentSign?.label == 'J' ||
+                                          currentSign?.label == 'Z')
+                                      ? 'Putar Video Isyarat'
+                                      : 'Lihat Video Isyarat',
+                                ),
                                 onPressed: () {
                                   Navigator.of(context).push(
                                     MaterialPageRoute(

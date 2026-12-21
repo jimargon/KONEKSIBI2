@@ -123,6 +123,36 @@ bool _isThumbOut(List<TitikTangan> lm, double palmSize) {
   return awayFromPinky && awayFromIndex;
 }
 
+/// Arah jari: vektor pangkal->ujung jari tengah. Inilah pembeda yang
+/// selama ini hilang: bentuk jari yang sama berarti beda bila arahnya
+/// beda (3 jari tegak = angka 3, 3 jari mendatar = huruf E).
+/// y layar membesar ke bawah, jadi tegak ke atas berarti dy negatif.
+({double dx, double dy}) _arahJari(List<TitikTangan> lm) {
+  final a = lm[_Lm.INDEX_MCP], b = lm[_Lm.INDEX_TIP];
+  final c = lm[_Lm.MIDDLE_MCP], d = lm[_Lm.MIDDLE_TIP];
+  return (dx: ((b.x - a.x) + (d.x - c.x)) / 2, dy: ((b.y - a.y) + (d.y - c.y)) / 2);
+}
+bool _jariTegak(List<TitikTangan> lm) {
+  final a = _arahJari(lm);
+  return a.dy < 0 && -a.dy > _abs(a.dx) * 1.15;
+}
+bool _jariMendatar(List<TitikTangan> lm) {
+  final a = _arahJari(lm);
+  return _abs(a.dx) > _abs(a.dy) * 1.15;
+}
+/// Sudut bukaan telunjuk-tengah (derajat): V membuka lebar dari
+/// pangkalnya, angka 2 dua jari sejajar rapat.
+double _sudutBukaan(List<TitikTangan> lm) {
+  final ax = lm[_Lm.INDEX_TIP].x - lm[_Lm.INDEX_MCP].x;
+  final ay = lm[_Lm.INDEX_TIP].y - lm[_Lm.INDEX_MCP].y;
+  final bx = lm[_Lm.MIDDLE_TIP].x - lm[_Lm.MIDDLE_MCP].x;
+  final by = lm[_Lm.MIDDLE_TIP].y - lm[_Lm.MIDDLE_MCP].y;
+  final ma = _hypot(ax, ay), mb = _hypot(bx, by);
+  if (ma < 1e-5 || mb < 1e-5) return 0;
+  final cos = ((ax * bx + ay * by) / (ma * mb)).clamp(-1.0, 1.0);
+  return math.acos(cos) * 180 / math.pi;
+}
+
 /**
  * Mengklasifikasikan 21 landmark tangan MediaPipe menjadi huruf BISINDO statis:
  * C, I, L, O, U, atau V. Mengembalikan null jika pose belum cocok.
@@ -164,8 +194,11 @@ String? _hurufSatuTangan(
     return 'F';
   }
 
-  // 0B. HURUF E: 3 jari (telunjuk, tengah, manis) lurus sejajar membentuk 3 garis E, kelingking terlipat
-  if (indexStraight && middleStraight && ringStraight && !pinkyStraight) {
+  // 0B. HURUF E: 3 jari lurus MENDATAR membentuk 3 garis E.
+  // Tiga jari yang sama tapi TEGAK adalah angka 3, bukan E
+  // (laporan Azis 21 Des 2026: 3 terbaca E karena arah jari
+  // tidak pernah diperiksa).
+  if (indexStraight && middleStraight && ringStraight && !pinkyStraight && _jariMendatar(landmarks)) {
     return 'E';
   }
 
@@ -207,7 +240,14 @@ String? _hurufSatuTangan(
     if (crossedBySign || crossedBySeg) {
       return 'R';
     }
-    return indexToMiddle >= 0.34 ? 'V' : 'U';
+    // V membuka lebar dari pangkal (sudut besar); angka 2/U dua
+    // jari sejajar dan ibu jari menahan jari yang terlipat.
+    // Ambang jarak ujung saja (0,34) membuat 2 yang agak terbuka
+    // terbaca V (laporan Azis 21 Des 2026).
+    final ibuMenahan = _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_MCP]) / palmSize < 0.55 ||
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.PINKY_MCP]) / palmSize < 0.55;
+    final membuka = indexToMiddle >= 0.48 || _sudutBukaan(landmarks) >= 26;
+    return (membuka && !ibuMenahan) ? 'V' : 'U';
   }
 
   // 3. HURUF O: Ujung ibu jari bertemu dekat dengan ujung telunjuk/tengah membentuk lingkaran
@@ -804,10 +844,18 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   final kelingking =
       _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.65);
 
+  // Tiga jari tegak = angka 3; tiga jari mendatar = huruf E.
+  if (telunjuk && tengah && manis && !kelingking && _jariTegak(lm)) return '3';
   // Pola angka yang khas, dicek sebelum huruf supaya tidak tertukar:
   // 3 = ibu jari + telunjuk + tengah; 4 = ibu jari + 3 jari pertama.
-  if (ibuTerbuka && telunjuk && tengah && !manis && !kelingking) return '3';
-  if (ibuTerbuka && telunjuk && tengah && manis && !kelingking) return '4';
+  // Ibu jari angka 3 berdiri di samping telunjuk dan ujungnya dekat
+  // jari lain, jadi syarat "jauh dari ujung jari" dilonggarkan di
+  // sini: cukup ibu jari terbuka dan ujungnya setinggi pangkal
+  // telunjuk.
+  final ibuBerdiri = _isThumbOut(lm, palm) &&
+      lm[_Lm.THUMB_TIP].y < lm[_Lm.INDEX_MCP].y + palm * 0.2;
+  if ((ibuTerbuka || ibuBerdiri) && telunjuk && tengah && !manis && !kelingking) return '3';
+  if ((ibuTerbuka || ibuBerdiri) && telunjuk && tengah && manis && !kelingking && !_jariMendatar(lm)) return '4';
   // 5 = telapak terbuka penuh; 4 = empat jari tanpa ibu jari.
   if (telunjuk && tengah && manis && kelingking) {
     return ibuTerbuka ? '5' : '4';

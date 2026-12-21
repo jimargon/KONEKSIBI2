@@ -164,8 +164,13 @@
         label: modelSapaan.labels[terbaik],
         skor: skor[terbaik],
         gerbang,
-        diterima: gerbang >= modelSapaan.ambang_gerbang &&
-          skor[terbaik] >= modelSapaan.ambang_kata,
+        // Diperketat 21 Des 2026 (Azis: tiba-tiba HALO/SELAMAT
+        // palsu). Dari grid data uji v3: gerbang 0,8 + kata 0,7
+        // menurunkan negatif lolos 1,46% -> 0,21%, kata benar
+        // diterima 90% -> 82%. Ditambah selisih skor juara vs
+        // peringkat dua >= 0,15 supaya tebakan ragu tidak tampil.
+        diterima: gerbang >= 0.8 && skor[terbaik] >= 0.7 &&
+          skor[terbaik] - Math.max(...skor.filter((_, i) => i !== terbaik)) >= 0.15,
       };
     }
     function adaGerakan() {
@@ -184,7 +189,7 @@
           }
         }
       }
-      return adaTangan >= 10 && (maxX - minX > 0.06 || maxY - minY > 0.06);
+      return adaTangan >= 15 && (maxX - minX > 0.10 || maxY - minY > 0.10);
     }
     function prosesSapaan(tangan, sekarang) {
       if (!modelSapaan) return;
@@ -215,9 +220,13 @@
       if (!hasil.diterima) { labelCalon = null; calonBerurutan = 0; return; }
       if (hasil.label === labelCalon) calonBerurutan++;
       else { labelCalon = hasil.label; calonBerurutan = 1; }
-      if (calonBerurutan < 2) return;
-      const jedaSama = hasil.label === labelTerakhir &&
-        sekarang - kataTerakhirPada < 4000;
+      if (calonBerurutan < 3) return;
+      // Jeda semua kata 2 detik sesudah satu kata tampil, dan
+      // kata yang sama 4 detik: mencegah HALO lalu SELAMAT
+      // beruntun dari satu gerakan bukan isyarat.
+      const jedaSama = sekarang - kataTerakhirPada < 2000 ||
+        (hasil.label === labelTerakhir &&
+        sekarang - kataTerakhirPada < 4000);
       if (!jedaSama) {
         labelTerakhir = hasil.label;
         kataTerakhirPada = sekarang;

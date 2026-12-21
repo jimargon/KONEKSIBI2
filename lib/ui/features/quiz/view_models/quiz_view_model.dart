@@ -35,7 +35,18 @@ class QuizViewModel extends ChangeNotifier {
   /// cuma "Perlu validasi...") tidak ditanyakan — menebak buta bukan kuis.
   static bool _isAnswerable(QuizQuestion q) =>
       (q.visualAssetUrl?.isNotEmpty ?? false) ||
+      (q.videoAssetUrl?.isNotEmpty ?? false) ||
       (q.signDescription?.isNotEmpty ?? false);
+
+  /// Soal yang isyaratnya bergerak: sapaan (kata/frasa) dan huruf
+  /// J/Z. Selain itu huruf/angka diam, foto cukup.
+  static bool _soalBergerak(String signWord, String? kategori) {
+    final w = signWord.trim().toUpperCase();
+    if (w == 'J' || w == 'Z') return true;
+    if (w.length > 1) return true;
+    final k = (kategori ?? '').toLowerCase();
+    return k.contains('sapaan') || k.contains('percakapan');
+  }
 
   /// Mengisi gambar/deskripsi soal dari tabel signs kalau soal tidak punya
   /// gambar sendiri: tanpa ini, soal "Tebak Isyarat Ini" hanya
@@ -54,20 +65,32 @@ class QuizViewModel extends ChangeNotifier {
       // Soal TERIMA KASIH jadi memakai placeholder deskripsi
       // saja. File yang sama tetap dipakai di detail Kamus
       // (di sana labelnya memang ditampilkan).
-      final fallbackImage =
-          sign.gambarUrl.isEmpty || _isLeakyQuizImage(sign.gambarUrl)
-              ? null
-              : sign.gambarUrl;
+      final bergerak = _soalBergerak(q.signWord, sign.kategori);
+      // Video TERIMA_KASIH.webm berisi tulisan "Terima kasih" di
+      // gambarnya (dicek dari bingkai video 21 Des 2026), sama
+      // seperti fotonya: tidak dipakai di kuis.
+      final video = bergerak &&
+              (sign.videoUrl ?? '').isNotEmpty &&
+              !_isLeakyQuizImage(sign.videoUrl!)
+          ? sign.videoUrl
+          : null;
+      final fallbackImage = video != null ||
+              sign.gambarUrl.isEmpty ||
+              _isLeakyQuizImage(sign.gambarUrl)
+          ? null
+          : sign.gambarUrl;
       return QuizQuestion(
         id: q.id,
         prompt: q.prompt,
         signWord: q.signWord,
         signCategory: q.signCategory,
         gestureDirectionHint: q.gestureDirectionHint,
-        visualAssetUrl: (q.visualAssetUrl == null ||
-                q.visualAssetUrl!.isEmpty)
-            ? fallbackImage
-            : q.visualAssetUrl,
+        visualAssetUrl: video != null
+            ? null
+            : (q.visualAssetUrl == null || q.visualAssetUrl!.isEmpty)
+                ? fallbackImage
+                : q.visualAssetUrl,
+        videoAssetUrl: video,
         signDescription: _cleanDescription(sign.deskripsiGerakan),
         options: q.options,
         correctOptionIndex: q.correctOptionIndex,
@@ -199,8 +222,12 @@ class QuizViewModel extends ChangeNotifier {
   /// satu frame dari video sumber yang berisi tulisan "Terima kasih"
   /// (bukan foto isyarat bersih seperti foto A-Z), jadi tidak boleh
   /// dipakai sebagai petunjuk soal kuis.
-  static bool _isLeakyQuizImage(String url) =>
-      url.trim().toLowerCase().endsWith('terima_kasih.jpg');
+  static bool _isLeakyQuizImage(String url) {
+    final u = url.trim().toLowerCase();
+    return u.endsWith('terima_kasih.jpg') ||
+        u.endsWith('terima_kasih.webm') ||
+        u.endsWith('terima_kasih.mp4');
+  }
 
   /// Deskripsi dari tabel isyarat: yang masih "Perlu validasi" bukan
   /// deskripsi gerakan, jadi dianggap tidak ada (soal menampilkan

@@ -524,7 +524,7 @@ class _AuthViewState extends State<AuthView> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Video dari kamera tidak dikirim ke server mana pun dan tidak disimpan.',
+                        'Data akunmu tersimpan aman dan hanya dipakai untuk belajar.',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.onSurfaceVariant,
                         ),

@@ -15,12 +15,10 @@ import 'lesson_detail_view.dart';
 
 /// Layar Beranda Kategori Belajar (Stitch Screen ID: 564f4fb5f8464bd181d77472e0e79340)
 class LessonListView extends StatefulWidget {
-  final VoidCallback? onOpenPractice;
   final VoidCallback? onOpenProfile;
 
   const LessonListView({
     super.key,
-    this.onOpenPractice,
     this.onOpenProfile,
   });
 
@@ -263,10 +261,6 @@ class _LessonListViewState extends State<LessonListView> {
                 else
                   ...viewModel.filteredLessons.map((lesson) => _buildLessonCard(context, lesson, viewModel)),
 
-                const SizedBox(height: AppSpacing.md),
-
-                // 5. Floating Recommendation / AI Camera Practice Mini Banner
-                _buildPracticeMiniBanner(context),
 
                 const SizedBox(height: AppSpacing.xl),
               ],
@@ -877,56 +871,4 @@ class _LessonListViewState extends State<LessonListView> {
     );
   }
 
-  Widget _buildPracticeMiniBanner(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.secondary,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.photo_camera_front, color: AppColors.onSecondary, size: 26),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'LATIHAN INTERAKTIF',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.secondary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  'Praktik Kamera AI',
-                  style: AppTypography.titleMd.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.onSurface,
-                  ),
-                ),
-                Text(
-                  'Uji keluwesan gesture langsung di kamera',
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.arrow_forward, color: AppColors.primary),
-            onPressed: widget.onOpenPractice,
-          ),
-        ],
-      ),
-    );
-  }
 }

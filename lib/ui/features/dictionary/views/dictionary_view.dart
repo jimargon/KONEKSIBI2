@@ -12,11 +12,9 @@ import 'sign_detail_view.dart';
 
 /// Layar Kamus Isyarat (Stitch Screen ID: aa6b9fa21d1d4fcca758a8edbc5acaf1)
 class DictionaryView extends StatefulWidget {
-  final VoidCallback? onOpenGestureSearch;
 
   const DictionaryView({
     super.key,
-    this.onOpenGestureSearch,
   });
 
   @override
@@ -638,26 +636,6 @@ class _DictionaryViewState extends State<DictionaryView> {
                       ),
                     ),
 
-                    // Tombol masuk ke ALUR gulir daftar (bukan lagi
-                    // Positioned melayang): sebelumnya tombol oranye
-                    // menutupi entri "1", "B", "D", "K" dan banner saat
-                    // daftar digeser, karena hanya entri terakhir yang
-                    // dilindungi jarak bawah.
-                    const SizedBox(height: 8),
-                    Center(
-                      child: ElevatedButton.icon(
-                        icon: const Icon(Icons.photo_camera_front, size: 20),
-                        label: const Text('Cari Lewat Kamera (Gestur ke Kata)'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.secondary,
-                          foregroundColor: AppColors.onSecondary,
-                          elevation: 6,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillRadius),
-                        ),
-                        onPressed: widget.onOpenGestureSearch,
-                      ),
-                    ),
                     const SizedBox(height: 16),
                   ],
                 ),

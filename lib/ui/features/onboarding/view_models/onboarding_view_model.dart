@@ -36,13 +36,10 @@ class OnboardingViewModel extends ChangeNotifier {
           'https://lh3.googleusercontent.com/aida-public/AB6AXuBdmLPorRF4zW4s3XxcaPrCFC_H41D7RnREChtbBakGLJlHAXXHfbXvpKpCtBjgMuDvGZ1O1tcoSrH4qYmjnoS1H9H6VqLw5GsoCiReMq5Y6PST6oEOYXP2EWTAiV93hzzlGBTNjemQRyNV41xSdYAkgwirnSQ_v-JKj-Gu5Q3GYFeXHD7dNk-X0mOfsfbMgapynA-xXWiB-FYMOtjczem3gld0p7iAWZSK_5ePihEE',
     ),
     OnboardingSlideData(
-      // Jujur: deteksi kamera real-time belum berjalan (belum ada model
-      // terpasang), jadi slide ini tidak lagi menjanjikan "koreksi
-      // seketika" dan "terjemahan instan".
-      title: 'Latihan Posisi Tangan dengan Kamera',
+      title: 'Belajar Lewat Foto dan Video Isyarat',
       description:
-          'Arahkan kamera ke gerakan tangan Anda untuk berlatih posisi tangan dengan panduan di layar. Video tidak disimpan atau dikirim ke mana pun.',
-      badgeText: 'Latihan Kamera',
+          'Setiap isyarat dilengkapi foto, video gerakan, dan penjelasan supaya mudah diikuti langkah demi langkah.',
+      badgeText: 'Foto & Video',
       imageUrl:
           'https://lh3.googleusercontent.com/aida-public/AB6AXuB2NW4DwXUyaN6fQYriiyUN1Zf7Bhi4-6Cmm-qwdNJVDv5qrnX5zY1YUfOeN9F_ojDOdWpabmSyCIPbXNinVeK8OChq8dhffREYKrBRdzkfdENVaraUp7K7xxs5D-7n-pN-fcisqMkuijOHz_2xTkJGKp7o_1UBLu9gAYHbYkBb00cfaI7XFo34nf5VRqPaH8RzafgiBzUI91DMJdJjfGBffwAnmy0kgevGSUOkop7k',
     ),

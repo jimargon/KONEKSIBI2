@@ -768,7 +768,10 @@ class _LessonListViewState extends State<LessonListView> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Sistem isyarat BISINDO materi ${lesson.kategori.toLowerCase()}',
+                            // Sub modul jelas: Abjad, Angka, atau
+                            // Sapaan (kategori database Sapaan
+                            // adalah 'Percakapan').
+                            'Modul ${lesson.kategori == 'Percakapan' ? 'Sapaan' : lesson.kategori} • Sistem isyarat BISINDO',
                             style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
                           ),
                           const SizedBox(height: 8),
@@ -806,33 +809,61 @@ class _LessonListViewState extends State<LessonListView> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Tombol kuis yang jelas di tiap kartu modul, supaya
-                // tidak hanya bisa dibuka lewat ikon kecil di halaman
-                // pelajaran (penguji sebelumnya tidak menemukannya).
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.play_circle_outline, size: 18),
-                    label: const Text('Mulai Kuis Bab Ini'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.secondary,
-                      side: const BorderSide(color: AppColors.secondary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => QuizView(
-                            chapterTitle: lesson.judul,
-                            lessonId: lesson.id,
+                // Dua tombol jelas di tiap kartu sub modul:
+                // "Belajar" membuka daftar isyarat modul ini,
+                // "Kuis" membuka kuis modul ini. Sebelumnya hanya
+                // ada tombol kuis; belajar hanya lewat mengetuk
+                // kartu (instruksi Azis 21 Desember 2026).
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.menu_book_outlined, size: 18),
+                        label: const Text('Belajar'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          elevation: 0,
                         ),
-                      );
-                    },
-                  ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => LessonDetailView(lesson: lesson),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.play_circle_outline, size: 18),
+                        label: const Text('Kuis'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.secondary,
+                          side: const BorderSide(color: AppColors.secondary),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => QuizView(
+                                chapterTitle: lesson.judul,
+                                lessonId: lesson.id,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

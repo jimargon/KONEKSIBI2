@@ -36,10 +36,10 @@ String get statusTitikTangan {
 /// Ukuran video perlu untuk menggambar kerangka tepat di atas gambar
 /// kamera yang terpotong object-fit: cover.
 String? _teksTerakhir;
-({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})?
+({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo, String? angkaModel, bool modelAngkaSiap})?
     _bingkaiTerakhir;
 
-({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})
+({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo, String? angkaModel, bool modelAngkaSiap})
     bingkaiTitikTanganTerbaru() {
   try {
     final teks = _terbaru()?.toDart;
@@ -49,17 +49,23 @@ String? _teksTerakhir;
       return _bingkaiTerakhir!;
     }
     if (teks == null || teks.isEmpty) {
-      return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
+      return (tangan: const [], lebarVideo: 0, tinggiVideo: 0, angkaModel: null, modelAngkaSiap: false);
     }
     final data = jsonDecode(teks);
     // Format lama: daftar tangan saja. Format baru: {w, h, tangan}.
     final List daftar;
     var lebar = 0.0;
     var tinggi = 0.0;
+    String? angkaModel;
+    var modelAngkaSiap = false;
     if (data is Map) {
       daftar = (data['tangan'] as List?) ?? const [];
       lebar = (data['w'] as num?)?.toDouble() ?? 0;
       tinggi = (data['h'] as num?)?.toDouble() ?? 0;
+      // Angka 0-9 dari model v2 di JS; null = BUKAN_ISYARAT /
+      // belum yakin, tidak ditampilkan.
+      angkaModel = data['angka'] as String?;
+      modelAngkaSiap = data['modelAngkaSiap'] == true;
     } else {
       daftar = data as List;
     }
@@ -72,12 +78,12 @@ String? _teksTerakhir;
         );
       }).toList();
     }).toList();
-    final hasil = (tangan: tangan, lebarVideo: lebar, tinggiVideo: tinggi);
+    final hasil = (tangan: tangan, lebarVideo: lebar, tinggiVideo: tinggi, angkaModel: angkaModel, modelAngkaSiap: modelAngkaSiap);
     _teksTerakhir = teks;
     _bingkaiTerakhir = hasil;
     return hasil;
   } catch (_) {
-    return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
+    return (tangan: const [], lebarVideo: 0, tinggiVideo: 0, angkaModel: null, modelAngkaSiap: false);
   }
 }
 

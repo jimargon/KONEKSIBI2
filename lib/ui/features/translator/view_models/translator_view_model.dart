@@ -75,11 +75,25 @@ class TranslatorViewModel extends ChangeNotifier {
     status = statusTitikTangan;
     String? baru;
     if (titikTangan.isNotEmpty) {
+      // Urutan: gerakan J/Z, lalu angka 0-9 dari model v2
+      // (dipasang 21 Des 2026 atas instruksi Azis untuk dicoba;
+      // angka 1 masih lemah), lalu huruf A-Z aturan bentuk.
+      // Bila model siap, angka aturan bentuk tidak ditampilkan
+      // supaya yang teruji benar-benar modelnya; bila model
+      // gagal dimuat, aturan bentuk jadi cadangan.
       baru = _pelacak.update(
-            titikTangan,
-            DateTime.now().millisecondsSinceEpoch,
-          ) ??
-          klasifikasiTerpadu(titikTangan);
+        titikTangan,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      if (baru == null && bingkai.angkaModel != null) {
+        baru = bingkai.angkaModel;
+      }
+      if (baru == null) {
+        final aturan = klasifikasiTerpadu(titikTangan);
+        final aturanAngka =
+            aturan != null && '0123456789'.contains(aturan);
+        if (!aturanAngka || !bingkai.modelAngkaSiap) baru = aturan;
+      }
     }
     final sekarang = DateTime.now();
     // Stabilisasi: hasil baru harus muncul 2 bingkai berurutan

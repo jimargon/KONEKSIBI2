@@ -79,6 +79,16 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
       ..style.width = '100%'
       ..style.height = '100%'
       ..style.objectFit = 'cover'
+      // Pangkasan cover terpusat, sama persis hitungan kerangka
+      // di translator_view (skala terbesar, gambar terpusat).
+      ..style.objectPosition = '50% 50%'
+      // Cermin kamera depan hanya tampilan (scaleX -1 di bawah);
+      // MediaPipe membaca elemen video yang sama tanpa cermin,
+      // dan kerangka dicerminkan sekali (1-x) supaya menempel.
+      // Di web tidak ada rotasi sensor: getUserMedia memberi
+      // bingkai tegak sesuai videoWidth/videoHeight, jadi
+      // sensorOrientation/CameraImage Android tidak berlaku.
+      ..style.transformOrigin = '50% 50%'
       ..setAttribute('data-koneksibi-kamera', 'tampil');
 
     _updateMirrorEffect();

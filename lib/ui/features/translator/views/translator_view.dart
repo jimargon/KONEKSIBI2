@@ -462,6 +462,14 @@ class _KerangkaTanganPainter extends CustomPainter {
       for (final p in h) {
         canvas.drawCircle(pos(p), 4, titik);
       }
+      // Debug overlay: ujung jari (4,8,12,16,20) dan pergelangan
+      // (0) ditandai lebih besar supaya kelihatan titik benar
+      // menempel di jari, tidak miring/terbalik/meleset.
+      final ujung = Paint()..color = Colors.white;
+      for (final i in const [0, 4, 8, 12, 16, 20]) {
+        canvas.drawCircle(pos(h[i]), 5.5, ujung);
+        canvas.drawCircle(pos(h[i]), 3.5, titik);
+      }
     }
   }
 

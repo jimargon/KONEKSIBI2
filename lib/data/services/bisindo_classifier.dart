@@ -11,6 +11,30 @@ class TitikTangan {
   const TitikTangan(this.x, this.y);
 }
 
+
+/// Koreksi aspek rasio (perbaikan 21 Des 2026): titik MediaPipe
+/// ternormalisasi 0-1 terhadap lebar DAN tinggi video yang beda.
+/// Di video 960x540, geseran x 0,1 = 96 piksel sedangkan y 0,1 =
+/// 54 piksel, jadi jarak/sudut dari titik mentah terdistorsi
+/// (lingkaran jadi elips, arah jari miring). Kalikan x dengan
+/// lebar/tinggi supaya satuan x dan y sama (setara x*lebar,
+/// y*tinggi lalu dibagi tinggi). Sesudah ini semua jarak relatif
+/// palmSize dan sudut vektor di bawah benar secara geometri,
+/// tahan jarak tangan dan kemiringan ringan. Titik mentah tetap
+/// dipakai menggambar kerangka; yang dikoreksi hanya klasifikasi.
+List<List<TitikTangan>> koreksiAspekRasio(
+  List<List<TitikTangan>> tangan,
+  double lebarVideo,
+  double tinggiVideo,
+) {
+  if (lebarVideo <= 0 || tinggiVideo <= 0) return tangan;
+  final rasio = lebarVideo / tinggiVideo;
+  if ((rasio - 1).abs() < 0.01) return tangan;
+  return tangan
+      .map((h) => h.map((t) => TitikTangan(t.x * rasio, t.y)).toList())
+      .toList();
+}
+
 double _hypot(double a, double b) => math.sqrt(a * a + b * b);
 double _abs(double a) => a.abs();
 

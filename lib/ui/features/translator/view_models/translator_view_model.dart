@@ -30,8 +30,15 @@ class TranslatorViewModel extends ChangeNotifier {
   bool _bannerDitutup = false;
   bool get bannerDitutup => _bannerDitutup;
   DateTime? _hasilTerakhirPada;
-  String? _calonHasil;
-  int _calonBerurutan = 0;
+
+  /// Temporal smoothing (perbaikan 21 Des 2026): riwayat hasil
+  /// 7 bingkai kamera terakhir (bingkai baru saja, bukan bacaan
+  /// ulang 60x/detik). Huruf/angka hanya tampil bila menang
+  /// majority voting >=4 dari 7 (hold-to-confirm), jadi satu
+  /// bingkai menyimpang tidak mengedipkan hasil. J/Z dikecualikan:
+  /// pelacak gerakannya sudah mengunci lintasan.
+  final List<String?> _riwayatHasil = [];
+  List<List<TitikTangan>>? _tanganTerakhirDihitung;
 
   void mulai() {
     if (!titikTanganTersedia) {
@@ -55,6 +62,8 @@ class TranslatorViewModel extends ChangeNotifier {
     berhentiTitikTangan();
     titikTangan = const [];
     titikNotifier.value = const [];
+    _riwayatHasil.clear();
+    _tanganTerakhirDihitung = null;
     hasil = null;
     notifyListeners();
   }
@@ -73,6 +82,12 @@ class TranslatorViewModel extends ChangeNotifier {
       tinggiVideo = bingkai.tinggiVideo;
     }
     status = statusTitikTangan;
+    // Klasifikasi memakai titik terkoreksi aspek rasio video
+    // (x dikali lebar/tinggi); kerangka tetap titik mentah.
+    final tanganKlasifikasi =
+        koreksiAspekRasio(titikTangan, lebarVideo, tinggiVideo);
+    final bingkaiBaru = !identical(_tanganTerakhirDihitung, titikTangan);
+    if (bingkaiBaru) _tanganTerakhirDihitung = titikTangan;
     String? baru;
     if (titikTangan.isNotEmpty) {
       // Urutan: gerakan J/Z, lalu angka 0-9 dari model v2
@@ -82,14 +97,14 @@ class TranslatorViewModel extends ChangeNotifier {
       // supaya yang teruji benar-benar modelnya; bila model
       // gagal dimuat, aturan bentuk jadi cadangan.
       baru = _pelacak.update(
-        titikTangan,
+        tanganKlasifikasi,
         DateTime.now().millisecondsSinceEpoch,
       );
       // Angka dua tangan 6-9 dari aturan didahulukan dari model:
       // model 6-9 satu penutur dan 8 Azis terbaca 9 (21 Des 2026).
       // Huruf dua tangan tetap menang di dalam klasifikasiTerpadu.
       if (baru == null && titikTangan.length >= 2) {
-        final aturanDua = klasifikasiTerpadu(titikTangan);
+        final aturanDua = klasifikasiTerpadu(tanganKlasifikasi);
         if (aturanDua != null && '6789'.contains(aturanDua)) {
           baru = aturanDua;
         }
@@ -98,7 +113,7 @@ class TranslatorViewModel extends ChangeNotifier {
         baru = bingkai.angkaModel;
       }
       if (baru == null) {
-        final aturan = klasifikasiTerpadu(titikTangan);
+        final aturan = klasifikasiTerpadu(tanganKlasifikasi);
         final aturanAngka =
             aturan != null && '0123456789'.contains(aturan);
         // Angka dua tangan 6-9 dari aturan tetap ditampilkan
@@ -113,7 +128,7 @@ class TranslatorViewModel extends ChangeNotifier {
         // Pola 0/1/2/4/5 yang jelas dan tidak menabrak huruf
         // tetap tampil dari aturan bila model menolak.
         final angkaJelas = aturanAngka &&
-            angkaGeometriJelas(titikTangan) == aturan;
+            angkaGeometriJelas(tanganKlasifikasi) == aturan;
         if (!aturanAngka ||
             !bingkai.modelAngkaSiap ||
             angkaDuaTangan ||
@@ -123,17 +138,37 @@ class TranslatorViewModel extends ChangeNotifier {
       }
     }
     final sekarang = DateTime.now();
-    // Stabilisasi: hasil baru harus muncul 2 bingkai berurutan
-    // (~32ms) sebelum tampil, supaya pasangan mirip (3/E, 2/V,
-    // O/C) tidak berkedip tertukar. J/Z sudah terkunci pelacak.
-    if (baru != null && baru != hasil) {
-      if (baru == _calonHasil) {
-        _calonBerurutan++;
-      } else {
-        _calonHasil = baru;
-        _calonBerurutan = 1;
+    // Temporal smoothing: majority voting 7 bingkai terakhir,
+    // minimal 4 konsisten, sebelum hasil dikonfirmasi tampil.
+    // Hanya bingkai kamera baru yang masuk buffer (bacaan ulang
+    // bingkai yang sama tidak dihitung). J/Z langsung tampil
+    // karena pelacak gerakannya sudah mengunci lintasan.
+    if (bingkaiBaru && baru != 'J' && baru != 'Z') {
+      _riwayatHasil.add(baru);
+      if (_riwayatHasil.length > 7) _riwayatHasil.removeAt(0);
+      final hitung = <String, int>{};
+      var kosong = 0;
+      for (final r in _riwayatHasil) {
+        if (r == null) {
+          kosong++;
+        } else {
+          hitung[r] = (hitung[r] ?? 0) + 1;
+        }
       }
-      if (_calonBerurutan < 2 && baru != 'J' && baru != 'Z') {
+      String? pemenang;
+      var suaraTerbanyak = 0;
+      hitung.forEach((label, suara) {
+        if (suara > suaraTerbanyak) {
+          suaraTerbanyak = suara;
+          pemenang = label;
+        }
+      });
+      if (pemenang != null && suaraTerbanyak >= 4) {
+        baru = pemenang;
+      } else if (kosong >= 4) {
+        baru = null;
+      } else {
+        // Belum ada yang menang: tahan hasil yang sedang tampil.
         baru = hasil;
       }
     }

@@ -37,10 +37,19 @@ String get statusTitikTangan {
 /// Titik tangan + ukuran video kamera (piksel) dari bingkai terakhir.
 /// Ukuran video perlu untuk menggambar kerangka tepat di atas gambar
 /// kamera yang terpotong object-fit: cover.
+String? _teksTerakhir;
+({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})?
+    _bingkaiTerakhir;
+
 ({List<List<TitikTangan>> tangan, double lebarVideo, double tinggiVideo})
     bingkaiTitikTanganTerbaru() {
   try {
     final teks = _terbaru()?.toDart;
+    // Bingkai yang sama (Dart membaca 60x/detik, kamera 30fps)
+    // tidak diurai ulang: kembalikan hasil urai terakhir.
+    if (teks != null && teks == _teksTerakhir && _bingkaiTerakhir != null) {
+      return _bingkaiTerakhir!;
+    }
     if (teks == null || teks.isEmpty) {
       return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
     }
@@ -65,7 +74,10 @@ String get statusTitikTangan {
         );
       }).toList();
     }).toList();
-    return (tangan: tangan, lebarVideo: lebar, tinggiVideo: tinggi);
+    final hasil = (tangan: tangan, lebarVideo: lebar, tinggiVideo: tinggi);
+    _teksTerakhir = teks;
+    _bingkaiTerakhir = hasil;
+    return hasil;
   } catch (_) {
     return (tangan: const [], lebarVideo: 0, tinggiVideo: 0);
   }

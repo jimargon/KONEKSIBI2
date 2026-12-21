@@ -47,7 +47,7 @@
     // video kamera yang sedang tampil tiap bingkai, menyimpan 21 titik
     // per tangan (maks 2) + ukuran video sebagai JSON untuk dibaca Dart.
     // Ukuran video dipakai menggambar kerangka tangan tepat di atas
-    // gambar object-fit: contain yang tampil.
+    // gambar object-fit: cover yang tampil di bingkai kotak.
     let landmarker = null, poseLandmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
     let poseTerbaru = null, tsPoseTerakhir = 0, poseTerakhirPada = 0, poseSibuk = false;
     let videoTampil = null, waktuVideoTerakhir = -1;
@@ -65,6 +65,11 @@
     let modelSapaan = null, modelDimuat = false;
     let jendela = [], contohTerakhir = 0;
     let sapaanTerbaru = '';
+    let sapaanSibuk = false, sapaanTertunda = null;
+    // Kerja berat (pose, inferensi sapaan) dijadwalkan sesudah
+    // gambar bingkai ini tampil, supaya tidak menahan kerangka.
+    const sesudahGambar = (fn) =>
+      requestAnimationFrame(() => setTimeout(fn, 0));
     let kataTerakhirPada = 0, labelTerakhir = null;
     let labelCalon = null, calonBerurutan = 0;
     window.koneksibiSapaanTerbaru = () => sapaanTerbaru;
@@ -244,6 +249,7 @@
       jendela = []; sapaanTerbaru = ''; poseTerbaru = null;
       labelCalon = null; calonBerurutan = 0;
       contohTerakhir = 0; poseTerakhirPada = 0; videoTampil = null;
+      sapaanTertunda = null; sapaanSibuk = false;
       waktuVideoTerakhir = -1;
     };
     window.koneksibiMulaiTitikTangan = async () => {
@@ -331,7 +337,7 @@
                 poseTerakhirPada = sekarang;
                 poseSibuk = true;
                 const videoPose = video;
-                setTimeout(() => {
+                sesudahGambar(() => {
                   try {
                     if (jalan && videoPose.isConnected && videoPose.srcObject) {
                       const tsPose = Math.max(
@@ -344,9 +350,24 @@
                     }
                   } catch (e) { /* pose terakhir tetap dipakai */ }
                   poseSibuk = false;
-                }, 0);
+                });
               }
-              prosesSapaan(tangan, sekarang);
+              // Inferensi sapaan sesudah gambar tampil dan
+              // digabung: contoh tertunda terbaru saja yang
+              // diproses, slot jam di prosesSapaan menjaga
+              // jendela 1,6 detik tetap utuh. Gerbang v3 sama.
+              sapaanTertunda = { tangan, sekarang };
+              if (!sapaanSibuk) {
+                sapaanSibuk = true;
+                sesudahGambar(() => {
+                  const tugas = sapaanTertunda;
+                  sapaanTertunda = null;
+                  sapaanSibuk = false;
+                  if (jalan && tugas) {
+                    prosesSapaan(tugas.tangan, tugas.sekarang);
+                  }
+                });
+              }
             } else if (!video) {
               titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
             }

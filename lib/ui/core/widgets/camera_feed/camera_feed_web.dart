@@ -78,7 +78,7 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
       ..setAttribute('webkit-playsinline', 'true')
       ..style.width = '100%'
       ..style.height = '100%'
-      ..style.objectFit = 'contain'
+      ..style.objectFit = 'cover'
       ..setAttribute('data-koneksibi-kamera', 'tampil');
 
     _updateMirrorEffect();
@@ -141,7 +141,7 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
           'facingMode': {'ideal': facingMode},
           // 960x540 cukup tajam untuk titik tangan/badan dan jauh
           // lebih ringan diproses tiap bingkai daripada 1280x720;
-          // tampilan di layar tidak berubah (object-fit: contain).
+          // gambar dipangkas mengisi bingkai kotak (object-fit: cover).
           'width': {'ideal': 960},
           'height': {'ideal': 540},
           'frameRate': {'ideal': 30},

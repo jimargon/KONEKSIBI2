@@ -21,6 +21,11 @@ class TranslatorViewModel extends ChangeNotifier {
   DateTime? _kataSampai;
   List<List<TitikTangan>> titikTangan = const [];
 
+  /// Titik tangan untuk kerangka saja: diperbarui tiap bingkai
+  /// baru (~60x/detik) tanpa membangun ulang seluruh halaman.
+  final ValueNotifier<List<List<TitikTangan>>> titikNotifier =
+      ValueNotifier(const []);
+
   /// Ukuran video kamera (piksel), untuk menggambar kerangka tangan
   /// tepat di atas gambar yang terpotong object-fit: cover.
   double lebarVideo = 0;
@@ -40,9 +45,11 @@ class TranslatorViewModel extends ChangeNotifier {
     }
     mulaiTitikTangan();
     _timer?.cancel();
-    // 33ms (~30x/detik) supaya kerangka mengikuti gerakan
-    // selancar kamera, bukan 20x/detik seperti sebelumnya.
-    _timer = Timer.periodic(const Duration(milliseconds: 33), (_) => _baca());
+    // 16ms (~60x/detik) supaya kerangka mengikuti kamera
+    // secepat mungkin; bingkai yang sama tidak diurai ulang
+    // (cache di bridge) dan halaman hanya dibangun ulang
+    // bila hasil/status benar berubah.
+    _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _baca());
   }
 
   /// Matikan pembacaan titik dan MediaPipe (pindah tab).
@@ -51,6 +58,7 @@ class TranslatorViewModel extends ChangeNotifier {
     _timer = null;
     berhentiTitikTangan();
     titikTangan = const [];
+    titikNotifier.value = const [];
     hasil = null;
     kataSapaan = null;
     _kataSampai = null;
@@ -58,8 +66,15 @@ class TranslatorViewModel extends ChangeNotifier {
   }
 
   void _baca() {
+    final hasilLama = hasil;
+    final kataLama = kataSapaan;
+    final statusLama = status;
+    final jumlahLama = titikTangan.length;
     final bingkai = bingkaiTitikTanganTerbaru();
     titikTangan = bingkai.tangan;
+    if (!identical(titikNotifier.value, titikTangan)) {
+      titikNotifier.value = titikTangan;
+    }
     if (bingkai.lebarVideo > 0 && bingkai.tinggiVideo > 0) {
       lebarVideo = bingkai.lebarVideo;
       tinggiVideo = bingkai.tinggiVideo;
@@ -92,7 +107,12 @@ class TranslatorViewModel extends ChangeNotifier {
       // Tahan hasil terakhir 600ms supaya tidak berkedip.
       hasil = null;
     }
-    notifyListeners();
+    if (hasil != hasilLama ||
+        kataSapaan != kataLama ||
+        status != statusLama ||
+        titikTangan.length != jumlahLama) {
+      notifyListeners();
+    }
   }
 
   void onCameraReady() {
@@ -119,6 +139,7 @@ class TranslatorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    titikNotifier.dispose();
     berhentiTitikTangan();
     super.dispose();
   }

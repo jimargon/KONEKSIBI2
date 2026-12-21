@@ -240,8 +240,16 @@ class _TranslatorContentState extends State<_TranslatorContent> {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            Container(
-              height: 380,
+            // Bingkai kotak tetap (keputusan Azis 21 Des 2026:
+            // "bingkainya fiks kotak, pangkas dari kamera").
+            // Gambar kamera dipangkas mengisi kotak (cover),
+            // bukan contain dengan ruang kosong di sisi.
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A),
                 borderRadius: BorderRadius.circular(AppRadius.card),
@@ -262,14 +270,21 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                     ),
                     IgnorePointer(
                       child: SizedBox.expand(
-                        child: CustomPaint(
-                        painter: _KerangkaTanganPainter(
-                          tangan: vm.titikTangan,
-                          cermin: _isFrontCamera,
-                          adaHasil: vm.hasil != null,
-                          lebarVideo: vm.lebarVideo,
-                          tinggiVideo: vm.tinggiVideo,
-                        ),
+                        // Kerangka digambar ulang lewat notifier
+                        // sendiri tiap titik baru (~60x/detik),
+                        // tanpa membangun ulang seluruh halaman.
+                        child: ValueListenableBuilder<
+                            List<List<TitikTangan>>>(
+                          valueListenable: vm.titikNotifier,
+                          builder: (context, titik, _) => CustomPaint(
+                            painter: _KerangkaTanganPainter(
+                              tangan: titik,
+                              cermin: _isFrontCamera,
+                              adaHasil: vm.hasil != null,
+                              lebarVideo: vm.lebarVideo,
+                              tinggiVideo: vm.tinggiVideo,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -327,6 +342,9 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                         ),
                       ),
                   ],
+                ),
+              ),
+                  ),
                 ),
               ),
             ),
@@ -394,13 +412,13 @@ class _KerangkaTanganPainter extends CustomPainter {
   final bool cermin;
   final bool adaHasil;
 
-  /// Ukuran video kamera asli (piksel). Gambar kamera ditampilkan
-  /// dengan object-fit: contain: seluruh bingkai video terlihat,
-  /// tidak ada yang terpotong, sisa kotak jadi ruang kosong di sisi.
-  /// Titik MediaPipe (0-1 dari video penuh) dipetakan dengan skala
-  /// terkecil dan geseran tengah yang sama persis, jadi kerangka
-  /// menempel di tangan. Cara cover sebelumnya membuat kerangka
-  /// makin meleset (laporan Azis 19 Des 2026).
+  /// Ukuran video kamera asli (piksel). Bingkai kotak tetap dan
+  /// gambar kamera dipangkas mengisinya (object-fit: cover,
+  /// keputusan Azis 21 Des 2026). Titik MediaPipe (0-1 dari video
+  /// penuh) dipetakan dengan transformasi pangkasan yang sama
+  /// persis: skala terbesar, gambar terpusat, tepi yang keluar
+  /// kotak terpotong. Jadi kerangka tetap menempel di jari walau
+  /// sebagian gambar kamera terpangkas.
   final double lebarVideo;
   final double tinggiVideo;
   const _KerangkaTanganPainter({
@@ -419,13 +437,14 @@ class _KerangkaTanganPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final titik = Paint()..color = Colors.amber;
 
-    // Pemetaan contain: skala terkecil, gambar utuh terpusat.
+    // Pemetaan cover: skala terbesar, gambar terpusat dan
+    // tepinya terpangkas kotak — sama persis object-fit: cover.
     var tampilLebar = size.width;
     var tampilTinggi = size.height;
     if (lebarVideo > 0 && tinggiVideo > 0) {
       final skalaLebar = size.width / lebarVideo;
       final skalaTinggi = size.height / tinggiVideo;
-      final skala = skalaLebar < skalaTinggi ? skalaLebar : skalaTinggi;
+      final skala = skalaLebar > skalaTinggi ? skalaLebar : skalaTinggi;
       tampilLebar = lebarVideo * skala;
       tampilTinggi = tinggiVideo * skala;
     }

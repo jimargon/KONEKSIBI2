@@ -372,7 +372,8 @@ class _AuthViewState extends State<AuthView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _buildFieldLabel('Kata Sandi', isRequired: true),
-                  if (isLogin)
+                  if (isLogin) ...[
+                    const SizedBox(width: 12),
                     GestureDetector(
                       onTap: () => _showForgotPasswordDialog(context),
                       child: Text(
@@ -383,6 +384,7 @@ class _AuthViewState extends State<AuthView> {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -551,13 +553,19 @@ class _AuthViewState extends State<AuthView> {
             fontWeight: FontWeight.w600,
           ),
         ),
-        if (isRequired)
+        if (isRequired) ...[
+          // Jarak minimum tetap: baris label kata sandi berada di
+          // dalam baris lain (bersama "Lupa Kata Sandi?"), jadi
+          // spaceBetween saja runtuh dan "Wajib diisi" menempel
+          // pada labelnya (Azis 21 Des 2026).
+          const SizedBox(width: 12),
           Text(
             'Wajib diisi',
             style: AppTypography.labelSm.copyWith(
               color: AppColors.outline,
             ),
           ),
+        ],
       ],
     );
   }

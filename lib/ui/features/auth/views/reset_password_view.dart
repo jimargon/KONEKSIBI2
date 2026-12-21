@@ -175,6 +175,9 @@ class _ResetPasswordViewState extends State<ResetPasswordView> {
             fontWeight: FontWeight.w600,
           ),
         ),
+        // Jarak minimum tetap supaya "Wajib diisi" tidak menempel
+        // pada label panjang di layar sempit (Azis 21 Des 2026).
+        const SizedBox(width: 12),
         Text(
           'Wajib diisi',
           style: AppTypography.labelSm.copyWith(

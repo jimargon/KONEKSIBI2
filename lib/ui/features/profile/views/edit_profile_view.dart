@@ -401,6 +401,7 @@ class _EditProfileForm extends StatelessWidget {
                         color: AppColors.onSurface,
                       ),
                     ),
+                    const SizedBox(height: 4),
                     Text(
                       'Email tidak bisa diubah.',
                       style: AppTypography.labelSm.copyWith(

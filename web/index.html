@@ -52,21 +52,21 @@
     let poseTerbaru = null, tsPoseTerakhir = 0, poseTerakhirPada = 0, poseSibuk = false;
     let videoTampil = null, waktuVideoTerakhir = -1;
     let titikTerbaru = '{"w":0,"h":0,"tangan":[]}', tsTerakhir = 0;
-    // Model sapaan v2 tangan+badan (keputusan Azis 20 Des 2026: pasang
-    // model v2). Titik tangan + 13 titik badan terpilih dikumpulkan
-    // 20 bingkai contoh tiap ~50ms (jendela gerakan ~1 detik), tangan
-    // diurutkan kiri-ke-kanan dan fitur dibuat persis seperti saat
-    // latih v2 (lihat inferensi_browser.js model v2). Kata diteruskan
-    // ke Dart bila skor >= 0,6 pada 1 prediksi DAN ada gerakan nyata
-    // di jendela itu; syarat gerakan wajib karena pose huruf/angka
-    // diam skornya sering tinggi. Bila PoseLandmarker gagal dimuat,
-    // fitur badan kosong dan sapaan tetap dicoba dari tangan saja;
-    // huruf/angka tidak terpengaruh.
+    // Model sapaan v3 tangan+badan (keputusan Azis 21 Des 2026: pasang
+    // model v3). V2 asal menebak: tidak ada kelas "bukan isyarat" dan
+    // jendela 1 detik kependekan (gerakan kata rata-rata 1,73 detik).
+    // V3: 20 bingkai contoh tiap 80ms (jendela 1,6 detik), ensemble 3
+    // pengklasifikasi kata + ensemble 3 gerbang "isyarat atau bukan".
+    // Kata diteruskan ke Dart hanya bila gerbang >= 0,6 DAN skor kata
+    // >= 0,5 pada 2 prediksi berurutan label sama DAN ada gerakan
+    // nyata; pose huruf/angka diam (A, 3, E, V) ditolak gerbang.
+    // Bila PoseLandmarker gagal dimuat, fitur badan kosong dan sapaan
+    // tetap dicoba dari tangan saja; huruf/angka tidak terpengaruh.
     let modelSapaan = null, modelDimuat = false;
     let jendela = [], contohTerakhir = 0;
     let sapaanTerbaru = '';
     let kataTerakhirPada = 0, labelTerakhir = null;
-    const AMBANG_SAPAAN = 0.6;
+    let labelCalon = null, calonBerurutan = 0;
     window.koneksibiSapaanTerbaru = () => sapaanTerbaru;
     async function muatModelSapaan() {
       if (modelSapaan || modelDimuat) return;
@@ -130,24 +130,43 @@
       }
       lapis._W = W; return W;
     }
-    function prediksiSapaan() {
-      let x = buatFiturSapaan();
-      modelSapaan.layers.forEach((lapis, li) => {
+    function jalankanSapaan(layers, F, logitSaja) {
+      let x = F;
+      layers.forEach((lapis, li) => {
         const W = bobotSapaan(lapis), kolom = lapis.bentuk[1];
         const keluar = new Array(lapis.b.length).fill(0);
         for (let j = 0; j < lapis.b.length; j++) {
           let s = lapis.b[j];
           for (let i = 0; i < x.length; i++) s += x[i] * W[i * kolom + j];
-          keluar[j] = li < modelSapaan.layers.length - 1 ? Math.max(0, s) : s;
+          keluar[j] = li < layers.length - 1 ? Math.max(0, s) : s;
         }
         x = keluar;
       });
+      if (logitSaja) return x;
       const maks = Math.max(...x);
       const exp = x.map(v => Math.exp(v - maks));
       const jumlah = exp.reduce((a, b) => a + b, 0);
-      const skor = exp.map(v => v / jumlah);
+      return exp.map(v => v / jumlah);
+    }
+    function prediksiSapaan() {
+      const F = buatFiturSapaan();
+      const n = modelSapaan.labels.length;
+      const skor = new Array(n).fill(0);
+      let gerbang = 0;
+      for (const anggota of modelSapaan.anggota) {
+        const p = jalankanSapaan(anggota.layers, F, false);
+        for (let i = 0; i < n; i++) skor[i] += p[i] / modelSapaan.anggota.length;
+        const logit = jalankanSapaan(anggota.gerbang_layers, F, true)[0];
+        gerbang += (1 / (1 + Math.exp(-logit))) / modelSapaan.anggota.length;
+      }
       const terbaik = skor.indexOf(Math.max(...skor));
-      return { label: modelSapaan.labels[terbaik], skor: skor[terbaik] };
+      return {
+        label: modelSapaan.labels[terbaik],
+        skor: skor[terbaik],
+        gerbang,
+        diterima: gerbang >= modelSapaan.ambang_gerbang &&
+          skor[terbaik] >= modelSapaan.ambang_kata,
+      };
     }
     function adaGerakan() {
       // Gerakan nyata: rentang posisi pergelangan/ujung jari di
@@ -169,30 +188,34 @@
     }
     function prosesSapaan(tangan, sekarang) {
       if (!modelSapaan) return;
-      if (contohTerakhir === 0) contohTerakhir = sekarang - 50;
+      if (contohTerakhir === 0) contohTerakhir = sekarang - 80;
       const lewat = sekarang - contohTerakhir;
-      if (lewat < 50) return;
-      // Slot contoh tetap tiap 50ms mengikuti jam, bukan mengikuti
+      if (lewat < 80) return;
+      // Slot contoh tetap tiap 80ms mengikuti jam, bukan mengikuti
       // cepat-lambatnya satu bingkai: bila satu bingkai tersendat,
       // slot yang lewat diisi titik terbaru yang sama supaya jendela
-      // 20 bingkai selalu ~1 detik gerakan nyata, tidak memanjang
+      // 20 bingkai selalu ~1,6 detik gerakan nyata, tidak memanjang
       // dan tidak ada bagian gerakan yang hilang dari jendela.
-      // Tersendat lebih dari 1 detik = jendela lama tidak relevan.
-      if (lewat > 1000) { jendela = []; contohTerakhir = sekarang - 50; }
-      const slot = Math.min(Math.floor((sekarang - contohTerakhir) / 50), 20);
-      contohTerakhir += slot * 50;
+      // Tersendat lebih dari 2 detik = jendela lama tidak relevan.
+      if (lewat > 2000) { jendela = []; contohTerakhir = sekarang - 80; labelCalon = null; calonBerurutan = 0; }
+      const slot = Math.min(Math.floor((sekarang - contohTerakhir) / 80), 20);
+      contohTerakhir += slot * 80;
       const urut = [...tangan].sort((a, b) => a[0][0] - b[0][0]).slice(0, 2);
       for (let i = 0; i < slot; i++) {
         jendela.push({ tangan: urut, pose: poseTerbaru });
         if (jendela.length > 20) jendela.shift();
       }
       if (jendela.length < 20) return;
-      // Tebak pada tiap contoh baru (tiap 50ms, bukan 150ms) supaya
-      // kata tampil secepat mungkin sesudah gerakan selesai.
-      // Inferensinya sendiri <1ms; syarat gerakan nyata tetap wajib.
-      if (!adaGerakan()) return;
+      // Tebak pada tiap contoh baru (tiap 80ms). Kata hanya tampil
+      // bila gerbang dan skor kata lolos pada 2 prediksi berurutan
+      // label sama; pose diam dan gerakan bukan isyarat ditolak
+      // gerbang, syarat gerakan nyata tetap wajib.
+      if (!adaGerakan()) { labelCalon = null; calonBerurutan = 0; return; }
       const hasil = prediksiSapaan();
-      if (hasil.skor < AMBANG_SAPAAN) return;
+      if (!hasil.diterima) { labelCalon = null; calonBerurutan = 0; return; }
+      if (hasil.label === labelCalon) calonBerurutan++;
+      else { labelCalon = hasil.label; calonBerurutan = 1; }
+      if (calonBerurutan < 2) return;
       const jedaSama = hasil.label === labelTerakhir &&
         sekarang - kataTerakhirPada < 4000;
       if (!jedaSama) {
@@ -201,7 +224,7 @@
         sapaanTerbaru = JSON.stringify({
           label: hasil.label, skor: hasil.skor, pada: sekarang,
         });
-        jendela = [];
+        jendela = []; labelCalon = null; calonBerurutan = 0;
       }
     }
     window.koneksibiStatusTitikTangan = () => statusMp;
@@ -210,6 +233,7 @@
       jalan = false;
       titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
       jendela = []; sapaanTerbaru = ''; poseTerbaru = null;
+      labelCalon = null; calonBerurutan = 0;
       contohTerakhir = 0; poseTerakhirPada = 0; videoTampil = null;
       waktuVideoTerakhir = -1;
     };
@@ -246,7 +270,7 @@
           catch (e) { landmarker = await buatTangan('CPU'); }
         }
         if (!poseLandmarker) {
-          // Badan bagian atas untuk model sapaan v2. Gagal dimuat
+          // Badan bagian atas untuk model sapaan v3. Gagal dimuat
           // tidak menghentikan huruf/angka; sapaan jalan tangan saja.
           try {
             await siapkanVision();

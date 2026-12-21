@@ -31,6 +31,28 @@
 
   <title>KONEKSIBI</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    // Tautan reset kata sandi Supabase mendarat dengan token di
+    // fragment alamat (#access_token=...&type=recovery). Fragment
+    // yang sama dipakai rute Flutter web dan dibersihkan Supabase
+    // saat inisialisasi, jadi tokennya ditangkap dulu di sini,
+    // disimpan sebentar di sessionStorage, lalu alamat dirapikan.
+    // Dart membacanya di main.dart untuk membuka formulir kata
+    // sandi baru. Tanpa ini pengguna mendarat di halaman masuk.
+    (function () {
+      try {
+        var h = window.location.hash || '';
+        if (h.indexOf('type=recovery') >= 0 ||
+            h.indexOf('access_token=') >= 0 ||
+            h.indexOf('error_code=') >= 0 ||
+            h.indexOf('error=access_denied') >= 0) {
+          sessionStorage.setItem('koneksibi_tautan_reset', h.slice(1));
+          history.replaceState(null, '',
+            window.location.pathname + window.location.search + '#/');
+        }
+      } catch (e) { /* abaikan, alur biasa tetap jalan */ }
+    })();
+  </script>
 </head>
 <body>
   <!--

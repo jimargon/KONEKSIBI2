@@ -114,8 +114,12 @@ class SupabaseService {
   /// (origin halaman), supaya pengguna mendarat lagi di aplikasi
   /// dan formulir kata sandi baru bisa ditampilkan. Alamat itu
   /// harus terdaftar di Authentication -> URL Configuration ->
-  /// Redirect URLs pada dashboard Supabase; kalau tidak, Supabase
+  /// Redirect URLs pada dashboard Supabase (tambahkan
+  /// https://koneksibi.vercel.app/**); kalau tidak, Supabase
   /// memakai Site URL dan tautan bisa mendarat di alamat lain.
+  /// Token tautan ditangkap web/index.html dan sesi pemulihannya
+  /// ditegakkan di main.dart (alur implicit, bisa dibuka di
+  /// browser mana pun).
   Future<void> sendPasswordResetEmail({required String email}) async {
     await _client.auth.resetPasswordForEmail(
       email.trim().toLowerCase(),

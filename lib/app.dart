@@ -12,7 +12,19 @@ import 'ui/features/auth/views/reset_password_view.dart';
 import 'ui/features/onboarding/views/onboarding_view.dart';
 
 class IsyaratApp extends StatefulWidget {
-  const IsyaratApp({super.key});
+  /// True bila aplikasi dibuka dari tautan reset kata sandi email
+  /// dan sesi pemulihannya sudah ditegakkan di main.dart.
+  final bool mulaiDariReset;
+
+  /// True bila tautan reset kedaluwarsa/tidak bisa dipakai di
+  /// browser ini, supaya gerbang memberi tahu minta tautan baru.
+  final bool tautanResetKedaluwarsa;
+
+  const IsyaratApp({
+    super.key,
+    this.mulaiDariReset = false,
+    this.tautanResetKedaluwarsa = false,
+  });
 
   @override
   State<IsyaratApp> createState() => _IsyaratAppState();
@@ -34,6 +46,8 @@ class _IsyaratAppState extends State<IsyaratApp> {
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
       home: AppRootGate(
+        mulaiDariReset: widget.mulaiDariReset,
+        tautanResetKedaluwarsa: widget.tautanResetKedaluwarsa,
         onOpenPreview: () {
           Navigator.of(context).pushNamed('/preview');
         },
@@ -56,10 +70,14 @@ class _IsyaratAppState extends State<IsyaratApp> {
 /// 4. Jika sudah Login -> MainShellView (Beranda Aplikasi)
 class AppRootGate extends StatefulWidget {
   final VoidCallback onOpenPreview;
+  final bool mulaiDariReset;
+  final bool tautanResetKedaluwarsa;
 
   const AppRootGate({
     super.key,
     required this.onOpenPreview,
+    this.mulaiDariReset = false,
+    this.tautanResetKedaluwarsa = false,
   });
 
   @override
@@ -78,6 +96,10 @@ class _AppRootGateState extends State<AppRootGate> {
   @override
   void initState() {
     super.initState();
+    // Tanda dari main.dart: tautan reset sudah ditangkap dan sesi
+    // pemulihannya ditegakkan sebelum gerbang ini dibuat, jadi
+    // formulir kata sandi baru langsung tampil.
+    _showResetPassword = widget.mulaiDariReset;
     final authRepo = context.read<AuthRepository>();
     _recoverySubscription = authRepo.onPasswordRecovery.listen((_) {
       if (mounted) {
@@ -95,10 +117,11 @@ class _AppRootGateState extends State<AppRootGate> {
     // Tautan kedaluwarsa/tidak valid: Supabase mengembalikan
     // pengguna dengan error di alamat web (mis. otp_expired).
     // Beri tahu dengan jujur dan arahkan meminta tautan baru.
-    if (kIsWeb &&
-        (Uri.base.fragment.contains('error_code=otp_expired') ||
-            Uri.base.query.contains('error_code=otp_expired') ||
-            Uri.base.fragment.contains('error=access_denied'))) {
+    if (widget.tautanResetKedaluwarsa ||
+        (kIsWeb &&
+            (Uri.base.fragment.contains('error_code=otp_expired') ||
+                Uri.base.query.contains('error_code=otp_expired') ||
+                Uri.base.fragment.contains('error=access_denied')))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         showDialog<void>(

@@ -92,7 +92,15 @@ class TranslatorViewModel extends ChangeNotifier {
         final aturan = klasifikasiTerpadu(titikTangan);
         final aturanAngka =
             aturan != null && '0123456789'.contains(aturan);
-        if (!aturanAngka || !bingkai.modelAngkaSiap) baru = aturan;
+        // Angka dua tangan 6-9 dari aturan tetap ditampilkan
+        // walau model siap: model 6-9 baru satu penutur dan
+        // menolak 8/9 Azis, lalu jatuh ke huruf M/N (21 Des 2026).
+        final angkaDuaTangan = aturanAngka &&
+            titikTangan.length >= 2 &&
+            '6789'.contains(aturan);
+        if (!aturanAngka || !bingkai.modelAngkaSiap || angkaDuaTangan) {
+          baru = aturan;
+        }
       }
     }
     final sekarang = DateTime.now();

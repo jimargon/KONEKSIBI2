@@ -490,7 +490,13 @@ String? _hurufDuaTangan(
         if (d < minDist) minDist = d;
       }
     }
-    if (minDist / maxPalm < 1.9) {
+    // Pembeda M/N asli lawan angka 8/9 (laporan Azis 21 Des 2026:
+    // 8 terbaca N, 9 terbaca M): pada M/N jari tangan atas
+    // menempel di telapak, ujungnya mengarah turun/mendatar; pada
+    // 8/9 jari tangan atas TEGAK ke atas di samping telapak
+    // terbuka (5+3 dan 5+4). Jari tegak bukan M/N, biar jatuh ke
+    // hitung jari angka dua tangan.
+    if (minDist / maxPalm < 1.9 && !_jariTegak(topHand)) {
       if (_isHandThreeFingers(topHand)) return 'M';
       if (_isHandTwoFingers(topHand)) return 'N';
     }
@@ -791,6 +797,19 @@ int _hitungJariTegak(List<TitikTangan> lm) {
   return n;
 }
 
+/// Hitung jari terbuka longgar (toleransi perspektif) + ibu jari
+/// terbuka, khusus angka dua tangan 6-9.
+int _hitungJariLonggar(List<TitikTangan> lm) {
+  final palm = _dist(lm[_Lm.WRIST], lm[_Lm.MIDDLE_MCP]);
+  var n = 0;
+  if (_isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP)) n++;
+  if (_isFingerOpenRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP)) n++;
+  if (_isFingerOpenRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP)) n++;
+  if (_isFingerOpenRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP)) n++;
+  if (palm > 0.01 && _ibuJariTerbuka(lm, palm)) n++;
+  return n;
+}
+
 /// Angka 0-9 dari hitung jari. Aturan baru (Tutur Tangan tidak punya
 /// aturan angka): satu tangan 0-5 (0 = ujung jari melingkar bertemu
 /// ibu jari, atau kepalan), dua tangan 6-9 (5 + 1..4). Ini BUKAN
@@ -801,7 +820,9 @@ String? klasifikasiAngka(List<List<TitikTangan>> hands) {
   if (valid.isEmpty) return null;
   if (valid.length == 1 && _bentukNol(valid[0])) return '0';
   if (valid.length >= 2) {
-    final total = _hitungJariTegak(valid[0]) + _hitungJariTegak(valid[1]);
+    // Hitung longgar untuk 6-9: jari tangan atas 8/9 sering tidak
+    // lurus penuh, hitung ketat membuatnya kurang satu (8 jadi 7).
+    final total = _hitungJariLonggar(valid[0]) + _hitungJariLonggar(valid[1]);
     if (total >= 6 && total <= 9) return '$total';
     if (total == 10) return null; // 10 di luar 0-9
     return '$total';
@@ -815,8 +836,9 @@ String? klasifikasiAngka(List<List<TitikTangan>> hands) {
 /// secara konsisten:
 /// - J/Z bergerak dan huruf dua tangan didahulukan (di view model
 ///   J/Z dicek sebelum fungsi ini; di sini huruf dua tangan sebelum
-///   angka 6-9, jadi W tidak terbaca 4 dan M/N tidak terbaca 8/7
-///   selama tangan atas menempel telapak).
+///   angka 6-9, jadi W tidak terbaca 4; M/N hanya bila jari tangan atas
+///   menempel telapak mengarah turun/mendatar, jari tegak
+///   di samping telapak terbuka adalah angka 8/9).
 /// - F (lingkaran + 3 jari), L (telunjuk + ibu jari), R (menyilang),
 ///   I (kelingking), C melengkung: huruf, karena bentuknya khas.
 /// - Telunjuk saja tegak = 1; telunjuk+tengah rapat dengan ibu

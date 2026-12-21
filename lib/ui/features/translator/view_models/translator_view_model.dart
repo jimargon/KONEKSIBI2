@@ -109,6 +109,16 @@ class TranslatorViewModel extends ChangeNotifier {
           baru = aturanDua;
         }
       }
+      // Huruf aturan yang jelas menang dari model angka: model
+      // menebak W/V/F jadi 2 (tes Azis 21 Des 2026). Pose angka 2
+      // asli terbaca '2' oleh aturan, bukan huruf, jadi aman.
+      if (baru == null) {
+        final aturanHuruf = klasifikasiTerpadu(tanganKlasifikasi);
+        if (aturanHuruf != null &&
+            !'0123456789'.contains(aturanHuruf)) {
+          baru = aturanHuruf;
+        }
+      }
       if (baru == null && bingkai.angkaModel != null) {
         baru = bingkai.angkaModel;
       }

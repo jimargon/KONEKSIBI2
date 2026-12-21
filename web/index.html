@@ -49,7 +49,8 @@
     // Ukuran video dipakai menggambar kerangka tangan tepat di atas
     // gambar object-fit: contain yang tampil.
     let landmarker = null, poseLandmarker = null, jalan = false, statusMp = 'MediaPipe belum dimuat.';
-    let poseTerbaru = null, tsPoseTerakhir = 0;
+    let poseTerbaru = null, tsPoseTerakhir = 0, poseTerakhirPada = 0, poseSibuk = false;
+    let videoTampil = null, waktuVideoTerakhir = -1;
     let titikTerbaru = '{"w":0,"h":0,"tangan":[]}', tsTerakhir = 0;
     // Model sapaan v2 tangan+badan (keputusan Azis 20 Des 2026: pasang
     // model v2). Titik tangan + 13 titik badan terpilih dikumpulkan
@@ -62,7 +63,7 @@
     // fitur badan kosong dan sapaan tetap dicoba dari tangan saja;
     // huruf/angka tidak terpengaruh.
     let modelSapaan = null, modelDimuat = false;
-    let jendela = [], contohTerakhir = 0, prediksiTerakhir = 0;
+    let jendela = [], contohTerakhir = 0;
     let sapaanTerbaru = '';
     let kataTerakhirPada = 0, labelTerakhir = null;
     const AMBANG_SAPAAN = 0.6;
@@ -168,14 +169,27 @@
     }
     function prosesSapaan(tangan, sekarang) {
       if (!modelSapaan) return;
-      if (sekarang - contohTerakhir < 50) return;
-      contohTerakhir = sekarang;
+      if (contohTerakhir === 0) contohTerakhir = sekarang - 50;
+      const lewat = sekarang - contohTerakhir;
+      if (lewat < 50) return;
+      // Slot contoh tetap tiap 50ms mengikuti jam, bukan mengikuti
+      // cepat-lambatnya satu bingkai: bila satu bingkai tersendat,
+      // slot yang lewat diisi titik terbaru yang sama supaya jendela
+      // 20 bingkai selalu ~1 detik gerakan nyata, tidak memanjang
+      // dan tidak ada bagian gerakan yang hilang dari jendela.
+      // Tersendat lebih dari 1 detik = jendela lama tidak relevan.
+      if (lewat > 1000) { jendela = []; contohTerakhir = sekarang - 50; }
+      const slot = Math.min(Math.floor((sekarang - contohTerakhir) / 50), 20);
+      contohTerakhir += slot * 50;
       const urut = [...tangan].sort((a, b) => a[0][0] - b[0][0]).slice(0, 2);
-      jendela.push({ tangan: urut, pose: poseTerbaru });
-      if (jendela.length > 20) jendela.shift();
+      for (let i = 0; i < slot; i++) {
+        jendela.push({ tangan: urut, pose: poseTerbaru });
+        if (jendela.length > 20) jendela.shift();
+      }
       if (jendela.length < 20) return;
-      if (sekarang - prediksiTerakhir < 150) return;
-      prediksiTerakhir = sekarang;
+      // Tebak pada tiap contoh baru (tiap 50ms, bukan 150ms) supaya
+      // kata tampil secepat mungkin sesudah gerakan selesai.
+      // Inferensinya sendiri <1ms; syarat gerakan nyata tetap wajib.
       if (!adaGerakan()) return;
       const hasil = prediksiSapaan();
       if (hasil.skor < AMBANG_SAPAAN) return;
@@ -196,35 +210,46 @@
       jalan = false;
       titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
       jendela = []; sapaanTerbaru = ''; poseTerbaru = null;
+      contohTerakhir = 0; poseTerakhirPada = 0; videoTampil = null;
+      waktuVideoTerakhir = -1;
     };
     window.koneksibiMulaiTitikTangan = async () => {
       if (jalan) return;
       jalan = true;
       muatModelSapaan();
       try {
+        let vision = null, fileset = null;
+        const siapkanVision = async () => {
+          if (!vision) {
+            vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/+esm');
+            fileset = await vision.FilesetResolver.forVisionTasks(
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm');
+          }
+        };
         if (!landmarker) {
           statusMp = 'Memuat MediaPipe...';
-          const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/+esm');
-          const fileset = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm');
-          landmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+          await siapkanVision();
+          // GPU dulu: delegate CPU membuat pembaca tangan berebut
+          // jalur utama dengan gambar Flutter, kerangka tertinggal
+          // dari gerakan. Gagal GPU turun ke CPU.
+          const buatTangan = (delegate) => vision.HandLandmarker.createFromOptions(fileset, {
             baseOptions: {
               modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-              delegate: 'CPU',
+              delegate,
             },
             runningMode: 'VIDEO', numHands: 2,
             minHandDetectionConfidence: 0.3,
             minHandPresenceConfidence: 0.3,
             minTrackingConfidence: 0.3,
           });
+          try { landmarker = await buatTangan('GPU'); }
+          catch (e) { landmarker = await buatTangan('CPU'); }
         }
         if (!poseLandmarker) {
           // Badan bagian atas untuk model sapaan v2. Gagal dimuat
           // tidak menghentikan huruf/angka; sapaan jalan tangan saja.
           try {
-            const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/+esm');
-            const fileset = await vision.FilesetResolver.forVisionTasks(
-              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm');
+            await siapkanVision();
             const buatPose = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, {
               baseOptions: {
                 modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
@@ -243,29 +268,53 @@
         const loop = () => {
           if (!jalan) return;
           try {
-            const videos = document.querySelectorAll('video[data-koneksibi-kamera="tampil"]');
-            let video = null;
-            for (const v of videos) {
-              if (v.readyState >= 2 && v.videoWidth > 0 && v.srcObject) { video = v; break; }
+            // Elemen video diingat, tidak dicari ulang tiap bingkai.
+            if (!videoTampil || !videoTampil.isConnected ||
+                !videoTampil.srcObject) {
+              videoTampil = document.querySelector(
+                'video[data-koneksibi-kamera="tampil"]');
+              waktuVideoTerakhir = -1;
             }
-            if (video && landmarker) {
+            const video = (videoTampil && videoTampil.readyState >= 2 &&
+              videoTampil.videoWidth > 0 && videoTampil.srcObject)
+              ? videoTampil : null;
+            // Bingkai kamera yang sama tidak dibaca dua kali:
+            // membaca ulang hanya menahan gambar tanpa titik baru.
+            if (video && landmarker &&
+                video.currentTime !== waktuVideoTerakhir) {
+              waktuVideoTerakhir = video.currentTime;
               const ts = Math.max(Math.floor(performance.now()), tsTerakhir + 1);
               tsTerakhir = ts;
               const hasil = landmarker.detectForVideo(video, ts);
               const tangan = (hasil.landmarks || []).map(h => h.map(p => [p.x, p.y]));
               titikTerbaru = JSON.stringify({w: video.videoWidth, h: video.videoHeight, tangan});
               const sekarang = performance.now();
-              if (poseLandmarker && sekarang - contohTerakhir >= 50) {
-                try {
-                  const tsPose = Math.max(Math.floor(sekarang), tsPoseTerakhir + 1);
-                  tsPoseTerakhir = tsPose;
-                  const hasilPose = poseLandmarker.detectForVideo(video, tsPose);
-                  const badan = (hasilPose.landmarks || [])[0];
-                  poseTerbaru = badan ? badan.map(p => [p.x, p.y]) : null;
-                } catch (e) { poseTerbaru = null; }
+              // Titik badan cukup 10x/detik (bahu bergerak pelan);
+              // jendela memakai pose terakhir. Pembacaannya ditunda
+              // sesudah bingkai ini supaya kerangka tangan digambar
+              // dulu, tidak menunggu pose selesai.
+              if (poseLandmarker && !poseSibuk &&
+                  sekarang - poseTerakhirPada >= 100) {
+                poseTerakhirPada = sekarang;
+                poseSibuk = true;
+                const videoPose = video;
+                setTimeout(() => {
+                  try {
+                    if (jalan && videoPose.isConnected && videoPose.srcObject) {
+                      const tsPose = Math.max(
+                        Math.floor(performance.now()), tsPoseTerakhir + 1);
+                      tsPoseTerakhir = tsPose;
+                      const hasilPose =
+                        poseLandmarker.detectForVideo(videoPose, tsPose);
+                      const badan = (hasilPose.landmarks || [])[0];
+                      if (badan) poseTerbaru = badan.map(p => [p.x, p.y]);
+                    }
+                  } catch (e) { /* pose terakhir tetap dipakai */ }
+                  poseSibuk = false;
+                }, 0);
               }
               prosesSapaan(tangan, sekarang);
-            } else {
+            } else if (!video) {
               titikTerbaru = '{"w":0,"h":0,"tangan":[]}';
             }
           } catch (e) { /* satu bingkai gagal, lanjut */ }

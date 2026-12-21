@@ -40,7 +40,9 @@ class TranslatorViewModel extends ChangeNotifier {
     }
     mulaiTitikTangan();
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(milliseconds: 50), (_) => _baca());
+    // 33ms (~30x/detik) supaya kerangka mengikuti gerakan
+    // selancar kamera, bukan 20x/detik seperti sebelumnya.
+    _timer = Timer.periodic(const Duration(milliseconds: 33), (_) => _baca());
   }
 
   /// Matikan pembacaan titik dan MediaPipe (pindah tab).

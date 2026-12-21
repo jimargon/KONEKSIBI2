@@ -139,8 +139,12 @@ class _WebCameraFeedViewState extends State<_WebCameraFeedView> {
       final constraints = {
         'video': {
           'facingMode': {'ideal': facingMode},
-          'width': {'ideal': 1280},
-          'height': {'ideal': 720},
+          // 960x540 cukup tajam untuk titik tangan/badan dan jauh
+          // lebih ringan diproses tiap bingkai daripada 1280x720;
+          // tampilan di layar tidak berubah (object-fit: contain).
+          'width': {'ideal': 960},
+          'height': {'ideal': 540},
+          'frameRate': {'ideal': 30},
         },
         'audio': false,
       };

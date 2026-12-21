@@ -460,6 +460,40 @@ class SupabaseService {
     }
   }
 
+  // --- 7. Riwayat kuis (tabel riwayat_kuis, 21 Desember 2026) ---
+  // Satu baris = satu kuis selesai. Hanya catatan skor untuk
+  // ditampilkan di Profil; TIDAK mengubah persen modul.
+
+  Future<void> saveQuizHistory({
+    required String jenisKuis,
+    required int skorBenar,
+    required int totalSoal,
+  }) async {
+    final user = currentAuthUser;
+    if (user == null || totalSoal <= 0) return;
+    await _client.from('riwayat_kuis').insert({
+      'id_pengguna': user.id,
+      'jenis_kuis': jenisKuis,
+      'skor_benar': skorBenar,
+      'total_soal': totalSoal,
+    });
+  }
+
+  /// Riwayat kuis pengguna login, terbaru dulu. [limit] null = semua.
+  Future<List<Map<String, dynamic>>> getQuizHistory({int? limit}) async {
+    final user = currentAuthUser;
+    if (user == null) return [];
+    var query = _client
+        .from('riwayat_kuis')
+        .select('*')
+        .eq('id_pengguna', user.id)
+        .order('dibuat_pada', ascending: false);
+    final data = limit == null ? await query : await query.limit(limit);
+    return (data as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
   // Riwayat terjemahan TIDAK disimpan lagi (17 Desember 2026):
   // tabel translation_history dihapus atas keputusan Azis, dan UI
   // riwayat di halaman Penerjemah ikut dihilangkan.

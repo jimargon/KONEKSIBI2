@@ -12,6 +12,7 @@ import 'package:isyarat/ui/core/theme/app_typography.dart';
 import 'package:isyarat/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:isyarat/ui/features/profile/view_models/profile_view_model.dart';
 import 'package:isyarat/ui/features/profile/views/edit_profile_view.dart';
+import 'package:isyarat/ui/features/profile/views/quiz_history_view.dart';
 
 /// Halaman Profil (redesain 10 Des 2026): identitas yang bisa diedit —
 /// foto, nama, nomor HP, jenis kelamin — plus penguasaan isyarat per
@@ -162,6 +163,8 @@ class _ProfileContentState extends State<_ProfileContent> {
                   const SizedBox(height: AppSpacing.md),
                   _buildMasteryCard(context, vm),
                   const SizedBox(height: AppSpacing.md),
+                  _buildQuizHistoryCard(context, vm),
+                  const SizedBox(height: AppSpacing.md),
                   _buildAccountCard(context, vm),
                   const SizedBox(height: AppSpacing.xl),
                 ],
@@ -235,14 +238,14 @@ class _ProfileContentState extends State<_ProfileContent> {
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('Ubah Profil'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.primary, width: 1.5),
-              shape: RoundedRectangleBorder(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.primary, width: 1.5),
+            shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
             ),
             onPressed: () {
-              Navigator.of(context).push(
+            Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => EditProfileView(viewModel: vm),
                 ),
@@ -423,6 +426,60 @@ class _ProfileContentState extends State<_ProfileContent> {
     );
   }
 
+  Widget _buildQuizHistoryCard(BuildContext context, ProfileViewModel vm) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Riwayat Kuis',
+            style: AppTypography.titleMd.copyWith(
+              fontWeight: FontWeight.bold,
+              color: AppColors.onSurface,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (vm.quizHistory.isEmpty)
+            Text(
+              'Belum ada riwayat kuis.',
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            )
+          else ...[
+            for (var i = 0; i < vm.quizHistory.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              QuizHistoryTile(item: vm.quizHistory[i]),
+            ],
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+            onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const QuizHistoryView(),
+                  ),
+                );
+              },
+            child: const Text('Lihat Semua Riwayat'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAccountCard(BuildContext context, ProfileViewModel vm) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -490,7 +547,7 @@ class _ProfileContentState extends State<_ProfileContent> {
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              onPressed: () => _showLogoutDialog(context, vm),
+            onPressed: () => _showLogoutDialog(context, vm),
             ),
           ),
         ],

@@ -653,6 +653,7 @@ class _LessonListViewState extends State<LessonListView> {
                     builder: (_) => const QuizView(
                       chapterTitle: 'Tantangan Harian',
                       lessonId: 'daily_quiz_1',
+                      jenisKuis: 'Harian',
                     ),
                   ),
                 );
@@ -857,6 +858,9 @@ class _LessonListViewState extends State<LessonListView> {
                               builder: (_) => QuizView(
                                 chapterTitle: lesson.judul,
                                 lessonId: lesson.id,
+                                jenisKuis: lesson.kategori == 'Percakapan'
+                                    ? 'Sapaan'
+                                    : lesson.kategori,
                               ),
                             ),
                           );

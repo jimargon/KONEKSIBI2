@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../data/models/user_dto.dart';
+import '../../../../domain/models/quiz_history.dart';
 import '../../../../data/repositories/auth_repository.dart';
 import '../../../../data/repositories/lesson_repository.dart';
 import '../../../../data/repositories/user_repository.dart';
@@ -94,6 +95,10 @@ class ProfileViewModel extends ChangeNotifier {
   int get dailySignMastery => _mastery['dailySignPercentage'] ?? 0;
   int get conversationMastery => _mastery['deafConversationPercentage'] ?? 0;
 
+  // Riwayat kuis: 5 terbaru untuk kartu Profil.
+  List<QuizHistory> _quizHistory = [];
+  List<QuizHistory> get quizHistory => _quizHistory;
+
   int _movementAccuracyPercentage = 0;
   int get movementAccuracyPercentage => _movementAccuracyPercentage;
 
@@ -173,6 +178,17 @@ class ProfileViewModel extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('ProfileViewModel.loadProfile (mastery) gagal: $e');
+    }
+
+    // Riwayat kuis 5 terbaru (tabel riwayat_kuis). Tabel belum
+    // dibuat / gagal ambil = daftar kosong, Profil tetap tampil.
+    try {
+      final rows = await supabaseService?.getQuizHistory(limit: 5);
+      _quizHistory =
+          (rows ?? const []).map(QuizHistory.fromRow).toList();
+    } catch (e) {
+      debugPrint('ProfileViewModel.loadProfile (riwayat kuis) gagal: $e');
+      _quizHistory = [];
     }
 
     // Akurasi gerakan dari riwayat latihan kamera (lokal).

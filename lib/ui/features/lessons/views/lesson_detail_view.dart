@@ -104,6 +104,9 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                   builder: (_) => QuizView(
                     chapterTitle: widget.lesson.judul,
                     lessonId: widget.lesson.id,
+                    jenisKuis: widget.lesson.kategori == 'Percakapan'
+                        ? 'Sapaan'
+                        : widget.lesson.kategori,
                   ),
                 ),
               );
@@ -373,6 +376,9 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                     builder: (_) => QuizView(
                                       chapterTitle: widget.lesson.judul,
                                       lessonId: widget.lesson.id,
+                                      jenisKuis: widget.lesson.kategori == 'Percakapan'
+                                          ? 'Sapaan'
+                                          : widget.lesson.kategori,
                                     ),
                                   ),
                                 );
@@ -742,6 +748,9 @@ class _LessonDetailViewState extends State<LessonDetailView> {
                                     builder: (_) => QuizView(
                                       chapterTitle: widget.lesson.judul,
                                       lessonId: widget.lesson.id,
+                                      jenisKuis: widget.lesson.kategori == 'Percakapan'
+                                          ? 'Sapaan'
+                                          : widget.lesson.kategori,
                                     ),
                                   ),
                                 );

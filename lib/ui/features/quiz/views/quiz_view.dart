@@ -49,11 +49,15 @@ class QuizView extends StatefulWidget {
   final String lessonId;
   final QuizViewModel? viewModel;
 
+  /// Jenis untuk riwayat kuis: 'Abjad' / 'Angka' / 'Sapaan' / 'Harian'.
+  final String jenisKuis;
+
   const QuizView({
     super.key,
     this.chapterTitle = 'Kuis',
     this.lessonId = '',
     this.viewModel,
+    this.jenisKuis = 'Harian',
   });
 
   @override
@@ -123,6 +127,7 @@ class _QuizViewState extends State<QuizView> {
       child: _QuizContent(
         chapterTitle: widget.chapterTitle,
         lessonId: widget.lessonId,
+        jenisKuis: widget.jenisKuis,
       ),
     );
   }
@@ -131,8 +136,13 @@ class _QuizViewState extends State<QuizView> {
 class _QuizContent extends StatefulWidget {
   final String chapterTitle;
   final String lessonId;
+  final String jenisKuis;
 
-  const _QuizContent({required this.chapterTitle, required this.lessonId});
+  const _QuizContent({
+    required this.chapterTitle,
+    required this.lessonId,
+    required this.jenisKuis,
+  });
 
   @override
   State<_QuizContent> createState() => _QuizContentState();
@@ -180,13 +190,12 @@ class _QuizContentState extends State<_QuizContent> {
     super.dispose();
   }
 
-  /// Selesai kuis: langsung pindah ke layar hasil dengan skor yang
-  /// dihitung lokal. Hasil kuis TIDAK disimpan lagi (17 Desember
-  /// 2026, tabel quiz_results dihapus atas keputusan Azis): skor
-  /// hanya tampil di layar hasil sesi ini, tidak ada status "sudah
-  /// selesai hari ini" dan tidak ada catatan skor lama. Persen modul
-  /// juga tidak diubah kuis — murni dari isyarat yang ditandai
-  /// selesai (progres_isyarat_pengguna).
+  /// Selesai kuis: simpan satu baris riwayat kuis (21 Desember 2026,
+  /// persetujuan Azis) lalu pindah ke layar hasil. Riwayat hanya
+  /// catatan skor di Profil; persen modul tetap tidak diubah kuis —
+  /// murni dari isyarat yang ditandai selesai
+  /// (progres_isyarat_pengguna). Kalau tabel riwayat_kuis belum
+  /// dibuat / simpan gagal, layar hasil tetap tampil.
   Future<void> _finishQuiz(BuildContext context, QuizViewModel vm) async {
     if (_isFinishing) return;
     setState(() => _isFinishing = true);
@@ -199,6 +208,16 @@ class _QuizContentState extends State<_QuizContent> {
     final scorePercentage = totalSoal == 0
         ? 0
         : ((correctCount / totalSoal) * 100).round();
+
+    try {
+      await context.read<SupabaseService>().saveQuizHistory(
+            jenisKuis: widget.jenisKuis,
+            skorBenar: correctCount,
+            totalSoal: totalSoal,
+          );
+    } catch (_) {
+      // Tabel belum dibuat / offline: hasil tetap ditampilkan.
+    }
 
     // Rekomendasi isyarat: isyarat dari soal pertama yang dijawab salah
     // di kuis ini (bukan lagi 'TERIMA KASIH' yang tetap untuk semua kuis).

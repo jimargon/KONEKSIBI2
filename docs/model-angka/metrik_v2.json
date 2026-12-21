@@ -1,0 +1,106 @@
+{
+ "ambang": 0.5,
+ "margin": 0.1,
+ "ambang_per_kelas": {
+  "1": [
+   0.35,
+   0.05
+  ],
+  "3": [
+   0.35,
+   0.05
+  ]
+ },
+ "uji_20251025": {
+  "benar_diterima": 0.7167,
+  "tepat_tampil": 0.9819,
+  "per": {
+   "1": "15/141",
+   "2": "138/153",
+   "3": "81/155",
+   "4": "154/154",
+   "5": "156/156"
+  },
+  "bingung": {
+   "2->BUKAN_ISYARAT": 14,
+   "1->BUKAN_ISYARAT": 110,
+   "3->BUKAN_ISYARAT": 73,
+   "1->2": 12,
+   "1->3": 1
+  }
+ },
+ "val_20250714_ikut_latih": {
+  "benar_diterima": 1.0,
+  "tepat_tampil": 1.0,
+  "per": {
+   "1": "100/100",
+   "2": "100/100",
+   "3": "82/82",
+   "4": "134/134",
+   "5": "100/100"
+  },
+  "bingung": {}
+ },
+ "kamus_1_9_bingkai_latih": {
+  "benar_diterima": 1.0,
+  "tepat_tampil": 1.0,
+  "per": {
+   "1": "12/12",
+   "2": "14/14",
+   "3": "16/16",
+   "4": "15/15",
+   "5": "16/16",
+   "6": "16/16",
+   "7": "15/15",
+   "8": "15/15",
+   "9": "13/13"
+  },
+  "bingung": {}
+ },
+ "jabar_6_9_varian_satu_tangan": {
+  "benar_diterima": 0.0,
+  "tepat_tampil": 0.0,
+  "per": {
+   "6": "0/154",
+   "7": "0/147",
+   "8": "0/151",
+   "9": "0/152"
+  },
+  "bingung": {
+   "6->BUKAN_ISYARAT": 154,
+   "9->BUKAN_ISYARAT": 88,
+   "7->BUKAN_ISYARAT": 140,
+   "8->BUKAN_ISYARAT": 148,
+   "9->1": 64,
+   "7->1": 7,
+   "8->2": 1,
+   "8->3": 2
+  }
+ },
+ "nol_bingkai_kamus_sama": {
+  "benar_diterima": 1.0,
+  "tepat_tampil": 1.0,
+  "per": {
+   "0": "25/25"
+  },
+  "bingung": {}
+ },
+ "salah_lolos": {
+  "E": 0.0,
+  "V": 0.0,
+  "U": 0.0,
+  "L": 0.0,
+  "I": 0.0,
+  "C": 0.0,
+  "O": 0.0,
+  "F": 0.0,
+  "W": 0.0,
+  "kata": 0.35
+ },
+ "digit_diputar_uji": {
+  "salah_lolos_persen": 0.25
+ },
+ "tanpa_tangan": {
+  "salah_lolos_persen": 0.0
+ }
+}

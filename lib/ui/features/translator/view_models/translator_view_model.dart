@@ -85,6 +85,15 @@ class TranslatorViewModel extends ChangeNotifier {
         titikTangan,
         DateTime.now().millisecondsSinceEpoch,
       );
+      // Angka dua tangan 6-9 dari aturan didahulukan dari model:
+      // model 6-9 satu penutur dan 8 Azis terbaca 9 (21 Des 2026).
+      // Huruf dua tangan tetap menang di dalam klasifikasiTerpadu.
+      if (baru == null && titikTangan.length >= 2) {
+        final aturanDua = klasifikasiTerpadu(titikTangan);
+        if (aturanDua != null && '6789'.contains(aturanDua)) {
+          baru = aturanDua;
+        }
+      }
       if (baru == null && bingkai.angkaModel != null) {
         baru = bingkai.angkaModel;
       }

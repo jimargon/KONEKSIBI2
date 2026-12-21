@@ -820,8 +820,25 @@ String? klasifikasiAngka(List<List<TitikTangan>> hands) {
   if (valid.isEmpty) return null;
   if (valid.length == 1 && _bentukNol(valid[0])) return '0';
   if (valid.length >= 2) {
-    // Hitung longgar untuk 6-9: jari tangan atas 8/9 sering tidak
-    // lurus penuh, hitung ketat membuatnya kurang satu (8 jadi 7).
+    // 6-9 = telapak terbuka (5) + 1..4 jari tangan lain. Ibu jari
+    // tangan digit TIDAK dihitung dan kelingking tangan digit
+    // harus benar-benar lurus: hitung longgar sebelumnya kelebihan
+    // satu sehingga 8 terbaca 9 (tes Azis 21 Des 2026) — ibu jari
+    // tangan digit yang menyamping ikut terhitung dan kelingking
+    // terlipat lolos ambang longgar cos>0,12.
+    for (var i = 0; i < 2; i++) {
+      final dasar = valid[i];
+      final digit = valid[1 - i];
+      if (_hitungJariLonggar(dasar) >= 5) {
+        var n = 0;
+        if (_isFingerOpenRelaxed(digit, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP)) n++;
+        if (_isFingerOpenRelaxed(digit, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP)) n++;
+        if (_isFingerOpenRelaxed(digit, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP)) n++;
+        // Kelingking penentu 8 lawan 9: syarat ketat.
+        if (_isFingerStraight(digit, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.5)) n++;
+        if (n >= 1 && n <= 4) return '${5 + n}';
+      }
+    }
     final total = _hitungJariLonggar(valid[0]) + _hitungJariLonggar(valid[1]);
     if (total >= 6 && total <= 9) return '$total';
     if (total == 10) return null; // 10 di luar 0-9

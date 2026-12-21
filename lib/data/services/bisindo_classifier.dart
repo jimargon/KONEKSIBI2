@@ -130,7 +130,11 @@ bool _isThumbOut(List<TitikTangan> lm, double palmSize) {
 ({double dx, double dy}) _arahJari(List<TitikTangan> lm) {
   final a = lm[_Lm.INDEX_MCP], b = lm[_Lm.INDEX_TIP];
   final c = lm[_Lm.MIDDLE_MCP], d = lm[_Lm.MIDDLE_TIP];
-  return (dx: ((b.x - a.x) + (d.x - c.x)) / 2, dy: ((b.y - a.y) + (d.y - c.y)) / 2);
+  final e = lm[_Lm.RING_MCP], f = lm[_Lm.RING_TIP];
+  return (
+    dx: ((b.x - a.x) + (d.x - c.x) + (f.x - e.x)) / 3,
+    dy: ((b.y - a.y) + (d.y - c.y) + (f.y - e.y)) / 3,
+  );
 }
 bool _jariTegak(List<TitikTangan> lm) {
   final a = _arahJari(lm);
@@ -139,6 +143,10 @@ bool _jariTegak(List<TitikTangan> lm) {
 bool _jariMendatar(List<TitikTangan> lm) {
   final a = _arahJari(lm);
   return _abs(a.dx) > _abs(a.dy) * 1.15;
+}
+bool _jariMenurun(List<TitikTangan> lm) {
+  final a = _arahJari(lm);
+  return a.dy > 0 && a.dy > _abs(a.dx) * 1.15;
 }
 /// Sudut bukaan telunjuk-tengah (derajat): V membuka lebar dari
 /// pangkalnya, angka 2 dua jari sejajar rapat.
@@ -247,7 +255,12 @@ String? _hurufSatuTangan(
     final ibuMenahan = _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_MCP]) / palmSize < 0.55 ||
         _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.PINKY_MCP]) / palmSize < 0.55;
     final membuka = indexToMiddle >= 0.48 || _sudutBukaan(landmarks) >= 26;
-    return (membuka && !ibuMenahan) ? 'V' : 'U';
+    if (membuka && !ibuMenahan) return 'V';
+    // Rapat: ibu jari menahan manis/kelingking terlipat = angka 2;
+    // ibu jari terlipat di telapak (tidak menahan) + jari tegak
+    // rapat = huruf U. Tanpa pembeda ibu jari ini U tidak pernah
+    // terbaca (selalu dipilih 2).
+    return ibuMenahan ? '2' : 'U';
   }
 
   // 3. HURUF O: Ujung ibu jari bertemu dekat dengan ujung telunjuk/tengah membentuk lingkaran
@@ -806,8 +819,9 @@ String? klasifikasiAngka(List<List<TitikTangan>> hands) {
 ///   selama tangan atas menempel telapak).
 /// - F (lingkaran + 3 jari), L (telunjuk + ibu jari), R (menyilang),
 ///   I (kelingking), C melengkung: huruf, karena bentuknya khas.
-/// - Telunjuk saja = 1, telunjuk+tengah rapat = 2, telunjuk+tengah
-///   menganga = V. Jadi U rapat terbaca 2.
+/// - Telunjuk saja tegak = 1; telunjuk+tengah rapat dengan ibu
+///   jari menahan jari terlipat = 2, rapat tegak ibu jari di
+///   telapak = U, menganga = V, menyilang = R.
 /// - Telunjuk+tengah+manis tanpa ibu jari = E; dengan ibu jari
 ///   terbuka = 4. Angka 3 = ibu jari+telunjuk+tengah.
 /// - Empat jari tanpa ibu jari = 4, telapak terbuka penuh = 5.
@@ -844,7 +858,8 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   final kelingking =
       _isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.65);
 
-  // Tiga jari tegak = angka 3; tiga jari mendatar = huruf E.
+  // Tiga jari tegak/miring = angka 3; tiga jari mendatar = E
+  // (di _hurufSatuTangan). Zona miring dipilih 3 secara konsisten.
   if (telunjuk && tengah && manis && !kelingking && _jariTegak(lm)) return '3';
   // Pola angka yang khas, dicek sebelum huruf supaya tidak tertukar:
   // 3 = ibu jari + telunjuk + tengah; 4 = ibu jari + 3 jari pertama.
@@ -865,16 +880,20 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
     // Telunjuk melengkung adalah C, bukan 1.
     final huruf = _hurufSatuTangan(lm);
     if (huruf == 'C') return 'C';
+    // Telunjuk mendatar/menurun bukan 1 (arah penentu, sama
+    // seperti 3 tegak vs E mendatar).
+    final a = _arahJari(lm);
+    if (a.dy >= -0.02) return null;
     return '1';
   }
 
   final huruf = _hurufSatuTangan(lm);
-  if (huruf != null) {
-    // Telunjuk+tengah rapat dipilih angka 2; menganga tetap V.
-    if (huruf == 'U') return '2';
-    return huruf;
-  }
+  if (huruf != null) return huruf;
 
+  // Ibu jari saja terbuka bukan angka 1 (1 = telunjuk tegak).
+  if (ibuTerbuka && !telunjuk && !tengah && !manis && !kelingking) {
+    return null;
+  }
   // Tidak ada bentuk huruf yang cocok: jatuh ke hitung jari
   // (termasuk kepalan = 0).
   return klasifikasiAngka(valid);

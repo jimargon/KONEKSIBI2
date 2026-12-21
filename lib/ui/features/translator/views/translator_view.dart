@@ -367,7 +367,7 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      vm.kataSapaan ?? vm.hasil ?? '—',
+                      vm.hasil ?? '—',
                       maxLines: 1,
                       style: AppTypography.headlineLg.copyWith(
                         color: AppColors.primary,
@@ -380,8 +380,7 @@ class _TranslatorContentState extends State<_TranslatorContent> {
                     vm.titikTangan.isEmpty
                         ? vm.status
                         : '${vm.titikTangan.length} tangan terlihat. '
-                            'Tunjukkan huruf A-Z, angka 0-9, atau '
-                            'gerakan sapaan.',
+                            'Tunjukkan huruf A-Z atau angka 0-9.',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodyMd.copyWith(
                       color: AppColors.onSurfaceVariant,
@@ -392,7 +391,7 @@ class _TranslatorContentState extends State<_TranslatorContent> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Membaca huruf A-Z, angka 0-9, dan gerakan sapaan. '
+              'Membaca huruf A-Z dan angka 0-9. '
               'Bentuk isyarat perlu validasi guru Tuli/GERKATIN.',
               textAlign: TextAlign.center,
               style: AppTypography.labelSm.copyWith(

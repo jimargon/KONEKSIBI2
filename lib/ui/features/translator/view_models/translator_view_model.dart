@@ -3,22 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:isyarat/data/services/bisindo_classifier.dart';
 import 'package:isyarat/data/services/hand_landmarker/hand_landmarker.dart';
 
-/// Penerjemah langsung A-Z, 0-9, dan gerakan sapaan menyatu satu
-/// kamera (MediaPipe web + model sapaan), tanpa suara, tanpa
-/// ejaan/kalimat (keputusan Azis 19-20 Des 2026). Huruf/angka
-/// terbaca seketika; kata sapaan tampil besar beberapa detik bila
-/// gerakan ~2 detik skornya melewati ambang di sisi JS.
+/// Penerjemah langsung huruf A-Z dan angka 0-9 saja satu kamera
+/// (keputusan Azis 21 Des 2026: gerakan sapaan dimatikan dari
+/// kamera, fokus huruf/angka tidak tertukar; sapaan tetap di
+/// Kamus/modul/kuis). J/Z tetap gerakan huruf.
 class TranslatorViewModel extends ChangeNotifier {
   Timer? _timer;
   final PelacakGerakanJZ _pelacak = PelacakGerakanJZ();
 
   String? hasil;
 
-  /// Kata sapaan yang sedang ditampilkan besar (mengalahkan
-  /// huruf/angka sesaat), null bila tidak ada.
-  String? kataSapaan;
-  int _sapaanPadaTerakhir = 0;
-  DateTime? _kataSampai;
   List<List<TitikTangan>> titikTangan = const [];
 
   /// Titik tangan untuk kerangka saja: diperbarui tiap bingkai
@@ -36,6 +30,8 @@ class TranslatorViewModel extends ChangeNotifier {
   bool _bannerDitutup = false;
   bool get bannerDitutup => _bannerDitutup;
   DateTime? _hasilTerakhirPada;
+  String? _calonHasil;
+  int _calonBerurutan = 0;
 
   void mulai() {
     if (!titikTanganTersedia) {
@@ -60,14 +56,11 @@ class TranslatorViewModel extends ChangeNotifier {
     titikTangan = const [];
     titikNotifier.value = const [];
     hasil = null;
-    kataSapaan = null;
-    _kataSampai = null;
     notifyListeners();
   }
 
   void _baca() {
     final hasilLama = hasil;
-    final kataLama = kataSapaan;
     final statusLama = status;
     final jumlahLama = titikTangan.length;
     final bingkai = bingkaiTitikTanganTerbaru();
@@ -89,15 +82,19 @@ class TranslatorViewModel extends ChangeNotifier {
           klasifikasiTerpadu(titikTangan);
     }
     final sekarang = DateTime.now();
-    // Kata sapaan baru dari model: tampil besar 3 detik.
-    final sapaan = sapaanTerbaru();
-    if (sapaan != null && sapaan.pada != _sapaanPadaTerakhir) {
-      _sapaanPadaTerakhir = sapaan.pada;
-      kataSapaan = sapaan.label.replaceAll('_', ' ');
-      _kataSampai = sekarang.add(const Duration(seconds: 3));
-    } else if (_kataSampai != null && sekarang.isAfter(_kataSampai!)) {
-      kataSapaan = null;
-      _kataSampai = null;
+    // Stabilisasi: hasil baru harus muncul 2 bingkai berurutan
+    // (~32ms) sebelum tampil, supaya pasangan mirip (3/E, 2/V,
+    // O/C) tidak berkedip tertukar. J/Z sudah terkunci pelacak.
+    if (baru != null && baru != hasil) {
+      if (baru == _calonHasil) {
+        _calonBerurutan++;
+      } else {
+        _calonHasil = baru;
+        _calonBerurutan = 1;
+      }
+      if (_calonBerurutan < 2 && baru != 'J' && baru != 'Z') {
+        baru = hasil;
+      }
     }
     if (baru != null) {
       hasil = baru;
@@ -108,7 +105,6 @@ class TranslatorViewModel extends ChangeNotifier {
       hasil = null;
     }
     if (hasil != hasilLama ||
-        kataSapaan != kataLama ||
         status != statusLama ||
         titikTangan.length != jumlahLama) {
       notifyListeners();

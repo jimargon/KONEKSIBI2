@@ -10,8 +10,6 @@ external void _berhenti();
 external JSString? _status();
 @JS('koneksibiTitikTanganTerbaru')
 external JSString? _terbaru();
-@JS('koneksibiSapaanTerbaru')
-external JSString? _sapaan();
 
 bool get titikTanganTersedia => true;
 void mulaiTitikTangan() {
@@ -85,20 +83,3 @@ String? _teksTerakhir;
 
 List<List<TitikTangan>> titikTanganTerbaru() =>
     bingkaiTitikTanganTerbaru().tangan;
-
-/// Kata sapaan terakhir yang lolos ambang model di sisi JS
-/// ({label, skor, pada}); null bila belum ada.
-({String label, double skor, int pada})? sapaanTerbaru() {
-  try {
-    final teks = _sapaan()?.toDart;
-    if (teks == null || teks.isEmpty) return null;
-    final data = jsonDecode(teks) as Map;
-    return (
-      label: data['label'] as String,
-      skor: (data['skor'] as num).toDouble(),
-      pada: (data['pada'] as num).toInt(),
-    );
-  } catch (_) {
-    return null;
-  }
-}

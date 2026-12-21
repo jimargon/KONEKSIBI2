@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Bottom Navigation Bar 3 Tab
-/// 1. Belajar | 2. Kamus | 3. Profil
+/// Bottom Navigation Bar 4 Tab
+/// 1. Belajar | 2. Penerjemah | 3. Kamus | 4. Profil
 class AppBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onDestinationSelected;
@@ -22,6 +22,11 @@ class AppBottomNavBar extends StatelessWidget {
           icon: Icon(Icons.school_outlined),
           selectedIcon: Icon(Icons.school_rounded),
           label: 'Belajar',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.front_hand_outlined),
+          selectedIcon: Icon(Icons.front_hand_rounded),
+          label: 'Penerjemah',
         ),
         NavigationDestination(
           icon: Icon(Icons.menu_book_outlined),

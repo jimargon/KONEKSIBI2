@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import '../../features/dictionary/views/dictionary_view.dart';
 import '../../features/lessons/views/lesson_list_view.dart';
 import '../../features/profile/views/profile_view.dart';
+import '../../features/translator/views/translator_view.dart';
 import 'app_bottom_nav.dart';
 
 /// Shell utama aplikasi setelah login berhasil.
-/// Menampilkan BottomNavigationBar 3 Tab (Belajar, Kamus, Profil).
+/// Menampilkan BottomNavigationBar 4 Tab (Belajar, Penerjemah,
+/// Kamus, Profil). Halaman Penerjemah hanya di tab bawah ini,
+/// tanpa shortcut dari halaman lain (Azis 21 Des 2026).
 class MainShellView extends StatefulWidget {
   final VoidCallback onSignOut;
   final VoidCallback onOpenPreview;
@@ -32,7 +35,14 @@ class _MainShellViewState extends State<MainShellView> {
         children: [
           LessonListView(
             onOpenProfile: () {
-              setState(() => _currentIndex = 2);
+              setState(() => _currentIndex = 3);
+            },
+          ),
+          TranslatorView(
+            // Kamera hanya menyala saat tab Penerjemah aktif.
+            aktif: _currentIndex == 1,
+            onOpenProfile: () {
+              setState(() => _currentIndex = 3);
             },
           ),
           const DictionaryView(),

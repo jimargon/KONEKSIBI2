@@ -219,21 +219,21 @@ String? _hurufSatuTangan(
   // F satu tangan hanya bila 3 jari benar-benar lurus TEGAK;
   // lingkaran ibu-telunjuk dengan jari melengkung/menurun adalah
   // Q di Kamus kita, bukan F (tes Azis 21 Des 2026: Q terbaca F).
+  // F Kamus dua tangan (batang + dua jari mendatar, di
+  // _hurufDuaTangan). F satu tangan bukan bentuk Kamus dan
+  // terlalu gampang muncul dari pose peralihan (tes Azis
+  // 22 Des 2026), jadi syaratnya diperketat, bukan dilonggarkan:
+  // ibu jari benar-benar menyentuh telunjuk dan tiga jari lain
+  // lurus penuh tegak di atas lingkaran.
   if (
     !indexStraight &&
-    _isFingerStraight(landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.82) &&
-    _isFingerStraight(landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.82) &&
-    _isFingerStraight(landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.8) &&
-    thumbToIndex < 0.55 &&
+    _isFingerStraight(landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP, 0.88) &&
+    _isFingerStraight(landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.88) &&
+    _isFingerStraight(landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.86) &&
+    thumbToIndex < 0.35 &&
     _jariTegak(landmarks)
   ) {
     return 'F';
-  }
-  // Q satu tangan (Kamus: lingkaran ibu jari-telunjuk, jari lain
-  // melengkung di atas lingkaran, bukan tegak).
-  if (!indexStraight && thumbToIndex < 0.55 && !_jariTegak(landmarks) &&
-      !middleStraight && !ringStraight) {
-    return 'Q';
   }
 
   // 0B. HURUF E: 3 jari lurus MENDATAR membentuk 3 garis E.
@@ -244,21 +244,29 @@ String? _hurufSatuTangan(
     return 'E';
   }
 
-  // 1. HURUF I: Hanya kelingking yang berdiri lurus, ibu jari terlipat (tidak terbuka lebar ke samping)
-  if (pinkyStraight && !indexStraight && !middleStraight && !ringStraight && !thumbOut) {
-    return 'I';
-  }
-
-  // 1B. HURUF L (toleransi chirality terbalik saat punggung tangan/cahaya redup: 1 jari tegak + ibu jari terbuka 90°)
-  if (
-    pinkyStraight &&
-    !indexStraight &&
-    !middleStraight &&
-    !ringStraight &&
-    thumbOut &&
-    thumbToPinky > 1.0
-  ) {
-    return 'L';
+  // 1. HURUF I (Kamus: kelingking tegak, tiga jari lain terlipat
+  // ditahan ibu jari melintang di depannya). Ibu jari penahan itu
+  // sering terbaca terbuka, dan syarat lama !thumbOut membunuh I
+  // asli; kelingking satu-satunya jari tegak bukan L (L memakai
+  // telunjuk+ibu jari). Kelingking pendek dan sering agak
+  // melengkung, jadi dipakai terbuka longgar + ujungnya paling
+  // atas di antara ujung jari.
+  {
+    final pnkOpen = _isFingerOpenRelaxed(
+        landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+    final idxFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+    final midFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+    final rngFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final pnkTip = landmarks[_Lm.PINKY_TIP];
+    if (pnkOpen && idxFold && midFold && rngFold &&
+        pnkTip.y < landmarks[_Lm.PINKY_MCP].y - palmSize * 0.3 &&
+        pnkTip.y <= landmarks[_Lm.INDEX_TIP].y + palmSize * 0.15 &&
+        pnkTip.y <= landmarks[_Lm.MIDDLE_TIP].y + palmSize * 0.15) {
+      return 'I';
+    }
   }
 
   // 1C. HURUF R (Kamus: telunjuk-tengah menyilang, diam, bukan
@@ -272,9 +280,91 @@ String? _hurufSatuTangan(
     final pnkFold = _isFingerFoldedRelaxed(landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
     final mcpDx = landmarks[_Lm.INDEX_MCP].x - landmarks[_Lm.MIDDLE_MCP].x;
     final tipDx = landmarks[_Lm.INDEX_TIP].x - landmarks[_Lm.MIDDLE_TIP].x;
-    if (idxOpen && midOpen && rngFold && pnkFold &&
-        mcpDx * tipDx < 0 && _sudutBukaan(landmarks) >= 8) {
+    // Menyilang di sendi tengah: urutan ujung belum tentu
+    // berbalik, tapi segmen pangkal->ujung kedua jari berpotongan.
+    // U/V/2 sejajar tidak pernah berpotongan.
+    final silang = _segmentIntersectionParams(
+      landmarks[_Lm.INDEX_MCP], landmarks[_Lm.INDEX_TIP],
+      landmarks[_Lm.MIDDLE_MCP], landmarks[_Lm.MIDDLE_TIP]);
+    final segmenSilang = !silang.parallel &&
+        silang.t >= 0.2 && silang.t <= 1.05 &&
+        silang.u >= 0.2 && silang.u <= 1.05;
+    final ujungKeAtas =
+        landmarks[_Lm.INDEX_TIP].y <
+                landmarks[_Lm.INDEX_MCP].y - palmSize * 0.3 ||
+            landmarks[_Lm.MIDDLE_TIP].y <
+                landmarks[_Lm.MIDDLE_MCP].y - palmSize * 0.3;
+    if (idxOpen && midOpen && rngFold && pnkFold && ujungKeAtas &&
+        ((mcpDx * tipDx < 0 && _sudutBukaan(landmarks) >= 6) ||
+            segmenSilang)) {
       return 'R';
+    }
+    // R Kamus jari menyilang mengarah ke kamera/depan, jadi
+    // telunjuk-tengah tampak memendek dan syarat terbuka gagal.
+    // Tandanya: sendi tengah kedua jari menjauh dari pangkal,
+    // ujungnya berdekatan dan menyilang, manis/kelingking terlipat.
+    final wrist = landmarks[_Lm.WRIST];
+    final sendiMenjauh =
+        _dist(wrist, landmarks[_Lm.INDEX_PIP]) >
+                _dist(wrist, landmarks[_Lm.INDEX_MCP]) * 1.08 &&
+            _dist(wrist, landmarks[_Lm.MIDDLE_PIP]) >
+                _dist(wrist, landmarks[_Lm.MIDDLE_MCP]) * 1.08;
+    if (sendiMenjauh && rngFold && pnkFold && ujungKeAtas &&
+        indexToMiddle < 1.15 && thumbToIndex < 0.34 &&
+        mcpDx * tipDx < 0) {
+      return 'R';
+    }
+  }
+
+  // 1D. HURUF O & Q lingkaran: ibu jari dekat ujung telunjuk
+  // dan tengah, jari mengarah menyamping/menurun, bukan tegak.
+  // Dicek sebelum R/U/V karena jari Q yang melengkung sering
+  // lolos syarat lurus dan tertangkap angka 2. O: jari lain
+  // terlipat rapat (kosinus rendah). Q: jari tengah/manis
+  // melengkung memanjang di atas lingkaran (kosinus sedang).
+  {
+    final midCos = _fingerStraightness(
+        landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+    final rngCos = _fingerStraightness(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final wrist = landmarks[_Lm.WRIST];
+    final tengahMemanjang =
+        _dist(wrist, landmarks[_Lm.MIDDLE_TIP]) >
+            _dist(wrist, landmarks[_Lm.MIDDLE_MCP]) * 1.2;
+    if (thumbToIndex < 0.55 && thumbToMiddle < 0.65 &&
+        indexPipCos < 0.88 && !_jariTegak(landmarks) &&
+        landmarks[_Lm.INDEX_TIP].y >
+            landmarks[_Lm.INDEX_MCP].y - palmSize * 0.35) {
+      if (midCos >= 0.42 && rngCos >= 0.42 && tengahMemanjang) {
+        return 'Q';
+      }
+      if (midCos < 0.45 && rngCos < 0.45 && indexReach > 0.8) {
+        return 'O';
+      }
+    }
+  }
+
+  // 1E. HURUF U menempel: telunjuk+tengah rapat menempel sering
+  // dibaca MediaPipe sebagai satu jari tegak dengan ujung tengah
+  // di sepanjang telunjuk dan ibu jari dekat ujung telunjuk,
+  // sehingga syarat dua jari lurus gagal dan U kosong. R sudah
+  // dicek menyilang di atas; L ibu jarinya jauh menganga.
+  {
+    final rngFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final pnkFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+    final tengahDiSepanjangTelunjuk = _pointToSegment(
+            landmarks[_Lm.MIDDLE_TIP],
+            landmarks[_Lm.INDEX_MCP],
+            landmarks[_Lm.INDEX_TIP])
+        .dist /
+        palmSize;
+    if (indexStraight && !middleStraight && rngFold && pnkFold &&
+        landmarks[_Lm.INDEX_TIP].y < landmarks[_Lm.INDEX_MCP].y &&
+        tengahDiSepanjangTelunjuk < 0.45 &&
+        thumbToIndex < 0.6) {
+      return 'U';
     }
   }
 
@@ -309,23 +399,51 @@ String? _hurufSatuTangan(
     // pangkal manis yang terlipat, jadi syarat !ibuMenahan
     // membunuh V asli (tes Azis: V tidak terbaca). Sudut bukaan
     // besar = V apa pun ibu jarinya; 2/U dua jari sejajar.
-    if (_sudutBukaan(landmarks) >= 22) return 'V';
-    final membuka = indexToMiddle >= 0.48;
-    if (membuka && !ibuMenahan) return 'V';
-    // Rapat: ibu jari menahan manis/kelingking terlipat = angka 2;
-    // ibu jari terlipat di telapak (tidak menahan) + jari tegak
-    // rapat = huruf U. Tanpa pembeda ibu jari ini U tidak pernah
-    // terbaca (selalu dipilih 2).
-    return ibuMenahan ? '2' : 'U';
+    // V Kamus menganga lebar; U Kamus dua jari tegak renggang
+    // sedang dan sejajar. Ambang V lama 22 derajat menangkap U
+    // asli (tes Azis 22 Des 2026: U tidak terbaca).
+    final sudut = _sudutBukaan(landmarks);
+    if (sudut >= 30 || (indexToMiddle >= 0.65 && sudut >= 24)) {
+      return 'V';
+    }
+    // Angka 2: ibu jari menahan UJUNG manis/kelingking terlipat.
+    // U: ibu jari terlipat di telapak dekat pangkal jari, bukan
+    // di ujung jari terlipat. Jarak ke pangkal (ibuMenahan lama)
+    // sama pada keduanya, jadi bukan pembeda.
+    final ibuDiUjungTerlipat =
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_TIP]) / palmSize < 0.5 ||
+            _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.PINKY_TIP]) / palmSize < 0.5;
+    // U Kamus: telunjuk+tengah RAPAT sejajar menempel. Angka 2
+    // Kamus: dua jari renggang seperti V kecil, ibu jari
+    // menahan jari terlipat. V: menganga lebar. Aturan lama
+    // memilih 2 untuk pose rapat, jadi U tidak terbaca.
+    if (sudut < 13 && indexToMiddle < 0.42) return 'U';
+    if (ibuDiUjungTerlipat && sudut < 30) return '2';
+    if (sudut >= 24 && !ibuMenahan) return 'V';
+    return 'U';
   }
 
-  // 3. HURUF O: Ujung ibu jari bertemu dekat dengan ujung telunjuk/tengah membentuk lingkaran
-  if (
-    !pinkyStraight &&
-    !ringStraight &&
-    (thumbToIndex < 0.42 || (thumbToIndex < 0.48 && thumbToMiddle < 0.48))
-  ) {
-    return 'O';
+  // 2B. HURUF U longgar: telunjuk+tengah terbuka longgar tegak
+  // sejajar renggang sedang, manis/kelingking terlipat, ibu jari
+  // di telapak. Syarat lurus ketat di atas menolak U yang jarinya
+  // agak melengkung. Sudut besar tetap V, menyilang sudah R di
+  // atas, ibu jari di ujung terlipat + rapat tetap angka 2.
+  {
+    final idxOpen = _isFingerOpenRelaxed(
+        landmarks, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+    final midOpen = _isFingerOpenRelaxed(
+        landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+    final rngFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final pnkFold = _isFingerFoldedRelaxed(
+        landmarks, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+    final sudut = _sudutBukaan(landmarks);
+    final tegak = landmarks[_Lm.INDEX_TIP].y < landmarks[_Lm.INDEX_MCP].y &&
+        landmarks[_Lm.MIDDLE_TIP].y < landmarks[_Lm.MIDDLE_MCP].y;
+    if (idxOpen && midOpen && rngFold && pnkFold && tegak &&
+        sudut < 16 && indexToMiddle < 0.5) {
+      return 'U';
+    }
   }
 
   // 4. HURUF L: Telunjuk berdiri LURUS penuh (tidak melengkung) & ibu jari terbuka 90°, 3 jari lain terlipat
@@ -578,6 +696,7 @@ String? _hurufDuaTangan(
     final lainPalm = _dist(lain[_Lm.WRIST], lain[_Lm.MIDDLE_MCP]);
     if (lainPalm < 0.01) continue;
     bool terbuka(int m, int pp, int t) => _isFingerOpenRelaxed(lain, m, pp, t);
+    bool terlipat(int m, int pp, int t) => _isFingerFoldedRelaxed(lain, m, pp, t);
     final idxL = terbuka(_Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
     final midL = terbuka(_Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
     final rngL = terbuka(_Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
@@ -585,31 +704,114 @@ String? _hurufDuaTangan(
     final idxDy = lain[_Lm.INDEX_TIP].y - lain[_Lm.INDEX_MCP].y;
     final midDx = lain[_Lm.MIDDLE_TIP].x - lain[_Lm.MIDDLE_MCP].x;
     final midDy = lain[_Lm.MIDDLE_TIP].y - lain[_Lm.MIDDLE_MCP].y;
+    final rngDx = lain[_Lm.RING_TIP].x - lain[_Lm.RING_MCP].x;
+    final rngDy = lain[_Lm.RING_TIP].y - lain[_Lm.RING_MCP].y;
     final idxMendatar = _abs(idxDx) > _abs(idxDy) * 1.1;
     final midMendatar = _abs(midDx) > _abs(midDy) * 1.1;
-    final idxMenurun = idxDy > _abs(idxDx) * 0.8;
-    final midMenurun = midDy > _abs(midDx) * 0.8;
-    final dekatBatang = _pointToSegment(lain[_Lm.INDEX_TIP], bBase, bTip).dist / maxPalm < 1.7 ||
-        _pointToSegment(lain[_Lm.MIDDLE_TIP], bBase, bTip).dist / maxPalm < 1.7 ||
-        _dist(lain[_Lm.THUMB_TIP], bTip) / maxPalm < 1.4;
+    final rngMendatar = _abs(rngDx) > _abs(rngDy) * 1.1;
+    final idxMenurun = idxDy > _abs(idxDx) * 0.45;
+    final midMenurun = midDy > _abs(midDx) * 0.45;
+    double keBatang(TitikTangan t) =>
+        _pointToSegment(t, bBase, bTip).dist / maxPalm;
+    final dekatBatang = keBatang(lain[_Lm.INDEX_TIP]) < 1.7 ||
+        keBatang(lain[_Lm.MIDDLE_TIP]) < 1.7 ||
+        _dist(lain[_Lm.THUMB_TIP], bTip) / maxPalm < 1.4 ||
+        _dist(lain[_Lm.WRIST], bTip) / maxPalm < 1.4;
     if (!dekatBatang) continue;
-    // F: telunjuk+tengah tangan lain MENDATAR menyentuh batang.
-    if (idxL && midL && idxMendatar && midMendatar) return 'F';
-    // H: hanya telunjuk tangan lain mendatar, ibu jari bertemu.
-    if (idxL && !midL && idxMendatar &&
-        _dist(batang[_Lm.THUMB_TIP], lain[_Lm.THUMB_TIP]) / maxPalm < 1.3) {
-      return 'H';
+    // B (Kamus: batang telunjuk tegak + TIGA jari tangan lain
+    // mendatar rapat menyentuh batang). Aturan F lama tidak
+    // memeriksa jari manis, jadi B selalu tertangkap F lebih
+    // dulu (tes Azis 22 Des 2026: B tidak terbaca, F terlalu
+    // gampang). B dicek sebelum F dan F wajib manis terlipat.
+    if (idxL && midL && rngL && idxMendatar && midMendatar && rngMendatar &&
+        keBatang(lain[_Lm.INDEX_TIP]) < 1.3) {
+      return 'B';
     }
-    // K: telunjuk+tengah tangan lain MENURUN di sisi batang.
-    if (idxL && midL && idxMenurun && midMenurun) return 'K';
-    // P: lengkung ibu jari-telunjuk tangan lain di atas ujung batang.
+    // T (Kamus: batang telunjuk tegak + telunjuk tangan lain
+    // mendatar menyentuh UJUNG batang). Aturan H lama di sini
+    // menangkap T (telunjuk mendatar + ibu jari berdekatan);
+    // H Kamus kedua telunjuk tegak dan ibu jari bertemu, di
+    // bagian akhir fungsi ini.
+    final batangKuat =
+        _abs(bTip.y - bBase.y) > _abs(bTip.x - bBase.x) * 1.4;
+    if (idxL && !midL && batangKuat &&
+        _dist(lain[_Lm.THUMB_TIP], lain[_Lm.INDEX_TIP]) / lainPalm > 0.8 &&
+        _abs(idxDy) < _abs(idxDx) * 0.25 &&
+        _fingerStraightness(lain, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) > 0.75 &&
+        _dist(lain[_Lm.INDEX_TIP], bTip) / maxPalm < 0.85) {
+      return 'T';
+    }
+    // Y (Kamus: tangan atas bentuk L ibu jari+telunjuk menganga,
+    // batang telunjuk tangan bawah menyentuh pergelangan/
+    // pangkal tangan atas). Bentuk L ini tertangkap K karena
+    // ibu jari+telunjuk dihitung dua jari menurun (tes Azis
+    // 22 Des 2026: saat Y malah K muncul). Y wajib ibu jari
+    // menganga dan jari tengah terlipat; K wajib tengah terbuka.
+    final ibuMenganga = _isThumbOut(lain, lainPalm) &&
+        _dist(lain[_Lm.THUMB_TIP], lain[_Lm.INDEX_TIP]) / lainPalm > 0.85;
+    final tengahRapatTegak = midL &&
+        lain[_Lm.MIDDLE_TIP].y < lain[_Lm.MIDDLE_MCP].y &&
+        _dist(lain[_Lm.INDEX_TIP], lain[_Lm.MIDDLE_TIP]) / lainPalm < 0.85;
+    if (idxL && ibuMenganga &&
+        _abs(idxDx) > _abs(idxDy) * 0.3 &&
+        (!midL &&
+                terlipat(_Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) ||
+            tengahRapatTegak) &&
+        _dist(bTip, lain[_Lm.WRIST]) / maxPalm < 1.25) {
+      return 'Y';
+    }
+    // F: telunjuk+tengah tangan lain MENDATAR menyentuh batang,
+    // manis dan kelingking terlipat (tiga jari mendatar = B).
+    if (idxL && midL && !rngL && idxMendatar && midMendatar &&
+        _fingerStraightness(lain, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) > 0.6 &&
+        _fingerStraightness(lain, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) > 0.6 &&
+        _dist(lain[_Lm.INDEX_TIP], lain[_Lm.MIDDLE_TIP]) / lainPalm > 0.35 &&
+        keBatang(lain[_Lm.INDEX_TIP]) < 1.3) {
+      return 'F';
+    }
+    // K: telunjuk+tengah tangan lain MENURUN miring di sisi
+    // batang, ujungnya dekat batang bagian atas, manis terlipat.
+    // Ambang menurun lama (dy > 0,8|dx|) menolak K miring asli.
+    final midTipMenurun = lain[_Lm.MIDDLE_TIP].y >
+        lain[_Lm.MIDDLE_MCP].y + lainPalm * 0.15;
+    if (idxL && !rngL && idxMenurun && (midL && midMenurun || midTipMenurun) &&
+        keBatang(lain[_Lm.INDEX_TIP]) < 1.2 &&
+        keBatang(lain[_Lm.MIDDLE_TIP]) < 1.6) {
+      return 'K';
+    }
+    // D dan P sama-sama lengkung ibu jari-telunjuk tangan lain
+    // di batang; bedanya letak lengkungnya. P: lengkung di ATAS
+    // ujung batang. D: lengkung di SAMPING batang, ujung
+    // telunjuk dan ibu jari menyentuh batang di bawah ujungnya.
+    // Aturan lama hanya mengenal P di sini dan D bergantung
+    // tebakan satu tangan O/C/Q, jadi D/P tidak terbaca.
     final lengkung = _dist(lain[_Lm.THUMB_TIP], lain[_Lm.INDEX_TIP]) / lainPalm;
-    if (lengkung < 0.9 && !midL && !rngL &&
-        _dist(lain[_Lm.INDEX_TIP], bTip) / maxPalm < 1.5) {
+    final jariLainTerlipat =
+        terlipat(_Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+            terlipat(_Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    // P: lengkung kecil di atas ujung batang, telunjuk
+    // mendatar, ibu jari dekat ujung telunjuk.
+    if (lengkung < 0.75 && batangKuat && idxMendatar &&
+        (jariLainTerlipat ||
+            _dist(lain[_Lm.INDEX_TIP], lain[_Lm.MIDDLE_TIP]) / lainPalm < 0.35) &&
+        lain[_Lm.INDEX_TIP].y <= bTip.y + maxPalm * 0.4 &&
+        _dist(lain[_Lm.INDEX_TIP], bTip) / maxPalm < 1.4) {
       return 'P';
     }
-    // S: tangan lain membentuk C mendatar, ujungnya bertemu batang.
-    if (lengkung >= 0.42 && lengkung < 1.35 && idxMendatar && !midL &&
+    // D: lengkung besar di samping batang, telunjuk diagonal
+    // naik menyentuh ujung batang, ibu jari menyentuh batang
+    // di bawahnya, celah ibu-telunjuk lebar.
+    if (jariLainTerlipat && batangKuat && idxDy < 0 &&
+        _abs(idxDy) > _abs(idxDx) * 0.25 &&
+        keBatang(lain[_Lm.INDEX_TIP]) < 1.05 &&
+        keBatang(lain[_Lm.THUMB_TIP]) < 1.3 &&
+        lain[_Lm.THUMB_TIP].y > bTip.y) {
+      return 'D';
+    }
+    // S: tangan lain membentuk C mendatar celahnya lebar,
+    // ujungnya bertemu batang. Celah sempit adalah D/P di atas.
+    if (lengkung >= 0.8 && lengkung < 1.5 && !midL &&
+        _abs(idxDy) < _abs(idxDx) * 0.6 &&
         _dist(lain[_Lm.THUMB_TIP], bTip) / maxPalm < 1.6) {
       return 'S';
     }
@@ -653,8 +855,14 @@ String? _hurufDuaTangan(
     final vCenter = TitikTangan((vHand[_Lm.INDEX_MCP].x + vHand[_Lm.MIDDLE_MCP].x) / 2, (vHand[_Lm.INDEX_MCP].y + vHand[_Lm.MIDDLE_MCP].y) / 2);
     final vTopY = math.min(vHand[_Lm.INDEX_TIP].y, vHand[_Lm.MIDDLE_TIP].y);
 
-    // HURUF K: telunjuk tegak vertikal setinggi/lebih tinggi dari pangkal 2 jari yang menyentuh sisi batangnya
-    if (stemVertical && stemTip.y < vCenter.y + 0.05 * maxPalm) {
+    // HURUF K cadangan: dua jari tangan lain benar-benar
+    // MENURUN menyentuh sisi batang. Tanpa syarat menurun,
+    // bentuk Y (L di atas batang) tertangkap K di sini.
+    final vMenurun =
+        vHand[_Lm.INDEX_TIP].y > vHand[_Lm.INDEX_MCP].y &&
+            vHand[_Lm.MIDDLE_TIP].y > vHand[_Lm.MIDDLE_MCP].y;
+    if (stemVertical && vMenurun &&
+        stemTip.y < vCenter.y + 0.05 * maxPalm) {
       final idxTouch = _pointToSegment(vHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / maxPalm;
       final midTouch = _pointToSegment(vHand[_Lm.MIDDLE_TIP], stemBase, stemTip).dist / maxPalm;
       final sideOffset = _abs(vHand[_Lm.MIDDLE_MCP].x - stemBase.x) / maxPalm;
@@ -663,9 +871,13 @@ String? _hurufDuaTangan(
       }
     }
 
-    // HURUF Y: satu tangan membentuk V di atas, telunjuk tangan lainnya lurus di bagian bawahnya
-    if (aIsV || bIsV) {
-      final nearBase = _dist(stemTip, vCenter) / avgPalm < 1.35;
+    // HURUF Y cadangan: tangan atas menganga di atas ujung
+    // batang yang menyentuh pangkalnya.
+    final vJariTegak =
+        vHand[_Lm.INDEX_TIP].y < vHand[_Lm.INDEX_MCP].y - avgPalm * 0.3 &&
+            vHand[_Lm.MIDDLE_TIP].y < vHand[_Lm.MIDDLE_MCP].y - avgPalm * 0.3;
+    if ((aIsV || bIsV) && vJariTegak) {
+      final nearBase = _dist(stemTip, vCenter) / avgPalm < 1.7;
       if (nearBase && stemTip.y > vTopY + 0.08 * avgPalm) {
         return 'Y';
       }
@@ -687,7 +899,7 @@ String? _hurufDuaTangan(
       final dIdx = _pointToSegment(threeHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / maxPalm;
       final dMid = _pointToSegment(threeHand[_Lm.MIDDLE_TIP], stemBase, stemTip).dist / maxPalm;
       final dRng = _pointToSegment(threeHand[_Lm.RING_TIP], stemBase, stemTip).dist / maxPalm;
-      if (math.min(dIdx, math.min(dMid, dRng)) < 1.35) {
+      if (math.min(dIdx, math.min(dMid, dRng)) < 1.6) {
         return 'B';
       }
     }
@@ -707,15 +919,13 @@ String? _hurufDuaTangan(
     if (curvePred == 'O' || curvePred == 'C' || curvePred == 'Q') {
       final idxNear = _pointToSegment(curveHand[_Lm.INDEX_TIP], stemBase, stemTip).dist / avgPalm;
       final thumbNear = _pointToSegment(curveHand[_Lm.THUMB_TIP], stemBase, stemTip).dist / avgPalm;
-      if (stemVertical && math.min(idxNear, thumbNear) < 1.15) {
-        return curvePred == 'C' ? 'D' : 'P';
-      }
-      // HURUF Q: tangan membentuk O + telunjuk miring/menunjuk masuk ke bawah lingkaran O sebagai ekor Q
-      if (!stemVertical && curvePred != 'C') {
-        final oCenter = TitikTangan((curveHand[_Lm.THUMB_TIP].x + curveHand[_Lm.INDEX_TIP].x) / 2, (curveHand[_Lm.THUMB_TIP].y + curveHand[_Lm.INDEX_TIP].y) / 2);
-        if (_dist(stemTip, oCenter) / maxPalm < 1.7) {
-          return 'Q';
-        }
+      if (stemVertical && math.min(idxNear, thumbNear) < 1.3) {
+        // Lengkung di atas ujung batang = P, di samping = D.
+        // Q Kamus satu tangan; batang miring + lengkung bukan Q
+        // (aturan Q dua tangan lama membuat Q terlalu gampang).
+        return curveHand[_Lm.INDEX_TIP].y <= stemTip.y + maxPalm * 0.35
+            ? 'P'
+            : 'D';
       }
     }
   }
@@ -759,7 +969,8 @@ String? _hurufDuaTangan(
   final pinkyStraightA = _isFingerStraight(handA, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
   final ringStraightB = _isFingerStraight(handB, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP, 0.72);
   final pinkyStraightB = _isFingerStraight(handB, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP, 0.72);
-  if (ringStraightA || pinkyStraightA || ringStraightB || pinkyStraightB) return null;
+  final jariLainIkutLurus =
+      ringStraightA || pinkyStraightA || ringStraightB || pinkyStraightB;
 
   final aBase = handA[_Lm.INDEX_MCP];
   final aPip = handA[_Lm.INDEX_PIP];
@@ -791,10 +1002,17 @@ String? _hurufDuaTangan(
     final hBase = aIsVertical ? bBase : aBase;
     final hTip = aIsVertical ? bTip : aTip;
     final touchDist = _pointToSegment(vTip, hBase, hTip).dist;
-    if (touchDist / avgPalm < 0.65 && absCos < 0.45) {
+    final hHand = aIsVertical ? handB : handA;
+    final tengahIkutMendatar =
+        _fingerStraightness(hHand, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) > 0.6 &&
+            _abs(hHand[_Lm.MIDDLE_TIP].y - hHand[_Lm.MIDDLE_MCP].y) <
+                _abs(hHand[_Lm.MIDDLE_TIP].x - hHand[_Lm.MIDDLE_MCP].x);
+    if (touchDist / avgPalm < 0.8 && absCos < 0.5 && !tengahIkutMendatar) {
       return 'T';
     }
   }
+
+  if (jariLainIkutLurus) return null;
 
   // 1B. HURUF H (2 Tangan): Kedua telunjuk berdiri sejajar vertikal (| |) & kedua ibu jari bertemu di tengah (|-|)
   if (aIsVertical && bIsVertical && absCos > 0.78 && tipDist > 0.65 && baseDist > 0.65) {
@@ -903,13 +1121,25 @@ bool _bentukNol(List<TitikTangan> lm) {
       !_isFingerStraight(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
       !_isFingerStraight(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
       !_isFingerStraight(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
-  // Semua ujung jari benar-benar berkumpul dekat ibu jari; pada O
-  // ujung jari manis/kelingking yang terlipat masih jauh dari ibu jari.
+  // O Kamus: jari memanjang menyamping melengkung membentuk
+  // lingkaran, ujungnya berkumpul dekat ibu jari seperti 0.
+  // Angka 0: ujung jari mencubit ibu jari dengan jari terlipat
+  // ke bawah. Jari memanjang menyamping bukan 0.
+  final jariMemanjangMenyamping =
+      _dist(lm[_Lm.WRIST], lm[_Lm.INDEX_TIP]) / palm > 1.25 &&
+          _abs(lm[_Lm.INDEX_TIP].x - lm[_Lm.INDEX_MCP].x) >
+              _abs(lm[_Lm.INDEX_TIP].y - lm[_Lm.INDEX_MCP].y);
+  if (jariMemanjangMenyamping) return false;
+  // Telunjuk tegak ke atas dengan ibu jari dekat ujungnya
+  // adalah R/U, bukan cubitan 0.
+  if (lm[_Lm.INDEX_TIP].y < lm[_Lm.INDEX_MCP].y - palm * 0.25) {
+    return false;
+  }
   return tidakAdaJariTegak &&
       keTelunjuk < 0.5 &&
       keTengah < 0.45 &&
-      keManis < 0.4 &&
-      keKelingking < 0.8;
+      keManis < 0.35 &&
+      keKelingking < 0.5;
 }
 
 /// Hitung jari tegak satu tangan (4 jari + ibu jari terbuka menjauh).
@@ -1056,7 +1286,7 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   if (telunjuk && !tengah && !manis && !kelingking && !ibuTerbuka) {
     // Telunjuk melengkung adalah C, bukan 1.
     final huruf = _hurufSatuTangan(lm);
-    if (huruf == 'C') return 'C';
+    if (huruf == 'C' || huruf == 'U') return huruf;
     // Telunjuk mendatar/menurun bukan 1 (arah penentu, sama
     // seperti 3 tegak vs E mendatar).
     final a = _arahJari(lm);
@@ -1159,11 +1389,23 @@ class PelacakGerakanJZ {
       !_jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
       !_jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
 
-  bool _poseZ(List<TitikTangan> lm) =>
-      _jariPanjang(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
-      !_jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
-      !_jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
-      !_jariPanjang(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+  bool _poseZ(List<TitikTangan> lm) {
+    // Z Kamus: tangan RATA mendatar (semua jari rapat memanjang
+    // menyamping) digerakkan zig-zag, bukan telunjuk saja.
+    // Syarat lama telunjuk-saja menolak bentuk Kamus ini,
+    // jadi lintasan Z tidak pernah terkumpul (tes Azis
+    // 22 Des 2026: Z tidak terbaca).
+    final telunjukSaja =
+        _jariPanjang(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+            !_jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+            !_jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
+            !_jariPanjang(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+    final tanganRata = _jariMendatar(lm) &&
+        _jariPanjang(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+        _jariPanjang(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+        _jariPanjang(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    return telunjukSaja || tanganRata;
+  }
 
   void _dorong(List<({double x, double y, int t})> trail, double x, double y, int t) {
     if (trail.isNotEmpty) {
@@ -1194,7 +1436,7 @@ class PelacakGerakanJZ {
       _j.clear();
     }
     if (_poseZ(lm)) {
-      final pt = lm[_Lm.INDEX_TIP];
+      final pt = lm[_Lm.MIDDLE_TIP];
       _dorong(_z, pt.x, pt.y, nowMs);
       if (_deteksiZ(_z)) {
         _terkunci = 'Z';
@@ -1236,7 +1478,7 @@ class PelacakGerakanJZ {
   }
 
   bool _deteksiZ(List<({double x, double y, int t})> trail) {
-    if (trail.length < 7) return false;
+    if (trail.length < 6) return false;
     final step = math.max(1, trail.length ~/ 18);
     final pts = <({double x, double y, int t})>[];
     for (var i = 0; i < trail.length; i += step) {
@@ -1248,15 +1490,15 @@ class PelacakGerakanJZ {
       for (var j = i + 1; j < n - 2; j++) {
         final dx1 = pts[j].x - pts[i].x;
         final dy1 = pts[j].y - pts[i].y;
-        if (_abs(dx1) < 0.04 || _abs(dy1) > _abs(dx1) * 0.95) continue;
+        if (_abs(dx1) < 0.035 || _abs(dy1) > _abs(dx1) * 1.0) continue;
         for (var k = j + 1; k < n - 1; k++) {
           final dx2 = pts[k].x - pts[j].x;
           final dy2 = pts[k].y - pts[j].y;
-          if (dy2 < 0.035 || dx1 * dx2 >= 0 || _abs(dx2) < 0.03) continue;
+          if (dy2 < 0.028 || dx1 * dx2 >= 0 || _abs(dx2) < 0.025) continue;
           for (var m = k + 1; m < n; m++) {
             final dx3 = pts[m].x - pts[k].x;
             final dy3 = pts[m].y - pts[k].y;
-            if (dx1 * dx3 > 0 && _abs(dx3) >= 0.04 && _abs(dy3) <= _abs(dx3) * 1.0) {
+            if (dx1 * dx3 > 0 && _abs(dx3) >= 0.035 && _abs(dy3) <= _abs(dx3) * 1.05) {
               return true;
             }
           }

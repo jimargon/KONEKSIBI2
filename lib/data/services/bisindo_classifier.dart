@@ -477,7 +477,22 @@ String? _hurufSatuTangan(
     // sedang dan sejajar. Ambang V lama 22 derajat menangkap U
     // asli (tes Azis 22 Des 2026: U tidak terbaca).
     final sudut = _sudutBukaan(landmarks);
-    if (sudut >= 30 || (indexToMiddle >= 0.65 && sudut >= 24)) {
+    // Pembeda 2 lawan V dari media Kamus (tes Azis 22 Des 2026:
+    // 2 tidak terbaca): sudut bukaan keduanya sama-sama 24-31
+    // derajat, jadi ambang sudut lama menangkap 2 Kamus sebagai
+    // V. Bedanya di jari terlipat dan ibu jari: V manis/
+    // kelingking terlipat rapat (kosinus -0,85..-1,0) dan ibu
+    // jari menempel pangkal manis (jarak < 0,3 palm); angka 2
+    // jari terlipatnya mengarah kamera (kosinus +0,67..+0,99)
+    // dan ibu jari menahan ujung jari terlipat, jauh dari
+    // pangkal manis (jarak 0,57-0,68 palm).
+    final ringCos = _fingerStraightness(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final ibuKePangkalManis =
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_MCP]) / palmSize;
+    final bentukV = ibuKePangkalManis < 0.42 || ringCos < -0.4;
+    if ((sudut >= 30 || (indexToMiddle >= 0.65 && sudut >= 24)) &&
+        bentukV) {
       return 'V';
     }
     // Angka 2: ibu jari menahan UJUNG manis/kelingking terlipat.
@@ -492,8 +507,17 @@ String? _hurufSatuTangan(
     // menahan jari terlipat. V: menganga lebar. Aturan lama
     // memilih 2 untuk pose rapat, jadi U tidak terbaca.
     if (sudut < 13 && indexToMiddle < 0.42) return 'U';
-    if (ibuDiUjungTerlipat && sudut < 30) return '2';
-    if (sudut >= 24 && !ibuMenahan) return 'V';
+    if (bentukV && sudut >= 22) return 'V';
+    if (ibuDiUjungTerlipat && sudut < 34) return '2';
+    if (sudut >= 24 && !ibuMenahan && bentukV) return 'V';
+    // Bawaan lama mengembalikan U untuk semua sisa pose, jadi 2
+    // yang ibu jarinya tidak persis di ujung terlipat selalu
+    // kalah jadi U (huruf menang dari model angka di view
+    // model). Pose renggang sedang dengan ibu jari menahan
+    // jari terlipat adalah 2; U hanya yang rapat sejajar.
+    if (sudut >= 16 && (ibuMenahan || ibuKePangkalManis < 0.75)) {
+      return '2';
+    }
     return 'U';
   }
 
@@ -517,6 +541,39 @@ String? _hurufSatuTangan(
     if (idxOpen && midOpen && rngFold && pnkFold && tegak &&
         sudut < 16 && indexToMiddle < 0.5) {
       return 'U';
+    }
+    // Angka 2 longgar: telunjuk+tengah terbuka longgar tegak
+    // renggang sedang, manis/kelingking terlipat, ibu jari
+    // menahan jari terlipat. Syarat lurus ketat di atas
+    // menolak 2 yang jarinya agak melengkung/miring ke kamera,
+    // lalu model angka v2 menolaknya juga dan tampil kosong
+    // (tes Azis 22 Des 2026). V dijaga pembeda lipatan/pangkal
+    // manis yang sama seperti cabang ketat; menyilang sudah
+    // R di atas; rapat sejajar sudah U di atas.
+    final ringCos2 = _fingerStraightness(
+        landmarks, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final ibuKePangkalManis2 =
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_MCP]) / palmSize;
+    final ibuMenahan2 =
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.RING_TIP]) /
+                palmSize <
+            0.65 ||
+        _dist(landmarks[_Lm.THUMB_TIP], landmarks[_Lm.PINKY_TIP]) /
+                palmSize <
+            0.65 ||
+        ibuKePangkalManis2 < 0.75;
+    final menyilang2 =
+        (landmarks[_Lm.INDEX_MCP].x - landmarks[_Lm.MIDDLE_MCP].x) *
+                (landmarks[_Lm.INDEX_TIP].x - landmarks[_Lm.MIDDLE_TIP].x) <
+            0;
+    if (idxOpen && midOpen && rngFold && pnkFold && tegak &&
+        !menyilang2 &&
+        sudut >= 13 &&
+        sudut < 34 &&
+        indexToMiddle >= 0.42 &&
+        ibuMenahan2 &&
+        !(ibuKePangkalManis2 < 0.42 || ringCos2 < -0.4)) {
+      return '2';
     }
   }
 
@@ -1475,6 +1532,63 @@ String? klasifikasiAngka(List<List<TitikTangan>> hands) {
 /// - Empat jari tanpa ibu jari = 4, telapak terbuka penuh = 5.
 /// - Ujung jari berkumpul melingkar ke ibu jari = 0; hanya telunjuk
 ///   bertemu ibu jari = O. Kepalan tanpa jari tegak = 0.
+/// Bentuk angka 1: telunjuk tegak sendirian, jari lain terlipat,
+/// ibu jari menahan jari terlipat. Syarat lama (telunjuk lurus
+/// penuh kosinus > 0,72 dan ibu jari tidak terbuka menjauh)
+/// menolak 1 di tangan Azis (22 Des 2026) dan model angka v2
+/// memang lemah di 1, jadi tampil kosong. Pembeda dari media
+/// Kamus: 1 ibu jarinya menahan ujung jari terlipat (jarak ibu
+/// ke ujung manis/kelingking 0,42-0,46 palm); L ibu jarinya
+/// menganga jauh dari ujung terlipat (> 0,85) dan jauh dari
+/// ujung telunjuk; U Kamus ibu jarinya ikut tegak di samping
+/// telunjuk; I kelingking yang tegak, bukan telunjuk.
+bool _bentukSatu(List<TitikTangan> lm, double palm) {
+  if (!_isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP)) {
+    return false;
+  }
+  if (lm[_Lm.INDEX_TIP].y > lm[_Lm.INDEX_MCP].y - palm * 0.35) return false;
+  if (!_isFingerFoldedRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) ||
+      !_isFingerFoldedRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) ||
+      !_isFingerFoldedRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP)) {
+    return false;
+  }
+  // Ujung telunjuk harus yang paling atas (I kelingkingnya).
+  if (lm[_Lm.INDEX_TIP].y > lm[_Lm.PINKY_TIP].y + palm * 0.2) return false;
+  // Telunjuk melengkung adalah C, bukan 1.
+  if (_fingerStraightness(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) <
+      0.35) {
+    return false;
+  }
+  final ibuDx = lm[_Lm.THUMB_TIP].x - lm[_Lm.THUMB_MCP].x;
+  final ibuDy = lm[_Lm.THUMB_TIP].y - lm[_Lm.THUMB_MCP].y;
+  final ibuTegak = ibuDy < -palm * 0.28 &&
+      -ibuDy > _abs(ibuDx) * 1.1 &&
+      lm[_Lm.THUMB_TIP].y < lm[_Lm.INDEX_MCP].y + palm * 0.1;
+  if (ibuTegak) return false; // U Kamus
+  final ibuKeUjungTelunjuk = _dist(lm[_Lm.THUMB_TIP], lm[_Lm.INDEX_TIP]) / palm;
+  final ibuKeUjungTerlipat = math.min(
+        _dist(lm[_Lm.THUMB_TIP], lm[_Lm.RING_TIP]),
+        _dist(lm[_Lm.THUMB_TIP], lm[_Lm.PINKY_TIP]),
+      ) /
+      palm;
+  if (ibuKeUjungTelunjuk > 0.9 && ibuKeUjungTerlipat > 0.85) {
+    return false; // L ibu jari menganga
+  }
+  // U menempel: ujung tengah tinggi di sepanjang telunjuk dan
+  // ibu jari dekat ujung telunjuk. Pada 1 ujung tengah terlipat
+  // rendah di telapak, jadi tidak tertangkap syarat ini.
+  final tengahDiSepanjang = _pointToSegment(
+          lm[_Lm.MIDDLE_TIP], lm[_Lm.INDEX_MCP], lm[_Lm.INDEX_TIP])
+      .dist /
+      palm;
+  if (tengahDiSepanjang < 0.45 &&
+      lm[_Lm.MIDDLE_TIP].y < lm[_Lm.INDEX_PIP].y &&
+      ibuKeUjungTelunjuk < 0.6) {
+    return false;
+  }
+  return true;
+}
+
 String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   final valid = hands.where((h) => h.length >= 21).toList();
   if (valid.isEmpty) return null;
@@ -1550,15 +1664,11 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   if (telunjuk && tengah && manis && kelingking) {
     return ibuTerbuka ? '5' : '4';
   }
-  // 1 = telunjuk saja tanpa ibu jari (I memakai kelingking).
-  if (telunjuk && !tengah && !manis && !kelingking && !ibuTerbuka) {
-    // Telunjuk melengkung adalah C, bukan 1.
+  // 1 = telunjuk tegak sendirian, ibu jari menahan jari
+  // terlipat (I kelingking, L ibu menganga, U ibu ikut tegak).
+  if (_bentukSatu(lm, palm)) {
     final huruf = _hurufSatuTangan(lm);
-    if (huruf == 'C' || huruf == 'U') return huruf;
-    // Telunjuk mendatar/menurun bukan 1 (arah penentu, sama
-    // seperti 3 tegak vs E mendatar).
-    final a = _arahJari(lm);
-    if (a.dy >= -0.02) return null;
+    if (huruf == 'C' || huruf == 'U' || huruf == 'L') return huruf;
     return '1';
   }
 
@@ -1610,22 +1720,48 @@ String? angkaGeometriJelas(List<List<TitikTangan>> hands) {
       telunjuk && tengah && manis && !kelingking && !_jariMendatar(lm)) {
     return '4';
   }
-  // 2: telunjuk+tengah tegak, manis/kelingking terlipat ditahan
-  // ibu jari, tidak menyilang (R) — sama dengan pembeda U/V/2.
-  if (telunjuk && tengah && !manis && !kelingking) {
-    final mcpDx = lm[_Lm.INDEX_MCP].x - lm[_Lm.MIDDLE_MCP].x;
-    final tipDx = lm[_Lm.INDEX_TIP].x - lm[_Lm.MIDDLE_TIP].x;
+  // 2: telunjuk+tengah tegak renggang sedang, manis/kelingking
+  // terlipat ditahan ibu jari, tidak menyilang (R). Syarat lama
+  // (dua jari lurus penuh dan ibu jari < 0,55 palm dari pangkal
+  // jari terlipat) menolak 2 Kamus sendiri (ibu ke pangkal
+  // manis 0,57-0,68) dan 2 Azis, jadi penyelamat tidak pernah
+  // tampil. V dijaga pembeda lipatan/pangkal manis; U rapat
+  // sejajar tidak masuk.
+  {
+    final idxOpen =
+        _isFingerOpenRelaxed(lm, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP);
+    final midOpen =
+        _isFingerOpenRelaxed(lm, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+    final rngFold =
+        _isFingerFoldedRelaxed(lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final pnkFold =
+        _isFingerFoldedRelaxed(lm, _Lm.PINKY_MCP, _Lm.PINKY_PIP, _Lm.PINKY_TIP);
+    final tegak = lm[_Lm.INDEX_TIP].y < lm[_Lm.INDEX_MCP].y &&
+        lm[_Lm.MIDDLE_TIP].y < lm[_Lm.MIDDLE_MCP].y;
+    final menyilang =
+        (lm[_Lm.INDEX_MCP].x - lm[_Lm.MIDDLE_MCP].x) *
+                (lm[_Lm.INDEX_TIP].x - lm[_Lm.MIDDLE_TIP].x) <
+            0;
+    final sudut = _sudutBukaan(lm);
+    final indexToMiddle = _dist(lm[_Lm.INDEX_TIP], lm[_Lm.MIDDLE_TIP]) / palm;
+    final ringCos = _fingerStraightness(
+        lm, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP);
+    final ibuKePangkalManis = _dist(lm[_Lm.THUMB_TIP], lm[_Lm.RING_MCP]) / palm;
     final ibuMenahan =
-        _dist(lm[_Lm.THUMB_TIP], lm[_Lm.RING_MCP]) / palm < 0.55 ||
-            _dist(lm[_Lm.THUMB_TIP], lm[_Lm.PINKY_MCP]) / palm < 0.55;
-    if (mcpDx * tipDx >= 0 && ibuMenahan) return '2';
-    return null;
+        _dist(lm[_Lm.THUMB_TIP], lm[_Lm.RING_TIP]) / palm < 0.65 ||
+            _dist(lm[_Lm.THUMB_TIP], lm[_Lm.PINKY_TIP]) / palm < 0.65 ||
+            ibuKePangkalManis < 0.75;
+    if (idxOpen && midOpen && rngFold && pnkFold && tegak && !menyilang &&
+        sudut >= 13 &&
+        sudut < 34 &&
+        indexToMiddle >= 0.42 &&
+        ibuMenahan &&
+        !(ibuKePangkalManis < 0.42 || ringCos < -0.4)) {
+      return '2';
+    }
   }
-  // 1: telunjuk saja tegak ke atas tanpa ibu jari (L memakai
-  // ibu jari, I kelingking, C melengkung tidak lurus).
-  if (telunjuk && !tengah && !manis && !kelingking && !ibuTerbuka) {
-    if (_arahJari(lm).dy < -0.02) return '1';
-  }
+  // 1: bentuk yang sama dengan klasifikasiTerpadu.
+  if (_bentukSatu(lm, palm)) return '1';
   return null;
 }
 

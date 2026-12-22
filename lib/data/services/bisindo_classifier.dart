@@ -294,7 +294,11 @@ String? _hurufSatuTangan(
                 landmarks[_Lm.INDEX_MCP].y - palmSize * 0.3 ||
             landmarks[_Lm.MIDDLE_TIP].y <
                 landmarks[_Lm.MIDDLE_MCP].y - palmSize * 0.3;
-    if (idxOpen && midOpen && rngFold && pnkFold && ujungKeAtas &&
+    // Penjaga R: pada H/W titik tengah terbaca jauh menyamping
+    // dan ibu jari jauh dari ujung telunjuk; R asli ibu jarinya
+    // dekat telunjuk/tengah yang menyilang.
+    final rMungkin = !(thumbToIndex > 1.0 && indexToMiddle > 1.25);
+    if (rMungkin && idxOpen && midOpen && rngFold && pnkFold && ujungKeAtas &&
         ((mcpDx * tipDx < 0 && _sudutBukaan(landmarks) >= 6) ||
             segmenSilang)) {
       return 'R';
@@ -309,7 +313,7 @@ String? _hurufSatuTangan(
                 _dist(wrist, landmarks[_Lm.INDEX_MCP]) * 1.08 &&
             _dist(wrist, landmarks[_Lm.MIDDLE_PIP]) >
                 _dist(wrist, landmarks[_Lm.MIDDLE_MCP]) * 1.08;
-    if (sendiMenjauh && rngFold && pnkFold && ujungKeAtas &&
+    if (rMungkin && sendiMenjauh && rngFold && pnkFold && ujungKeAtas &&
         indexToMiddle < 1.15 && thumbToIndex < 0.34 &&
         mcpDx * tipDx < 0) {
       return 'R';
@@ -320,7 +324,7 @@ String? _hurufSatuTangan(
     // syarat menyilang 2D di atas gagal (tes Azis 22 Des 2026:
     // R tidak terbaca). U ujung tengahnya jauh/terlipat, V ujung
     // menganga jauh, 2 ibu jari menahan jari terlipat di bawah.
-    if (idxOpen && midOpen && rngFold && pnkFold && ujungKeAtas &&
+    if (rMungkin && idxOpen && midOpen && rngFold && pnkFold && ujungKeAtas &&
         indexToMiddle < 0.38 && thumbToIndex < 0.45 &&
         _sudutBukaan(landmarks) < 25) {
       return 'R';
@@ -331,10 +335,23 @@ String? _hurufSatuTangan(
     // lurus penuh, jadi tidak tertangkap aturan ini.
     final midCosR = _fingerStraightness(
         landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
-    if (indexPipCos < 0.65 && midCosR < 0.2 && rngFold && pnkFold &&
+    if (rMungkin && indexPipCos < 0.65 && midCosR < 0.2 && rngFold && pnkFold &&
         landmarks[_Lm.INDEX_TIP].y <
             landmarks[_Lm.INDEX_MCP].y - palmSize * 0.35 &&
         thumbToIndex < 0.4 && _sudutBukaan(landmarks) > 60) {
+      return 'R';
+    }
+    // R foto Kamus: telunjuk lurus diagonal, tengah terlipat
+    // menyilang DI BAWAH telunjuk sehingga urutan ujungnya
+    // berbalik jelas terhadap pangkalnya, ibu jari ikut diagonal
+    // di samping telunjuk. Bentuk ini tertangkap U Kamus
+    // (ibu jari+telunjuk tegak) karena ibu jarinya ikut naik;
+    // U asli urutan ujungnya tidak berbalik, L/V/2 ujungnya
+    // searah pangkalnya (tes Azis 22 Des 2026: R tidak terbaca).
+    final midFoldR = _isFingerFoldedRelaxed(
+        landmarks, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP);
+    if (rMungkin && idxOpen && midFoldR && rngFold && pnkFold && ujungKeAtas &&
+        mcpDx * tipDx < 0 && _abs(tipDx) > palmSize * 0.35) {
       return 'R';
     }
   }
@@ -354,14 +371,20 @@ String? _hurufSatuTangan(
     final tengahMemanjang =
         _dist(wrist, landmarks[_Lm.MIDDLE_TIP]) >
             _dist(wrist, landmarks[_Lm.MIDDLE_MCP]) * 1.2;
-    if (thumbToIndex < 0.55 && thumbToMiddle < 0.65 &&
+    if (thumbToIndex < 0.65 && thumbToMiddle < 0.75 &&
         indexPipCos < 0.88 && !_jariTegak(landmarks) &&
         landmarks[_Lm.INDEX_TIP].y >
             landmarks[_Lm.INDEX_MCP].y - palmSize * 0.35) {
-      if (midCos >= 0.42 && rngCos >= 0.42 && tengahMemanjang) {
+      // Q foto Kamus tengah/manis melengkung memanjang di atas
+      // lingkaran (kosinus 0,58/0,51), O foto Kamus keduanya
+      // terlipat rapat (0,14/0,09). Ambang lama 0,42 dua-duanya
+      // menolak Q yang jarinya lebih terlipat dan menyisakan
+      // kosong (tes Azis 22 Des 2026: Q tidak terbaca), jadi
+      // pembedanya jumlah kosinus tengah+manis.
+      if (tengahMemanjang && midCos + rngCos >= 0.78) {
         return 'Q';
       }
-      if (midCos < 0.45 && rngCos < 0.45 && indexReach > 0.8) {
+      if (midCos + rngCos < 0.78 && indexReach > 0.8) {
         return 'O';
       }
     }
@@ -436,7 +459,8 @@ String? _hurufSatuTangan(
       crossInter.u >= 0.1 &&
       crossInter.u <= 0.95;
 
-    if (crossedBySign || crossedBySeg) {
+    if ((crossedBySign || crossedBySeg) &&
+        !(thumbToIndex > 1.0 && indexToMiddle > 1.25)) {
       return 'R';
     }
     // V membuka lebar dari pangkal (sudut besar); angka 2/U dua
@@ -676,6 +700,100 @@ String? _hurufDuaTangan(
   final maxPalm = math.max(palmA, palmB);
   if (avgPalm < 0.01) return null;
 
+  // 000A. HURUF A (Kamus: kedua telunjuk diagonal naik ujungnya
+  // bertemu di puncak, kedua ibu jari MENDATAR ujungnya bertemu
+  // di bawahnya membentuk segitiga, jari lain terlipat). Tanpa
+  // cek ini A tertangkap aturan lengkung D/P/Q di bawah: satu
+  // tangan A terbaca tangan lengkung dan tangan satunya batang
+  // miring, jadi A muncul sebagai D/Q (foto dan video Kamus,
+  // tes Azis 22 Des 2026: A tidak terbaca). X ibu jarinya tidak
+  // mendatar dan ujung ibu jarinya jauh; H telunjuknya tegak
+  // dan ujungnya jauh; D satu telunjuknya tegak.
+  {
+    bool sisiA(List<TitikTangan> h) {
+      final dx = h[_Lm.INDEX_TIP].x - h[_Lm.INDEX_MCP].x;
+      final dy = h[_Lm.INDEX_TIP].y - h[_Lm.INDEX_MCP].y;
+      final ibuDx = h[_Lm.THUMB_TIP].x - h[_Lm.THUMB_MCP].x;
+      final ibuDy = h[_Lm.THUMB_TIP].y - h[_Lm.THUMB_MCP].y;
+      return _isHandSingleIndex(h) &&
+          dy < -maxPalm * 0.3 &&
+          _abs(dx) > maxPalm * 0.3 &&
+          _abs(ibuDx) > _abs(ibuDy) * 1.4 &&
+          h[_Lm.THUMB_TIP].y > h[_Lm.INDEX_TIP].y + maxPalm * 0.4;
+    }
+
+    final dxA = handA[_Lm.INDEX_TIP].x - handA[_Lm.INDEX_MCP].x;
+    final dxB = handB[_Lm.INDEX_TIP].x - handB[_Lm.INDEX_MCP].x;
+    final silangA = _segmentIntersectionParams(handA[_Lm.INDEX_MCP],
+        handA[_Lm.INDEX_TIP], handB[_Lm.INDEX_MCP], handB[_Lm.INDEX_TIP]);
+    final menyilangTengah = !silangA.parallel &&
+        silangA.t >= 0.15 &&
+        silangA.t <= 0.9 &&
+        silangA.u >= 0.15 &&
+        silangA.u <= 0.9;
+    if (sisiA(handA) && sisiA(handB) && dxA * dxB < 0 && !menyilangTengah &&
+        _dist(handA[_Lm.INDEX_TIP], handB[_Lm.INDEX_TIP]) / maxPalm < 0.7 &&
+        _dist(handA[_Lm.THUMB_TIP], handB[_Lm.THUMB_TIP]) / maxPalm < 0.85 &&
+        _dist(handA[_Lm.INDEX_MCP], handB[_Lm.INDEX_MCP]) / maxPalm >
+            _dist(handA[_Lm.INDEX_TIP], handB[_Lm.INDEX_TIP]) / maxPalm + 0.3) {
+      return 'A';
+    }
+  }
+
+  // 000B. HURUF Q dua tangan (video Kamus: satu tangan lengkung
+  // telunjuk mendatar/diagonal di atas, ibu jari mendatar di
+  // bawahnya celahnya lebar, tengah/manis terlipat; telunjuk
+  // tangan lain MIRING menyentuh lengkung dari bawah sebagai
+  // ekor Q). Batang ekor ini jari lainnya sering terbaca terbuka
+  // karena mengarah kamera, jadi syarat telunjuk-tunggal di
+  // lingkaran batang bawah menolaknya dan Q jatuh jadi angka
+  // (tes Azis 22 Des 2026: Q tidak terbaca). D batangnya tegak
+  // lurus, bukan miring; X ibu jari tangan lengkungnya tidak
+  // mendatar; A sudah dicek di atas dan celah ibu-telunjuknya
+  // lebih lebar.
+  for (var i = 0; i < 2; i++) {
+    final lengkung = i == 0 ? handA : handB;
+    final ekor = i == 0 ? handB : handA;
+    final palmLengkung = _dist(lengkung[_Lm.WRIST], lengkung[_Lm.MIDDLE_MCP]);
+    if (palmLengkung < 0.01) continue;
+    final idxDx = lengkung[_Lm.INDEX_TIP].x - lengkung[_Lm.INDEX_MCP].x;
+    final idxDy = lengkung[_Lm.INDEX_TIP].y - lengkung[_Lm.INDEX_MCP].y;
+    final ibuDx = lengkung[_Lm.THUMB_TIP].x - lengkung[_Lm.THUMB_MCP].x;
+    final ibuDy = lengkung[_Lm.THUMB_TIP].y - lengkung[_Lm.THUMB_MCP].y;
+    final celah = _dist(lengkung[_Lm.THUMB_TIP], lengkung[_Lm.INDEX_TIP]) /
+        palmLengkung;
+    final palmEkor = _dist(ekor[_Lm.WRIST], ekor[_Lm.MIDDLE_MCP]);
+    final celahEkor = palmEkor < 0.01
+        ? 0.0
+        : _dist(ekor[_Lm.THUMB_TIP], ekor[_Lm.INDEX_TIP]) / palmEkor;
+    final ekorDx = ekor[_Lm.INDEX_TIP].x - ekor[_Lm.INDEX_MCP].x;
+    final ekorDy = ekor[_Lm.INDEX_TIP].y - ekor[_Lm.INDEX_MCP].y;
+    if (_isFingerOpenRelaxed(
+            lengkung, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) &&
+        _isFingerFoldedRelaxed(
+            lengkung, _Lm.MIDDLE_MCP, _Lm.MIDDLE_PIP, _Lm.MIDDLE_TIP) &&
+        _isFingerFoldedRelaxed(
+            lengkung, _Lm.RING_MCP, _Lm.RING_PIP, _Lm.RING_TIP) &&
+        _abs(idxDx) > _abs(idxDy) * 0.9 &&
+        _abs(ibuDx) > _abs(ibuDy) * 1.5 &&
+        lengkung[_Lm.THUMB_TIP].y >
+            lengkung[_Lm.INDEX_TIP].y + maxPalm * 0.1 &&
+        celah >= 0.55 &&
+        celah <= 1.12 &&
+        // S kedua tangannya lengkung C (celah ekor sempit);
+        // ekor Q telunjuk tunggal ibu jarinya jauh dari ujung.
+        celahEkor > 1.15 &&
+        ekorDy < -maxPalm * 0.18 &&
+        _abs(ekorDx) > _abs(ekorDy) * 0.45 &&
+        math.min(
+                _dist(ekor[_Lm.INDEX_TIP], lengkung[_Lm.THUMB_TIP]),
+                _dist(ekor[_Lm.INDEX_TIP], lengkung[_Lm.INDEX_TIP])) /
+            maxPalm <
+        1.25) {
+      return 'Q';
+    }
+  }
+
   // 000. HURUF G (2 Tangan): Dua kepalan tangan bertumpuk vertikal atas-bawah
   if (_isHandClosedFist(handA) && _isHandClosedFist(handB)) {
     final cA = handA[_Lm.MIDDLE_MCP];
@@ -791,9 +909,14 @@ String? _hurufDuaTangan(
     // lengkung dari bawah samping (ekor Q).
     // T dicek sebelum lengkung: telunjuk mendatar lurus penuh
     // menyentuh ujung batang dan ibu jari jauh dari ujung
-    // telunjuk; D telunjuknya diagonal, P lengkungnya kecil.
+    // telunjuk. Telunjuk mendatar T ujungnya sejajar atau turun
+    // dari pangkalnya (foto/video Kamus dy >= 0); lengkung D
+    // telunjuknya diagonal NAIK menyentuh ujung batang
+    // (dy negatif besar). Ambang lama |dy| < 0,38|dx| menangkap
+    // diagonal D sebagai T (video Kamus D terbaca T, tes Azis
+    // 22 Des 2026: D tidak terbaca).
     if (batangTegak && idxL && !midL && idxCosL > 0.75 &&
-        _abs(idxDy) < _abs(idxDx) * 0.38 && lengkungAwal > 0.8 &&
+        idxDy > -_abs(idxDx) * 0.16 && lengkungAwal > 0.8 &&
         _dist(lain[_Lm.INDEX_TIP], bTip) / maxPalm < 0.85) {
       return 'T';
     }
@@ -837,7 +960,8 @@ String? _hurufDuaTangan(
         _abs(bTip.y - bBase.y) > _abs(bTip.x - bBase.x) * 1.4;
     if (idxL && !midL && batangKuat &&
         _dist(lain[_Lm.THUMB_TIP], lain[_Lm.INDEX_TIP]) / lainPalm > 0.8 &&
-        _abs(idxDy) < _abs(idxDx) * 0.25 &&
+        idxDy > -_abs(idxDx) * 0.16 &&
+        _abs(idxDy) < _abs(idxDx) * 0.38 &&
         _fingerStraightness(lain, _Lm.INDEX_MCP, _Lm.INDEX_PIP, _Lm.INDEX_TIP) > 0.75 &&
         _dist(lain[_Lm.INDEX_TIP], bTip) / maxPalm < 0.85) {
       return 'T';
@@ -1358,13 +1482,40 @@ String? klasifikasiTerpadu(List<List<TitikTangan>> hands) {
   if (valid.length >= 2) {
     final hurufDua = _hurufDuaTangan(valid[0], valid[1]);
     if (hurufDua != null) return hurufDua;
+    // Angka dua tangan hanya 6-9 yang didahulukan. Urutan lama
+    // mengembalikan hitung jari berapa pun sebelum huruf satu
+    // tangan, jadi huruf satu tangan (R, Q lingkaran, I, L)
+    // yang ditunjukkan sementara tangan lain ikut terlihat di
+    // bingkai selalu kalah jadi angka 4/5/6 dan tidak pernah
+    // terbaca (video Kamus R terbaca 4/6, Q terbaca 5/6; tes
+    // Azis 22 Des 2026: R dan Q tidak terbaca).
     final angka = klasifikasiAngka(valid);
-    if (angka != null) return angka;
+    String? hurufSatu;
+    String? angkaSatu;
     for (final hand in valid) {
       final satu = klasifikasiTerpadu([hand]);
-      if (satu != null) return satu;
+      if (satu == null) continue;
+      // Huruf didahulukan dari angka satu tangan: tangan
+      // istirahat yang terbuka terbaca 5 dan tidak boleh
+      // menutupi huruf di tangan satunya.
+      if (satu.codeUnitAt(0) < 48 || satu.codeUnitAt(0) > 57) {
+        // R menyilang dan Q lingkaran bentuknya khas dan tidak
+        // pernah jadi tangan digit angka 6-9, jadi keduanya
+        // mendahului angka dua tangan juga: telapak istirahat
+        // terbuka (5) + telunjuk R terhitung 6 oleh hitung jari.
+        if (satu == 'R' || satu == 'Q') return satu;
+        hurufSatu ??= satu;
+      } else {
+        angkaSatu ??= satu;
+      }
     }
-    return null;
+    if (angka != null &&
+        angka.length == 1 &&
+        angka.codeUnitAt(0) >= 54 &&
+        angka.codeUnitAt(0) <= 57) {
+      return angka;
+    }
+    return hurufSatu ?? angkaSatu ?? angka;
   }
 
   final lm = valid[0];
